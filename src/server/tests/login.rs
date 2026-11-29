@@ -186,6 +186,30 @@ async fn correct_credentials_with_an_uppercase_username_return_200_and_a_session
 }
 
 #[tokio::test]
+async fn a_non_ascii_lookalike_of_the_username_gets_401() -> Result<(), Box<dyn Error>> {
+    let app = start(LOCKOUT_SECONDS).await?;
+    let created = send(
+        &app.router,
+        Method::POST,
+        "/api/account",
+        Some("application/json"),
+        None,
+        credentials("kmarisol", PASSWORD).to_string(),
+    )
+    .await?;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+
+    // U+212A (signo Kelvin) se minusculiza a «k» en Unicode, pero no en ASCII.
+    let kelvin = sign_in(&app.router, "\u{212A}marisol", PASSWORD).await?;
+    let uppercase = sign_in(&app.router, "KMARISOL", PASSWORD).await?;
+
+    assert_eq!(kelvin.status, StatusCode::UNAUTHORIZED, "{}", kelvin.text);
+    assert_eq!(kelvin.header(header::SET_COOKIE), None);
+    assert_eq!(uppercase.status, StatusCode::OK, "{}", uppercase.text);
+    Ok(())
+}
+
+#[tokio::test]
 async fn the_session_stores_only_the_hash_of_the_new_token() -> Result<(), Box<dyn Error>> {
     let (app, _) = start_with_account(LOCKOUT_SECONDS).await?;
 
