@@ -19,7 +19,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 |---|---|---|---|---|---|---|---|---|---|
 | EN-001 | Enabler | — | Para que las historias se puedan probar de punta a punta, necesitamos el servidor Axum con SQLite entregando la web React, con una prueba de punta a punta y la CI en verde | — | 3 | P0 | REL-001 | — | Accepted |
 | US-001 | Historia | Acceder | Como dueño de la app, quiero crear mi cuenta la primera vez que la abro, para que nadie más pueda reclamarla | EN-001 | 3 | P1 | REL-001 | — | Accepted |
-| US-002 | Historia | Acceder | Como dueño de la app, quiero iniciar sesión con mi usuario y contraseña, para que solo yo vea mis tareas | US-001 | 3 | P1 | REL-001 | — | Draft |
+| US-002 | Historia | Acceder | Como dueño de la app, quiero iniciar sesión con mi usuario y contraseña, para que solo yo vea mis tareas | US-001 | 3 | P1 | REL-001 | — | Ready |
 | US-003 | Historia | Acceder | Como dueño de la app, quiero cerrar sesión, para que nadie use mi cuenta en un equipo que no es mío | US-002 | 1 | P1 | REL-001 | — | Draft |
 | US-004 | Historia | Gestionar tareas | Como dueño de la app, quiero crear una tarea con un texto, para no olvidar lo que tengo que hacer | US-002 | 2 | P1 | REL-001 | — | Draft |
 | US-005 | Historia | Gestionar tareas | Como dueño de la app, quiero ver mis tareas con su fecha de creación, para saber qué tengo pendiente y desde cuándo | US-004 | 2 | P1 | REL-001 | — | Draft |
@@ -41,6 +41,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-021 | Historia | Etiquetar | Como dueño de la app, quiero eliminar una etiqueta, para quitar las que ya no uso | US-019 | 2 | P2 | REL-002 | — | Draft |
 | US-022 | Historia | Personalizar | Como dueño de la app, quiero usarla en modo oscuro, para trabajar cómodo con poca luz | EN-001 | 3 | P3 | REL-003 | — | Draft |
 | US-023 | Historia | Personalizar | Como dueño de la app, quiero usarla en inglés, para elegir el idioma en que la leo | EN-001 | 3 | P3 | REL-003 | — | Draft |
+| US-024 | Historia | Acceder | Como dueño de la app, quiero recuperar mi contraseña por correo, para volver a entrar si la olvido | US-002, SP-001 | 5 | P3 | REL-003 | — | Draft |
 | SP-001 | Spike | Operar | Para publicar la app, necesitamos decidir dónde corre (plataforma, costo, disco persistente, HTTPS) | EN-001 | 2 | P3 | REL-003 | — | Draft |
 | EN-002 | Enabler | Operar | Para que los datos no se pierdan aunque falle el servidor, necesitamos un respaldo diario automático de la base de datos que se pueda restaurar | SP-001 | 3 | P3 | REL-003 | — | Draft |
 | EN-003 | Enabler | Operar | Para abrir la app desde cualquier equipo, necesitamos publicarla en internet con HTTPS | SP-001, EN-002 | 5 | P3 | REL-003 | — | Draft |
@@ -63,6 +64,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 ## Notas
 - US-001: solo puede existir una cuenta; después de creada, la pantalla de crear cuenta deja de estar disponible.
 - US-002: reemplaza «La cuenta ya está creada.» por el formulario de inicio de sesión; revisar también la prueba de AC-05 de US-001 (D-01, D-12 de US-001).
+- US-024: decidida en el refinamiento de US-002 (D-02). Hoy la cuenta no guarda correo ni la app envía mensajes: la historia incluye registrar el correo de la cuenta y elegir un proveedor de envío (integración nueva), y su enlace solo sirve con la app publicada (SP-001).
 - EN-003: antes de publicar, limitar los intentos de crear cuenta e iniciar sesión, porque cada intento calcula un hash Argon2id (D-14 de US-001), y agregar `Secure` a la cookie de sesión.
 - US-005: cada tarea guarda fecha de creación, de inicio y de fin. Textos de la interfaz preparados para traducción desde aquí (lo usa US-023).
 - US-007: desde REL-001 eliminar es un borrado lógico (la tarea va a la papelera); ver y restaurar llega con US-015/US-016. Al eliminar una tarea padre se van sus subtareas, con aviso de cuántas son (se precisa en US-010).

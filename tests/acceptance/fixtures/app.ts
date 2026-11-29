@@ -28,6 +28,15 @@ type Server = {
   tempDir: string;
 };
 
+export type AppOptions = {
+  /**
+   * Segundos del bloqueo tras 5 fallos seguidos (`LOGIN_LOCKOUT_SECONDS`, contrato de US-002).
+   * `null` deja el valor por defecto del servidor. Se fija por prueba con
+   * `test.use({ loginLockoutSeconds: 4 })`.
+   */
+  loginLockoutSeconds: number | null;
+};
+
 function tail(text: string, lines = 40): string {
   return text
     .split(/\r?\n/)
@@ -47,7 +56,11 @@ function buildWebOnce(): void {
   execSync('npm --prefix src/web run build', { cwd: repoRoot, stdio: 'inherit', shell: true });
 }
 
-function startServer(dbPath: string, webDist: string): ChildProcess {
+function startServer(
+  dbPath: string,
+  webDist: string,
+  loginLockoutSeconds: number | null,
+): ChildProcess {
   const cargo = process.env.CARGO ?? 'cargo';
   return spawn(cargo, ['run', '--locked', '--manifest-path', join('src', 'server', 'Cargo.toml')], {
     cwd: repoRoot,
@@ -56,6 +69,7 @@ function startServer(dbPath: string, webDist: string): ChildProcess {
       DATABASE_URL: `sqlite:${dbPath}`,
       APP_ADDR: `${HOST}:${PORT}`,
       WEB_DIST: webDist,
+      ...(loginLockoutSeconds === null ? {} : { LOGIN_LOCKOUT_SECONDS: String(loginLockoutSeconds) }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -161,9 +175,10 @@ async function waitForHealth(
  * que es lo que exigen las pruebas de US-001. Si el servidor no arranca (código aún sin
  * implementar), la prueba falla con esa causa.
  */
-export const test = base.extend<{ app: AppHandle }>({
+export const test = base.extend<AppOptions & { app: AppHandle }>({
+  loginLockoutSeconds: [null, { option: true }],
   app: [
-    async ({}, use) => {
+    async ({ loginLockoutSeconds }, use) => {
       buildWebOnce();
       await waitForPortFree(30_000);
 
@@ -174,7 +189,7 @@ export const test = base.extend<{ app: AppHandle }>({
 
       const logs: string[] = [];
       const getLogs = () => logs.join('');
-      const child = startServer(dbPath, webDist);
+      const child = startServer(dbPath, webDist, loginLockoutSeconds);
       child.stdout?.setEncoding('utf8');
       child.stderr?.setEncoding('utf8');
       child.stdout?.on('data', (chunk: string) => logs.push(chunk));
