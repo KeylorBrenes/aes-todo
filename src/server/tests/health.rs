@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
+use aes_todo_server::http::login::LoginPolicy;
 use aes_todo_server::http::{AppState, app};
 use aes_todo_server::store;
 use axum::Router;
@@ -34,6 +35,7 @@ async fn start() -> Result<TestApp, Box<dyn Error>> {
     let router = app(AppState {
         pool: pool.clone(),
         web_dist,
+        login: LoginPolicy::new(60),
     });
 
     Ok(TestApp {
