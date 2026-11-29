@@ -332,7 +332,7 @@ test(
 );
 
 test(
-  'AC-05 con la cuenta ya creada, quien abre la app sin sesión ve «La cuenta ya está creada.» sin formulario y no puede crear otra por la API',
+  'AC-05 con la cuenta ya creada, quien abre la app sin sesión ve «Iniciar sesión» sin el formulario de crear cuenta y no puede crear otra por la API',
   { tag: ['@US-001', '@US-001-AC-05'] },
   async ({ page }) => {
     // La cuenta existe, creada antes de que este navegador llegue.
@@ -346,10 +346,14 @@ test(
       await owner.dispose();
     }
 
+    // D-05 de US-002: «La cuenta ya está creada.» se reemplaza por la pantalla de inicio de sesión.
     await page.goto('/');
-    await expect(page.getByText('La cuenta ya está creada.', { exact: true })).toBeVisible();
-    await expect(createButton(page)).toBeHidden();
-    await expect(usernameField(page)).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Iniciar sesión', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Crear la cuenta' })).toHaveCount(0);
+    await expect(createButton(page)).toHaveCount(0);
+    await expect(repeatField(page)).toHaveCount(0);
+    await expect(page.getByText('La cuenta ya está creada.', { exact: true })).toHaveCount(0);
 
     // «Por cualquier camino»: otro intento directo contra la API.
     const intruder = await newApiContext();
@@ -370,7 +374,8 @@ test(
 
     // El estado de la pantalla no cambia tampoco al recargar.
     await page.reload();
-    await expect(page.getByText('La cuenta ya está creada.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+    await expect(createButton(page)).toHaveCount(0);
   },
 );
 
@@ -419,7 +424,7 @@ test(
 );
 
 test(
-  'AC-05 si la cuenta se crea mientras se llena el formulario, al pulsar «Crear cuenta» se ve «La cuenta ya está creada.» sin formulario',
+  'AC-05 si la cuenta se crea mientras se llena el formulario, al pulsar «Crear cuenta» se ve «Iniciar sesión» sin el formulario de crear cuenta',
   { tag: ['@US-001', '@US-001-AC-05'] },
   async ({ page }) => {
     await page.goto('/');
@@ -432,20 +437,22 @@ test(
 
     // Alguien creó la cuenta entre la carga de la pantalla y el envío: el servidor
     // responde 409 (contrato de POST /api/account).
-    await page.route('**/api/account', (route) =>
-      route.fulfill({
-        status: 409,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          error: { code: 'account_exists', message: 'La cuenta ya está creada.' },
-        }),
-      }),
-    );
+    const owner = await newApiContext();
+    try {
+      const created = await owner.post('/api/account', {
+        data: { username: 'dueno.original', password: VALID_PASSWORD },
+      });
+      expect(created.status()).toBe(201);
+    } finally {
+      await owner.dispose();
+    }
     await createButton(page).click();
 
-    await expect(page.getByText('La cuenta ya está creada.', { exact: true })).toBeVisible();
-    await expect(createButton(page)).toBeHidden();
-    await expect(usernameField(page)).toBeHidden();
+    // D-05 de US-002: el 409 lleva a «Iniciar sesión», que reemplaza a «La cuenta ya está creada.».
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+    await expect(createButton(page)).toHaveCount(0);
+    await expect(repeatField(page)).toHaveCount(0);
+    await expect(page.getByText('La cuenta ya está creada.', { exact: true })).toHaveCount(0);
   },
 );
 
