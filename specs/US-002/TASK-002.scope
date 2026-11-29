@@ -5,3 +5,16 @@ src/web/src/SignInForm.test.tsx
 src/web/src/App.tsx
 src/web/src/App.test.tsx
 src/web/src/i18n/es.ts
+src/server/migrations/0003_login_attempts.sql
+src/server/src/config.rs
+src/server/src/main.rs
+src/server/src/domain/account.rs
+src/server/src/store/mod.rs
+src/server/src/store/account.rs
+src/server/src/store/login_attempts.rs
+src/server/src/http/mod.rs
+src/server/src/http/login.rs
+src/server/src/http/error.rs
+src/server/tests/login.rs
+src/server/tests/account.rs
+src/server/tests/health.rs
