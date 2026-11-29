@@ -74,8 +74,8 @@ pub fn hash_password(password: &Password) -> Result<String, password_hash::Error
     Ok(hash.to_string())
 }
 
-/// Indica si el usuario (sin distinguir mayúsculas) y la contraseña corresponden a la cuenta.
-/// La contraseña se verifica siempre, también si el usuario no coincide, y solo después se
+/// Indica si el usuario (sin distinguir mayúsculas ASCII, como al guardarlo) y la contraseña
+/// corresponden a la cuenta. La contraseña se verifica siempre, también si el usuario no coincide, y solo después se
 /// combinan los dos resultados: el tiempo no distingue qué dato falló.
 pub fn credentials_match(
     stored_username: &str,
@@ -84,7 +84,7 @@ pub fn credentials_match(
     password: &str,
 ) -> Result<bool, password_hash::Error> {
     let password_ok = verify_password(stored_hash, password)?;
-    let username_ok = stored_username == username.to_lowercase();
+    let username_ok = stored_username == username.to_ascii_lowercase();
 
     Ok(password_ok && username_ok)
 }
@@ -203,6 +203,25 @@ mod tests {
         let hash = stored_account();
 
         assert!(credentials_match("ana", &hash, "ANA", "una frase larga y secreta").unwrap());
+    }
+
+    #[test]
+    fn el_signo_kelvin_no_se_trata_como_una_k_minuscula() {
+        let (_, password) = validate("kmarisol", "una frase larga y secreta").unwrap();
+        let hash = hash_password(&password).unwrap();
+
+        assert!(
+            credentials_match("kmarisol", &hash, "KMARISOL", "una frase larga y secreta").unwrap()
+        );
+        assert!(
+            !credentials_match(
+                "kmarisol",
+                &hash,
+                "\u{212A}marisol",
+                "una frase larga y secreta"
+            )
+            .unwrap()
+        );
     }
 
     #[test]
