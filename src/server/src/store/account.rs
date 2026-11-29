@@ -71,3 +71,20 @@ pub async fn session_username(
     .fetch_optional(pool)
     .await
 }
+
+/// Usuario y hash de la contraseña de la cuenta, si ya fue creada.
+pub async fn credentials(pool: &SqlitePool) -> Result<Option<(String, String)>, sqlx::Error> {
+    sqlx::query_as("SELECT username, password_hash FROM account WHERE id = 1")
+        .fetch_optional(pool)
+        .await
+}
+
+/// Guarda el hash de una sesión nueva; las que ya existían siguen valiendo.
+pub async fn create_session(pool: &SqlitePool, token_hash: &[u8; 32]) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO session (token_hash) VALUES (?)")
+        .bind(token_hash.as_slice())
+        .execute(pool)
+        .await?;
+
+    Ok(())
+}

@@ -1,7 +1,9 @@
 use argon2::password_hash::rand_core::OsRng;
-use argon2::password_hash::{PasswordHasher, SaltString};
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Argon2, password_hash};
 
+/// Fallos seguidos que bloquean el inicio de sesión.
+pub const MAX_FAILED_SIGN_INS: u32 = 5;
 const USERNAME_MIN: usize = 3;
 const USERNAME_MAX: usize = 32;
 const PASSWORD_MIN: usize = 12;
@@ -70,6 +72,31 @@ pub fn hash_password(password: &Password) -> Result<String, password_hash::Error
     let hash = Argon2::default().hash_password(password.as_str().as_bytes(), &salt)?;
 
     Ok(hash.to_string())
+}
+
+/// Indica si el usuario (sin distinguir mayúsculas) y la contraseña corresponden a la cuenta.
+/// La contraseña se verifica siempre, también si el usuario no coincide, y solo después se
+/// combinan los dos resultados: el tiempo no distingue qué dato falló.
+pub fn credentials_match(
+    stored_username: &str,
+    stored_hash: &str,
+    username: &str,
+    password: &str,
+) -> Result<bool, password_hash::Error> {
+    let password_ok = verify_password(stored_hash, password)?;
+    let username_ok = stored_username == username.to_lowercase();
+
+    Ok(password_ok && username_ok)
+}
+
+fn verify_password(stored_hash: &str, password: &str) -> Result<bool, password_hash::Error> {
+    let parsed = PasswordHash::new(stored_hash)?;
+
+    match Argon2::default().verify_password(password.as_bytes(), &parsed) {
+        Ok(()) => Ok(true),
+        Err(password_hash::Error::Password) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 #[cfg(test)]
@@ -156,5 +183,55 @@ mod tests {
         assert!(first.starts_with("$argon2id$"), "hash: {first}");
         assert!(!first.contains("una frase larga y secreta"));
         assert_ne!(first, second, "cada hash lleva su propia sal");
+    }
+
+    fn stored_account() -> String {
+        let (_, password) = validate("ana", "una frase larga y secreta").unwrap();
+
+        hash_password(&password).unwrap()
+    }
+
+    #[test]
+    fn las_credenciales_correctas_coinciden() {
+        let hash = stored_account();
+
+        assert!(credentials_match("ana", &hash, "ana", "una frase larga y secreta").unwrap());
+    }
+
+    #[test]
+    fn el_usuario_en_mayusculas_coincide() {
+        let hash = stored_account();
+
+        assert!(credentials_match("ana", &hash, "ANA", "una frase larga y secreta").unwrap());
+    }
+
+    #[test]
+    fn un_usuario_distinto_no_coincide_aunque_la_contrasena_sea_correcta() {
+        let hash = stored_account();
+
+        assert!(!credentials_match("ana", &hash, "beto", "una frase larga y secreta").unwrap());
+        assert!(!credentials_match("ana", &hash, "", "una frase larga y secreta").unwrap());
+    }
+
+    #[test]
+    fn una_contrasena_distinta_no_coincide_aunque_el_usuario_sea_correcto() {
+        let hash = stored_account();
+
+        assert!(!credentials_match("ana", &hash, "ana", "otra frase larga y secreta").unwrap());
+        assert!(!credentials_match("ana", &hash, "ana", "").unwrap());
+    }
+
+    #[test]
+    fn usuario_y_contrasena_incorrectos_no_coinciden() {
+        let hash = stored_account();
+
+        assert!(!credentials_match("ana", &hash, "beto", "otra").unwrap());
+    }
+
+    #[test]
+    fn un_hash_guardado_que_no_es_phc_es_un_error() {
+        assert!(
+            credentials_match("ana", "no es un hash", "ana", "una frase larga y secreta").is_err()
+        );
     }
 }

@@ -1,5 +1,6 @@
 use std::error::Error;
 
+use aes_todo_server::http::login::LoginPolicy;
 use aes_todo_server::http::{AppState, app};
 use aes_todo_server::store;
 use axum::Router;
@@ -53,6 +54,7 @@ async fn start() -> Result<TestApp, Box<dyn Error>> {
     let router = app(AppState {
         pool: pool.clone(),
         web_dist,
+        login: LoginPolicy::new(60),
     });
 
     Ok(TestApp {
@@ -511,7 +513,6 @@ async fn the_two_routes_reject_other_methods_with_the_uniform_error() -> Result<
 {
     let app = start().await?;
     let cases = [
-        (Method::POST, "/api/session"),
         (Method::PUT, "/api/session"),
         (Method::DELETE, "/api/session"),
         (Method::GET, "/api/account"),
