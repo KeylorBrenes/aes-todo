@@ -97,6 +97,18 @@ Los comandos todavía no funcionan: EN-001 los hace funcionar.
 - Comandos de verificación por elemento (05 §12): `specs/<ID>/*.verify`, ejecutados con `ci/run-verify.sh`
 - Política de auditoría de dependencias: `cargo audit` y `npm audit` en cada PR; un hallazgo alto o crítico bloquea
 
+## Feedback speed (05 §13)
+Añadida en CH-001 (2026-11-29). Antes, la suite de US-002 tardaba 240 s en local y unos 4 de los 5 min de la CI del PR #30: el fixture arrancaba cada prueba con `cargo run`.
+
+- Presupuesto de retroalimentación: prueba enfocada < 30 s · suite de aceptación del elemento < 2 min · CI de una tarea < 5 min
+- Reglas de este proyecto:
+  - Compilación: en la CI se compila una sola vez (`cargo build --locked` + `Swatinem/rust-cache`) y los pasos siguientes reutilizan ese binario.
+  - Fixture de aceptación: compila el servidor y la web una sola vez por corrida y arranca en cada prueba el binario ya compilado `src/server/target/debug/aes-todo(.exe)`, nunca `cargo run`.
+  - Corridas enfocadas: un criterio con `npm --prefix tests/acceptance test -- --grep "@<ID>-AC-NN(?![\w-])"`; un archivo de pruebas del servidor con `cargo test --manifest-path src/server/Cargo.toml --test <archivo>`; uno de la web con `npx --prefix src/web vitest run <archivo>`. La suite completa (`bash ci/validate.sh` y la aceptación del elemento) corre una sola vez, al final.
+  - Paralelismo: un solo worker de Playwright, porque el puerto 5080 es fijo y cada prueba necesita su propia base nueva (una sola cuenta por base).
+  - Roles en paralelo (04 §5): comparten los puertos 5080 y 5173 y se turnan con el candado `bash .claude/scripts/aes-lock.sh servers -- <comando>`. Cada worktree compila en su propio `target/`.
+  - Pendiente: compartir la compilación entre worktrees con un `CARGO_TARGET_DIR` común (no se hace en CH-001).
+
 ## Controles en capas (06 §9)
 Los que trae la instalación de AES 1.4.0 (`.claude/hooks/`, `ci/`, `.github/workflows/aes.yml`); EN-001 adapta la sección STACK de la CI, `ci/validate.sh` y `.claude/aes.env`, que hoy traen el ejemplo de .NET.
 

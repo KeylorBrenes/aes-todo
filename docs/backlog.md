@@ -49,6 +49,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-002 | Defecto | — | Tras reintentar con el ratón, el texto «Conectado con el servidor» queda con recuadro de foco | EN-001 | 1 | P2 | REL-001 | Menor | Accepted |
 | BUG-003 | Defecto | — | Con el aviso visible la tarjeta deja un hueco, y mientras dice «Conectando…» el foco queda fuera de los controles | EN-001 | 1 | P2 | REL-001 | Menor | Accepted |
 | ST-001 | Lote | — | Lote de estabilización tras EN-001: BUG-001, BUG-002 y BUG-003 | EN-001 | 2 | P1 | REL-001 | — | Accepted |
+| CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Ready |
 
 ## Epics
 | Epic | Lo que el usuario hace |

@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# aes: no-red el arreglo (el fixture de aceptación) va en este mismo PR; lo aprueba el humano (D-02).
+# AC-01 — Con el servidor ya compilado una vez, la suite completa de US-001
+# (`--grep "@US-001(?![\w-])"`) pasa en verde y tarda menos de 2 minutos (05 §13).
+#
+# Qué comprueba, en este orden:
+#   1. El fixture cumple lo que el tiempo no demuestra solo: arranca el binario ya compilado
+#      `src/server/target/debug/aes-todo(.exe)` y no `cargo run`; lo compila una vez por corrida
+#      (y la web); cada prueba parte de una base nueva que no existía; conserva la opción
+#      `loginLockoutSeconds` de US-002.
+#   2. Compila el servidor y la web **fuera de la medida** (D-03), como hace la CI antes.
+#   3. Mide la corrida completa de Playwright de @US-001 y exige menos de 120 s y ningún fallo
+#      nuevo. Los dos fallos de AC-05 de US-001 que D-05 de US-002 cambió para exigir la pantalla
+#      «Iniciar sesión» se toleran mientras US-002 no esté implementado: CH-001 se integra antes
+#      de sus tareas. Cuando US-002 esté, esas pruebas pasan y la lista queda sin uso.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
+budget=120
+fail=0
+fixture="tests/acceptance/fixtures/app.ts"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# ── 1. Lo que el fixture debe hacer (contrato de AC-01) ─────────────────────────
+if [[ ! -f "$fixture" ]]; then
+  echo "AC-01 NO se cumple: no existe $fixture."
+  exit 1
+fi
+
+# Sin comentarios y en una sola línea, para no confundir una mención con el código.
+code=$(sed -E 's://.*$::' "$fixture" | { grep -vE '^[[:space:]]*(/\*|\*)' || true; } | tr '\n' ' ')
+has() { grep -Eq -- "$1" <<<"$code"; }
+
+if has "['\"]run['\"]"; then
+  echo "AC-01 NO se cumple: el fixture todavía arranca el servidor con «cargo run»."
+  fail=1
+fi
+if ! has "target.*debug.*aes-todo"; then
+  echo "AC-01 NO se cumple: el fixture no arranca el binario src/server/target/debug/aes-todo(.exe)."
+  fail=1
+fi
+if ! has "build --locked"; then
+  echo "AC-01 NO se cumple: el fixture no compila el servidor una vez con «cargo build --locked»."
+  fail=1
+fi
+if ! has "mkdtempSync" || ! has "existsSync\(dbPath\)"; then
+  echo "AC-01 NO se cumple: cada prueba debe partir de una base nueva que no existía (carpeta temporal)."
+  fail=1
+fi
+if ! has "loginLockoutSeconds" || ! has "LOGIN_LOCKOUT_SECONDS"; then
+  echo "AC-01 NO se cumple: el fixture no conserva la opción loginLockoutSeconds de US-002."
+  fail=1
+fi
+
+if [[ "$fail" -ne 0 ]]; then
+  echo "AC-01 NO se cumple: el fixture no cumple el contrato del criterio."
+  exit 1
+fi
+
+echo "Fixture OK: arranca el binario ya compilado (no «cargo run»), compila el servidor y la web" \
+  "una vez por corrida, cada prueba parte de una base nueva y conserva loginLockoutSeconds."
+
+# ── 2. Compilación fuera de la medida (D-03) ────────────────────────────────────
+echo "Compilando el servidor y la web una vez, fuera de la medida (D-03)…"
+if ! cargo build --locked --manifest-path src/server/Cargo.toml; then
+  echo "AC-01 NO se cumple: el servidor no compila."
+  exit 1
+fi
+if [[ -f src/web/package.json ]]; then
+  if [[ ! -d src/web/node_modules ]]; then
+    npm --prefix src/web ci --silent || { echo "AC-01 NO se cumple: no se instalaron las dependencias de la web."; exit 1; }
+  fi
+  npm --prefix src/web run build --silent || { echo "AC-01 NO se cumple: la web no compila."; exit 1; }
+fi
+if [[ ! -d tests/acceptance/node_modules ]]; then
+  npm --prefix tests/acceptance ci --silent || { echo "AC-01 NO se cumple: no se instalaron las dependencias de la aceptación."; exit 1; }
+fi
+
+# La corrida debe incluir la suite completa: se cuenta antes de medir.
+listed=$(cd tests/acceptance && npx playwright test --list --grep "@US-001(?![\w-])" 2>/dev/null \
+  | sed -n 's/^Total: \([0-9]*\) test.*/\1/p' | tail -n1)
+if [[ -z "${listed:-}" || "${listed:-0}" == "0" ]]; then
+  echo "AC-01 NO se cumple: @US-001 no tiene pruebas que ejecutar."
+  exit 1
+fi
+
+# Fallos que hoy son de US-002 (D-05), no de este chore. Ver la nota de la cabecera.
+cat >"$tmp/fallos-conocidos.txt" <<'EOF'
+AC-05 con la cuenta ya creada, quien abre la app sin sesión ve «Iniciar sesión» sin el formulario de crear cuenta y no puede crear otra por la API
+AC-05 si la cuenta se crea mientras se llena el formulario, al pulsar «Crear cuenta» se ve «Iniciar sesión» sin el formulario de crear cuenta
+EOF
+
+cat >"$tmp/check.mjs" <<'NODE'
+import { readFileSync } from 'node:fs';
+
+const [reportPath, expectedPath, listedPath] = process.argv.slice(2);
+const expected = new Set(
+  readFileSync(expectedPath, 'utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean),
+);
+const listed = Number(readFileSync(listedPath, 'utf8').trim());
+
+let report;
+try {
+  report = JSON.parse(readFileSync(reportPath, 'utf8'));
+} catch {
+  console.log('La corrida de @US-001 no dejó un informe de Playwright: no se puede juzgar en verde.');
+  process.exit(2);
+}
+
+const tests = [];
+const walk = (suite) => {
+  for (const spec of suite.specs ?? []) {
+    for (const test of spec.tests ?? []) {
+      const results = test.results ?? [];
+      const last = results[results.length - 1];
+      const message = (last?.error?.message ?? last?.errors?.[0]?.message ?? '').replace(
+        /\u001b\[[0-9;]*m/g,
+        '',
+      );
+      tests.push({ title: spec.title, status: last?.status ?? 'notRun', message });
+    }
+  }
+  for (const child of suite.suites ?? []) walk(child);
+};
+for (const suite of report.suites ?? []) walk(suite);
+
+if (tests.length !== listed) {
+  console.log(`Se planificaron ${listed} pruebas de @US-001 y se informaron ${tests.length}: la medida no es de la suite completa.`);
+  process.exit(2);
+}
+
+// Un fallo conocido solo se tolera si además falla por el motivo esperado: falta la pantalla
+// «Iniciar sesión» que D-05 de US-002 aún no ha implementado.
+const isKnown = (test) =>
+  test.status === 'failed' && expected.has(test.title) && test.message.includes('Iniciar sesión');
+const notPassed = tests.filter((test) => test.status !== 'passed');
+const known = notPassed.filter(isKnown);
+const unexpected = notPassed.filter((test) => !isKnown(test));
+
+for (const test of known) {
+  console.log(`  - fallo conocido, pendiente de US-002 (D-05): ${test.title}`);
+}
+if (unexpected.length) {
+  console.log(`La suite de @US-001 no pasa en verde (${unexpected.length} fallo(s) inesperado(s)):`);
+  for (const test of unexpected) console.log(`  - [${test.status}] ${test.title}`);
+  process.exit(1);
+}
+
+console.log(
+  `Suite de @US-001: ${tests.length} pruebas, ${tests.length - known.length} en verde` +
+    (known.length ? `, ${known.length} fallo(s) conocido(s) de US-002 pendiente.` : '.'),
+);
+process.exit(0);
+NODE
+
+# ── 3. La medida (presupuesto de 05 §13) ────────────────────────────────────────
+echo "Midiendo la suite completa de @US-001 (presupuesto: menos de ${budget} s)…"
+printf '%s\n' "$listed" >"$tmp/listed.txt"
+start=$(date +%s)
+PLAYWRIGHT_JSON_OUTPUT_NAME="$tmp/report.json" \
+  npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])" --reporter=list,json
+elapsed=$(( $(date +%s) - start ))
+echo "Tiempo de la corrida completa: ${elapsed} s (presupuesto: < ${budget} s)."
+
+if ! node "$tmp/check.mjs" "$tmp/report.json" "$tmp/fallos-conocidos.txt" "$tmp/listed.txt"; then
+  echo "AC-01 NO se cumple: la suite de US-001 no pasa en verde."
+  fail=1
+fi
+if (( elapsed >= budget )); then
+  echo "AC-01 NO se cumple: la suite tardó ${elapsed} s; el presupuesto es menos de ${budget} s."
+  fail=1
+fi
+
+if (( fail != 0 )); then
+  echo "AC-01 NO se cumple: el fixture no entrega la suite de US-001 en verde y en menos de ${budget} s."
+  exit 1
+fi
+
+echo "AC-01 OK: el fixture arranca el binario ya compilado y la suite de US-001 pasa en verde en ${elapsed} s (< ${budget} s)."
