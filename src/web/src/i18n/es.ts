@@ -18,7 +18,6 @@ export const texts = {
   repeatError: 'Las contraseñas no coinciden.',
   createAccountButton: 'Crear cuenta',
   createFailed: 'No se pudo crear la cuenta. Intentar de nuevo.',
-  accountExists: 'La cuenta ya está creada.',
   signInHeading: 'Iniciar sesión',
   signInButton: 'Iniciar sesión',
   usernameRequired: 'Escribir el usuario.',

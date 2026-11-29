@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { checkHealth } from './api/health';
 import { getSession } from './api/session';
 import { CreateAccountForm } from './CreateAccountForm';
+import { SignInForm } from './SignInForm';
 import { texts } from './i18n/es';
 
 type ConnectionState = 'checking' | 'ok' | 'error';
@@ -23,6 +24,7 @@ export function App() {
   const retryInProgress = useRef(false);
   const changedByForm = useRef(false);
   const [session, setSession] = useState<SessionView>({ accountExists: false, username: null });
+  const [focusSignInOnMount, setFocusSignInOnMount] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -79,8 +81,13 @@ export function App() {
   }
 
   function showSession(next: SessionView) {
-    changedByForm.current = true;
+    changedByForm.current = next.username !== null;
     setSession(next);
+  }
+
+  function showSignIn() {
+    setFocusSignInOnMount(true);
+    showSession({ accountExists: true, username: null });
   }
 
   return (
@@ -111,13 +118,20 @@ export function App() {
         {state === 'ok' && !session.accountExists && (
           <CreateAccountForm
             onCreated={(username) => showSession({ accountExists: true, username })}
-            onExists={() => showSession({ accountExists: true, username: null })}
+            onExists={showSignIn}
           />
         )}
 
-        {state === 'ok' && session.accountExists && (
+        {state === 'ok' && session.accountExists && session.username === null && (
+          <SignInForm
+            focusOnMount={focusSignInOnMount}
+            onSignedIn={(username) => showSession({ accountExists: true, username })}
+          />
+        )}
+
+        {state === 'ok' && session.accountExists && session.username !== null && (
           <p className="screen-text" tabIndex={-1} ref={resultRef}>
-            {session.username === null ? texts.accountExists : texts.signedInAs(session.username)}
+            {texts.signedInAs(session.username)}
           </p>
         )}
       </section>
