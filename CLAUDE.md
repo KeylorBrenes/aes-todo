@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.1.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.2.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -26,13 +26,14 @@ Proyecto gestionado con **AES 2.1.0** (https://github.com/KeylorBrenes/AES---Age
 
 ## Comandos
 - Validaciones: `bash ci/validate.sh` (servidor: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web: lint, typecheck, test, build)
-- Aceptación de un elemento: `npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
+- Aceptación de un elemento (con candado: los roles pueden correr en paralelo y los puertos se comparten): `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
+- Grafo de tareas: `node .claude/scripts/aes-graph.mjs <ID>` · lista de revisión: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guardián: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh`
 - Compuerta de estabilización: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
 - Servidores para pruebas manuales: `bash .claude/scripts/with-servers.sh [--web] -- <comando>`
 
 ## Rutas protegidas
-`tests/acceptance/`, `specs/`, `ci/`, `.github/`, `.claude/`, `.opencode/`, `docs/ci/`, `opencode.json`, `CLAUDE.md`.
+`tests/acceptance/`, `specs/`, `ci/`, `.github/`, `.claude/`, `.opencode/`, `.opencodereview/`, `docs/ci/`, `opencode.json`, `CLAUDE.md`.
 
 ## Convenciones que el linter no detecta
 - [Una línea por convención real del proyecto: formato de fechas y montos en la API, errores, patrones prohibidos.]
