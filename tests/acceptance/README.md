@@ -10,8 +10,9 @@ Desde esta carpeta (`tests/acceptance`):
 
 - Node.js y las dependencias: `npm ci`
 - El navegador de Playwright: `npx playwright install chromium`
-- Rust (`cargo`) y, si existe, la web compilada (`src/web`). El fixture arranca la app con
-  `cargo run --locked --manifest-path src/server/Cargo.toml`.
+- Rust (`cargo`) y, si existe, la web compilada (`src/web`). El fixture compila el servidor una
+  sola vez por corrida (`cargo build --locked --manifest-path src/server/Cargo.toml`) y arranca
+  el binario `src/server/target/debug/aes-todo(.exe)` en cada prueba.
 
 ## Ejecutar
 
@@ -21,8 +22,10 @@ npm test -- --grep "@EN-001(?![\w-])"
 
 El fixture (`fixtures/app.ts`) arranca **un servidor por prueba** en `http://127.0.0.1:5080`
 con `DATABASE_URL` apuntando a un archivo inexistente en una carpeta temporal, `APP_ADDR` y
-`WEB_DIST` como define el contrato de EN-001. Si la web existe (`src/web/package.json`), la
-compila antes. Al terminar cada prueba, detiene su servidor y borra su carpeta temporal.
+`WEB_DIST` como define el contrato de EN-001. Compila el servidor y, si existe la web
+(`src/web/package.json`), la web, **una sola vez por corrida**, y cada prueba arranca el
+binario ya compilado `src/server/target/debug/aes-todo(.exe)`, nunca `cargo run`. Al terminar
+cada prueba, detiene su servidor y borra su carpeta temporal.
 
 Así cada prueba parte de una base vacía (sin cuenta), que es lo que exigen las pruebas de
 US-001; la suite sigue corriendo con un solo worker en el puerto fijo. Las pruebas son

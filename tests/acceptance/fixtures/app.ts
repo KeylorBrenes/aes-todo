@@ -15,6 +15,16 @@ const STARTUP_TIMEOUT_MS = 200_000;
 
 // Raíz del repositorio: tests/acceptance/fixtures → ../../..
 const repoRoot = resolve(__dirname, '..', '..', '..');
+const serverManifest = join('src', 'server', 'Cargo.toml');
+// Binario ya compilado que arranca cada prueba (nunca `cargo run`, CH-001 AC-01).
+const serverBin = join(
+  repoRoot,
+  'src',
+  'server',
+  'target',
+  'debug',
+  process.platform === 'win32' ? 'aes-todo.exe' : 'aes-todo',
+);
 
 export type AppHandle = {
   /** Archivo SQLite que el servidor debe crear al arrancar (no existía antes). */
@@ -45,8 +55,31 @@ function tail(text: string, lines = 40): string {
     .join('\n');
 }
 
-// La web se compila una sola vez por worker: cada prueba arranca su propio servidor,
-// pero no tiene sentido recompilar la web en cada una.
+// El servidor y la web se compilan una sola vez por corrida (CH-001 AC-01): cada prueba
+// arranca su propio servidor, pero no tiene sentido recompilar en cada una. Cada binario
+// compilado se arranca directamente; `cargo run` volvería a revisar y enlazar en cada prueba.
+let serverBuilt = false;
+function buildServerOnce(): void {
+  if (serverBuilt) return;
+  serverBuilt = true;
+  const cargo = process.env.CARGO ?? 'cargo';
+  try {
+    execSync(`${cargo} build --locked --manifest-path ${serverManifest}`, {
+      cwd: repoRoot,
+      stdio: 'inherit',
+      shell: true,
+    });
+  } catch (error) {
+    throw new Error(
+      `No se pudo compilar el servidor (${cargo} build --locked --manifest-path ${serverManifest}): ` +
+        `${(error as Error).message}`,
+    );
+  }
+  if (!existsSync(serverBin)) {
+    throw new Error(`La compilación del servidor terminó pero no existe el binario ${serverBin}.`);
+  }
+}
+
 let webBuilt = false;
 function buildWebOnce(): void {
   if (webBuilt) return;
@@ -61,8 +94,7 @@ function startServer(
   webDist: string,
   loginLockoutSeconds: number | null,
 ): ChildProcess {
-  const cargo = process.env.CARGO ?? 'cargo';
-  return spawn(cargo, ['run', '--locked', '--manifest-path', join('src', 'server', 'Cargo.toml')], {
+  return spawn(serverBin, [], {
     cwd: repoRoot,
     env: {
       ...process.env,
@@ -73,7 +105,7 @@ function startServer(
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
-    // Grupo de procesos propio para poder terminarlo entero (cargo y su servidor hijo).
+    // Grupo de procesos propio para poder terminarlo entero.
     detached: process.platform !== 'win32',
   });
 }
@@ -143,7 +175,7 @@ async function waitForHealth(
     startupError = `el servidor terminó (código ${code}, señal ${signal})`;
   });
   child.once('error', (error) => {
-    startupError = `no se pudo ejecutar «${process.env.CARGO ?? 'cargo'}»: ${error.message}`;
+    startupError = `no se pudo ejecutar «${serverBin}»: ${error.message}`;
   });
 
   while (Date.now() < deadline) {
@@ -169,8 +201,9 @@ async function waitForHealth(
 }
 
 /**
- * Arranca la app como un solo servidor, tal como la usa el dueño:
- * `cargo run --locked` con una base de datos **que no existe** en una carpeta temporal.
+ * Arranca la app como un solo servidor, tal como la usa el dueño: el binario ya compilado
+ * (`src/server/target/debug/aes-todo(.exe)`) con una base de datos **que no existe** en una
+ * carpeta temporal. El servidor y la web se compilan una sola vez por corrida (CH-001 AC-01).
  * El fixture tiene alcance de prueba: cada prueba parte de una base vacía (sin cuenta),
  * que es lo que exigen las pruebas de US-001. Si el servidor no arranca (código aún sin
  * implementar), la prueba falla con esa causa.
@@ -179,6 +212,7 @@ export const test = base.extend<AppOptions & { app: AppHandle }>({
   loginLockoutSeconds: [null, { option: true }],
   app: [
     async ({ loginLockoutSeconds }, use) => {
+      buildServerOnce();
       buildWebOnce();
       await waitForPortFree(30_000);
 
