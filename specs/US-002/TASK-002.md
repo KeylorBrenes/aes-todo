@@ -31,7 +31,7 @@ Es la última tarea: la CI ejecuta el elemento completo (AC-01 a AC-08 de US-002
 - Mientras TASK-001 no esté integrada, las pruebas de la web simulan `fetch`; el PR se abre tras su integración.
 
 ## Superficie de cambio
-Publicada en `specs/US-002/TASK-002.scope`.
+Publicada en `specs/US-002/TASK-002.scope`. Desde el 2026-11-29 incluye también la superficie de TASK-001, porque la rama de esta tarea integra TASK-001 con un merge commit: la regresión de AC-05 de US-001 solo pasa con las dos. Lo decidió GG_WellCoded. El programador de esta tarea no toca los archivos del servidor; los trae TASK-001, ya verificada aparte.
 
 ## Restricciones y permisos
 Sin dependencias nuevas. Supresiones (`eslint-disable`) solo con aprobación humana.
