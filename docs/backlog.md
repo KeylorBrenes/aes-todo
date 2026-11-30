@@ -52,7 +52,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | ST-001 | Lote | — | Lote de estabilización tras EN-001: BUG-001, BUG-002 y BUG-003 | EN-001 | 2 | P1 | REL-001 | — | Accepted |
 | BUG-004 | Defecto | — | La comprobación de tiempo de la suite de US-001 (`CH-001.verify`) falla a veces en local cuando varios roles corren pruebas a la vez | CH-001 | 1 | P2 | REL-001 | Menor | Draft |
 | BUG-005 | Defecto | — | Un comentario de documentación de `credentials_match` mide 118 columnas, contra las 100 del resto del código | US-002 | 1 | P3 | REL-001 | Menor | Draft |
-| CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Ready |
+| CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |
