@@ -18,6 +18,15 @@ export const texts = {
   repeatError: 'Las contraseñas no coinciden.',
   createAccountButton: 'Crear cuenta',
   createFailed: 'No se pudo crear la cuenta. Intentar de nuevo.',
-  accountExists: 'La cuenta ya está creada.',
+  signInHeading: 'Iniciar sesión',
+  signInButton: 'Iniciar sesión',
+  usernameRequired: 'Escribir el usuario.',
+  passwordRequired: 'Escribir la contraseña.',
+  signInRejected: 'Usuario o contraseña incorrectos.',
+  signInLocked: (seconds: number) =>
+    `Demasiados intentos fallidos. Se puede intentar de nuevo en ${seconds} ${
+      seconds === 1 ? 'segundo' : 'segundos'
+    }.`,
+  signInFailed: 'No se pudo iniciar sesión. Intentar de nuevo.',
   signedInAs: (username: string) => `Sesión iniciada como ${username}`,
 } as const;

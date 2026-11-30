@@ -1,6 +1,7 @@
 mod account;
 mod error;
 mod health;
+pub mod login;
 mod session;
 mod session_cookie;
 
@@ -12,12 +13,14 @@ use sqlx::SqlitePool;
 use tower_http::services::{ServeDir, ServeFile};
 
 use self::error::ApiError;
+use self::login::LoginPolicy;
 
 /// Dependencias que comparten los handlers HTTP.
 #[derive(Clone)]
 pub struct AppState {
     pub pool: SqlitePool,
     pub web_dist: PathBuf,
+    pub login: LoginPolicy,
 }
 
 /// Construye el router: `/api/health`, `/api/session`, `/api/account`, el 404 uniforme de
@@ -27,7 +30,7 @@ pub fn app(state: AppState) -> Router {
     let assets = ServeDir::new(&state.web_dist).fallback(ServeFile::new(index));
     let api = Router::new()
         .route("/health", get(health::health))
-        .route("/session", get(session::get_session))
+        .route("/session", get(session::get_session).post(login::sign_in))
         .route("/account", post(account::create_account))
         .fallback(api_not_found)
         .method_not_allowed_fallback(api_method_not_allowed);

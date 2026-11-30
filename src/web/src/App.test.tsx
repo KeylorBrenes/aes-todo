@@ -14,6 +14,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 type Routes = {
   health?: () => Promise<Response>;
   session?: () => Promise<Response>;
+  signIn?: () => Promise<Response>;
   account?: () => Promise<Response>;
 };
 
@@ -23,13 +24,16 @@ const noAccountResponse = () =>
 
 /** Servidor simulado: cada ruta de la API responde con su propio manejador. */
 function stubServer(routes: Routes = {}) {
-  const mock = vi.fn((input: RequestInfo | URL) => {
+  const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
 
     if (url === '/api/health') {
       return (routes.health ?? healthyResponse)();
     }
     if (url === '/api/session') {
+      if (init?.method === 'POST') {
+        return (routes.signIn ?? (() => Promise.reject(new Error('POST no simulado'))))();
+      }
       return (routes.session ?? noAccountResponse)();
     }
     if (url === '/api/account' && routes.account) {
@@ -264,10 +268,10 @@ describe('App con la cuenta y la sesión', () => {
     ).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent(texts.connected);
     expect(screen.getByRole('button', { name: texts.createAccountButton })).toBeVisible();
-    expect(screen.queryByText(texts.accountExists)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: texts.signInHeading })).not.toBeInTheDocument();
   });
 
-  it('con cuenta y sin sesión muestra «La cuenta ya está creada.» sin formulario', async () => {
+  it('con cuenta y sin sesión muestra «Iniciar sesión» con sus campos y botones, sin el formulario de crear cuenta', async () => {
     stubServer({
       session: () =>
         Promise.resolve(jsonResponse({ accountExists: true, username: null })),
@@ -275,8 +279,14 @@ describe('App con la cuenta y la sesión', () => {
 
     render(<App />);
 
-    expect(await screen.findByText(texts.accountExists)).toBeVisible();
-    expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+    expect(screen.getByLabelText(texts.usernameLabel)).toBeVisible();
+    expect(screen.getByLabelText(texts.passwordLabel)).toBeVisible();
+    expect(screen.getByRole('button', { name: texts.showPassword })).toBeVisible();
+    expect(screen.getByRole('button', { name: texts.signInButton })).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: texts.createAccountHeading }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(texts.connected);
   });
 
@@ -294,6 +304,25 @@ describe('App con la cuenta y la sesión', () => {
     expect(result).toHaveAttribute('tabindex', '-1');
     expect(result).not.toHaveFocus();
     expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
+  });
+
+  it('al iniciar sesión muestra «Sesión iniciada como <usuario>» y mueve el foco al resultado', async () => {
+    stubServer({
+      session: () =>
+        Promise.resolve(jsonResponse({ accountExists: true, username: null })),
+      signIn: () => Promise.resolve(jsonResponse({ username: 'keylor' }, 200)),
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.type(await screen.findByLabelText(texts.usernameLabel), 'Keylor');
+    await user.type(screen.getByLabelText(texts.passwordLabel), 'una frase larga 123');
+    await user.click(screen.getByRole('button', { name: texts.signInButton }));
+
+    const result = await screen.findByText('Sesión iniciada como keylor');
+    expect(result).toHaveFocus();
+    expect(screen.queryByRole('button', { name: texts.signInButton })).not.toBeInTheDocument();
   });
 
   it('muestra el aviso y «Reintentar» cuando la sesión falla, y el reintento repite las dos llamadas', async () => {
@@ -343,7 +372,7 @@ describe('App con la cuenta y la sesión', () => {
     expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
   });
 
-  it('si la cuenta ya existía al enviar muestra «La cuenta ya está creada.» y lo enfoca', async () => {
+  it('si la cuenta ya existía al enviar muestra «Iniciar sesión» con el foco en «Usuario»', async () => {
     stubServer({
       account: () =>
         Promise.resolve(jsonResponse({ error: { code: 'account_exists', message: 'm' } }, 409)),
@@ -357,8 +386,10 @@ describe('App con la cuenta y la sesión', () => {
     await user.type(screen.getByLabelText(texts.repeatPasswordLabel), 'una frase larga y secreta');
     await user.click(screen.getByRole('button', { name: texts.createAccountButton }));
 
-    const result = await screen.findByText(texts.accountExists);
-    expect(result).toHaveFocus();
+    expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByLabelText(texts.usernameLabel)).toHaveFocus();
+    });
     expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
   });
 });
