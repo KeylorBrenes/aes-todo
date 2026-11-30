@@ -1,11 +1,11 @@
 # Project Profile — aes-todo (nombre provisional)
 
-- **AES version:** 2.3.0
+- **AES version:** 2.3.1
 - **Product owner / aprobador humano:** GG_WellCoded (responsable del producto)
 - **Repositorio:** https://github.com/KeylorBrenes/aes-todo
 - **Ramas (07 §7):** `main` (liberado) y `dev` (integrado), ambas protegidas; ramas de trabajo cortas desde `dev`, hotfixes desde `main`
 - **Release:** lo aprueba e integra el responsable del producto (PR `dev` → `main`, merge commit); tag `vX.Y.Z`; notas en `docs/releases/`
-- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 2.3.0
+- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 2.3.1
 
 ## Roles: harness y modelo
 El modelo real de cada ejecución se registra en las métricas (09 §6); si difiere de esta tabla, se anota.
