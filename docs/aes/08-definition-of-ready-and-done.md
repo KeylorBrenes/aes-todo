@@ -27,7 +27,9 @@ A story can become `Ready` when:
 - [ ] "Out of scope" is not empty;
 - [ ] the tasks are written, with a change surface, the criteria they turn green and their model level, without inventing requirements;
 - [ ] each task has its design note (10 §5), decided from the design catalogue and the structural outline;
-- [ ] the story has **at most 3 tasks** (04 §3); otherwise, it was split.
+- [ ] the story has **at most 3 tasks** (04 §3); otherwise, it was split;
+- [ ] the task graph has no overlapping surfaces among tasks that run together, and no split whose CI could only pass with several tasks together (04 §5);
+- [ ] the story's PR leaves the regression of accepted items green (03 §8).
 
 If a box does not apply, it can be marked `N/A` with a justification. A story must not be forced into `Ready` because of planning pressure.
 
@@ -54,7 +56,7 @@ A task can start when:
 - [ ] dependencies/contracts are known;
 - [ ] the agent's permissions are defined;
 - [ ] the exact validation commands and the affected regression tests are listed;
-- [ ] the production budget is estimated per piece and is within the profile's limit, and the commit plan lists one commit per criterion or piece (04 §2, §3);
+- [ ] the production budget is estimated per piece and is within the profile's limit, it has a test budget, and the commit plan lists one commit per criterion or piece (04 §2, §3);
 - [ ] its model level is set (standard, or a higher level with its reason: 06 §12.1);
 - [ ] the completion condition is defined;
 - [ ] the necessary context is available, and the environment check passes (`aes-doctor` in the reference implementation).
@@ -88,7 +90,7 @@ A story can become `Ready for Acceptance` when:
 - [ ] all its tasks are technically done and merged;
 - [ ] every acceptance criterion has PASS evidence or an approved formal exception;
 - [ ] the required unit, integration, contract, E2E and regression tests pass;
-- [ ] the applicable static and security controls pass;
+- [ ] the applicable static and security controls pass; when the design note asks for a security review, the programmer's report carries it (command, new findings and what was done with each one);
 - [ ] the holdout tests pass, when they exist;
 - [ ] the independent verifier re-ran the validations and issues `PASS`;
 - [ ] there is evidence of the agentic manual test when the track requires it (05 §11);

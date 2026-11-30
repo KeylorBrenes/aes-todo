@@ -53,12 +53,13 @@ const parseDeps = (text) => {
 const scopeOf = (t) => read(`${t}.scope`).split(/\r?\n/).map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
 
 const merged = new Set(
-  tasks.filter((t) => git('log', base, '--merges', '-E', '--format=%s', `--grep=task/${id}/${t}($|[^0-9])`).trim() !== ''),
+  tasks.filter((t) => git('log', base, '--merges', '-E', '--format=%s', `--grep=task/${id}/([A-Z0-9-]+\\+)*${t}($|[^0-9+]|\\+)`).trim() !== ''),
 );
 const branches = git('branch', '-a', '--format=%(refname:short)').split('\n');
-const started = (t) => branches.some((b) => b === `task/${id}/${t}` || b === `origin/task/${id}/${t}`);
+const started = (t) => branches.some((b) => new RegExp(`^(origin/)?task/${id}/([A-Z0-9-]+\\+)*${t}(\\+[A-Z0-9+-]+)?$`).test(b));
 
-const info = Object.fromEntries(tasks.map((t) => [t, { deps: parseDeps(read(`${t}.md`)), scope: scopeOf(t) }]));
+const criteriaOf = (t) => read(`${t}.criteria`).split(/\r?\n/).map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
+const info = Object.fromEntries(tasks.map((t) => [t, { deps: parseDeps(read(`${t}.md`)), scope: scopeOf(t), criteria: criteriaOf(t) }]));
 for (const t of tasks) {
   for (const d of info[t].deps) {
     if (!info[d.task]) { console.error(`AES graph: ${t} depends on ${d.task}, which is not a task of ${id}.`); process.exit(2); }
@@ -113,8 +114,22 @@ for (let i = 0; i < active.length; i++) {
   }
 }
 
+// Signs of a split that would force an integration group (2.3, 04 §5): warnings, before Ready.
+const warnings = [];
+for (const t of tasks) {
+  for (const d of info[t].deps.filter((x) => x.contract)) {
+    const c = info[d.task].criteria;
+    if (!c.some((x) => /^none$/i.test(x))) {
+      warnings.push(`${t} depends on the contract of ${d.task}, but ${d.task}'s .criteria is not "none": if its criteria need ${t}'s code, ${d.task}'s CI cannot pass alone. Give ${d.task} "none" (technical tests of its note) or merge them in one task.`);
+    }
+  }
+}
+const owners = {};
+for (const t of tasks) for (const c of info[t].criteria.filter((x) => /^(AC|BUG)-\d+$/i.test(x))) (owners[c] ||= []).push(t);
+for (const [c, ts] of Object.entries(owners)) if (ts.length > 1) warnings.push(`${c} is in the .criteria of ${ts.join(' and ')}: a criterion that only turns green with several tasks belongs to the last one.`);
+
 if (asJson) {
-  console.log(JSON.stringify({ id, base, tasks: tasks.map((t) => ({ task: t, state: state[t], deps: info[t].deps, prWaitsFor: prBlockedBy(t) })), conflicts }, null, 2));
+  console.log(JSON.stringify({ id, base, tasks: tasks.map((t) => ({ task: t, state: state[t], deps: info[t].deps, prWaitsFor: prBlockedBy(t) })), conflicts, warnings }, null, 2));
 } else {
   console.log(`AES graph of ${id} (base ${base})`);
   for (const t of tasks) {
@@ -131,5 +146,6 @@ if (asJson) {
   } else if (active.length > 1) {
     console.log(`Disjoint surfaces: ${active.join(', ')} can run in parallel.`);
   }
+  for (const w of warnings) console.log(`WARN ${w}`);
 }
 process.exit(conflicts.length ? 1 : 0);

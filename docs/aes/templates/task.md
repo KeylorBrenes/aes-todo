@@ -59,8 +59,8 @@ tests/unit/[module]/**
 
 ## Budget
 - **Production budget:** N
-- Tests (estimate): ~M lines
-[The production budget is a limit (02 §6), estimated per piece of the design note; CI fails the task above it plus the profile's tolerance. If the estimate does not fit, the task is split before `Ready`.]
+- **Test budget:** M
+[The production budget is a limit (02 §6), estimated per piece of the design note; CI fails the task above it plus the profile's tolerance. If the estimate does not fit, the task is split before `Ready`. The test budget is an estimate of the cases the note requires: above it CI only warns. Production does not count blank or comment-only lines; tests include those in the code's own file (for example Rust's `#[cfg(test)]`).]
 
 ## Commit plan
 [One commit per criterion or per piece, each with its tests, in order. `struct:` commits apart.]

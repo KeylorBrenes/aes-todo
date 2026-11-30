@@ -70,8 +70,16 @@ wanted=""; criteria=""; no_criteria=0
 if [[ -n "$item" && ( "$kind" == "task" || "$kind" == "close" ) ]]; then
   wanted="$item"
   if [[ "$kind" == "task" ]]; then
-    raw_criteria=$( { git show "$BASE:specs/$item/$task.criteria" 2>/dev/null || true; } | clean_list)
-    if grep -qix 'none' <<< "$raw_criteria"; then no_criteria=1; wanted=""; fi
+    # An integration group (task/<ID>/TASK-001+TASK-002, 04 §5): the union of the tasks' criteria;
+    # "none" only if every task of the group says none.
+    raw_criteria=""; nones=0; ntasks=0
+    for t in ${task//+/ }; do
+      ntasks=$((ntasks + 1))
+      part=$( { git show "$BASE:specs/$item/$t.criteria" 2>/dev/null || true; } | clean_list)
+      if grep -qix 'none' <<< "$part"; then nones=$((nones + 1)); else raw_criteria+="$part"$'\n'; fi
+    done
+    raw_criteria=$(sort -u <<< "$raw_criteria" | { grep -v '^$' || true; })
+    if (( nones == ntasks )); then no_criteria=1; wanted=""; fi
     criteria=$( { grep -E '^(AC-[0-9]+|BUG-[0-9]+)$' <<< "$raw_criteria" || true; })
     if [[ $no_criteria -eq 0 && -n "$criteria" ]]; then
       # AC-NN → <item>-AC-NN ; BUG-NNN → BUG-NNN (the defect's own tag)
@@ -128,6 +136,9 @@ echo "route_error=$route_error"
 echo "reg_ref=$REG_REF"
 echo "item=$item"
 echo "task=$task"
+scopes=""
+[[ -n "$task" ]] && for t in ${task//+/ }; do scopes+="${scopes:+ }specs/$item/$t.scope"; done
+echo "scopes=$scopes"
 echo "wanted=$wanted"
 echo "active=$active"
 echo "verify_green=$verify_green"

@@ -37,6 +37,13 @@ if [[ -n "$AES_ROLE" ]]; then
   fi
 fi
 
+# The orchestrator does not enter a worktree (aes-todo FL-016): its shell would stay there, and closing
+# the worktree fails ("Permission denied" on Windows). It runs commands inside with aes-wt.sh run or git -C.
+cd_wt_re='(^|[;&|({][[:space:]]*)(cd|pushd|Set-Location)[[:space:]]+[^;&|]*\.claude[/\\]worktrees'
+if [[ -z "$AES_ROLE" && "$cmd" =~ $cd_wt_re ]]; then
+  aes_block "the orchestrator does not cd into a worktree. Use: bash .claude/scripts/aes-wt.sh run <branch> -- <command>, or git -C <path>. Command: $cmd"
+fi
+
 # The verifier is read-only: it does not commit or write inside the repo.
 if [[ "$AES_ROLE" == "verifier" ]]; then
   if [[ "$cmd" =~ (^|[;&|[:space:]])git[[:space:]]+(add|commit|stash|apply|am|cherry-pick) ]]; then

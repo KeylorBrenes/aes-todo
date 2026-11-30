@@ -1,11 +1,11 @@
 # Project Profile — aes-todo (nombre provisional)
 
-- **AES version:** 1.4.0
+- **AES version:** 2.3.0
 - **Product owner / aprobador humano:** GG_WellCoded (responsable del producto)
 - **Repositorio:** https://github.com/KeylorBrenes/aes-todo
 - **Ramas (07 §7):** `main` (liberado) y `dev` (integrado), ambas protegidas; ramas de trabajo cortas desde `dev`, hotfixes desde `main`
 - **Release:** lo aprueba e integra el responsable del producto (PR `dev` → `main`, merge commit); tag `vX.Y.Z`; notas en `docs/releases/`
-- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 1.4.0
+- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 2.3.0
 
 ## Roles: harness y modelo
 El modelo real de cada ejecución se registra en las métricas (09 §6); si difiere de esta tabla, se anota.
@@ -64,6 +64,12 @@ Huecos de control de los roles en otro harness (06 §12, punto 3): los hooks de 
 - Detector de interfaz en la CI (05 §7): `impeccable detect`; por ahora solo anota, ninguna regla bloquea.
 - Consultas de red que una skill no permite desactivar (06 §6.2): la página de direcciones de impeccable consulta su catálogo (no envía código ni archivos); se usa solo en la incepción y con el humano presente. Archify corre con `ARCHIFY_UPDATE_CHECK_DISABLED=1`.
 
+## Code review (05 §7.1)
+- Andamiaje de revisión (archivos, lista por archivo, cobertura): Open Code Review 1.14.4 en modo delegación (`.claude/scripts/aes-ocr.sh`, `AES_OCR=1`); no llama a ningún modelo. El programador lee la lista de su superficie antes de programar y el verificador revisa el diff con ella e informa la cobertura.
+- Reglas de revisión del proyecto: `.opencodereview/rule.json` (ruta protegida)
+- Segunda revisión en la CI: no. El repositorio no tiene el secreto `AES_OCR_TOKEN` ni la variable `AES_OCR_MODEL` (comprobado el 2026-11-29), así que el paso de la CI se salta; con AES 2.3.0 deja en el PR un comentario con el motivo.
+- Qué bloquea: un hallazgo crítico nuevo; si algún día hay segunda revisión, solo el humano lo descarta con `aes:review-dismissed`. El resto lo confirma el verificador (02 §9.3).
+
 ## Diseño (10)
 - Catálogo de diseño: `docs/design-catalog.md` (se crea con EN-001)
 - Herramienta del resumen estructural (archivos y firmas públicas): por definir en EN-001
@@ -91,6 +97,9 @@ Los comandos todavía no funcionan: EN-001 los hace funcionar.
 - Generación del test map (herramienta o método): por etiquetas `@ID` de Playwright
 - Proporción de pruebas holdout: por definir en EN-001
 - Presupuesto de diff orientativo por tarea (producción / pruebas): 300 / 400 líneas
+- Presupuesto de pruebas (04 §3): cada tarea nueva declara `**Test budget:** N`; pasarlo solo avisa. Límite de revisión del PR (`AES_REVIEW_LIMIT`): 800 líneas, el valor por defecto. Las pruebas dentro del archivo de código (`#[cfg(test)]` de Rust) cuentan como pruebas (`AES_INLINE_TESTS_RE`, valor por defecto)
+- Migraciones (04 §11): las nuevas usan como versión la fecha y hora en UTC, `AAAAMMDDHHMMSS_descripcion.sql` (por ejemplo `20261129190000_projects.sql`), nunca el siguiente número a mano. `0001` a `0003` no se renombran: ya están aplicadas
+- Experimentos en paralelo (04 §11): apagados (`AES_PARALLEL_QA=1`, `AES_PARALLEL_ITEMS=0`)
 - Herramienta de prueba manual agéntica (Playwright, curl, etc.): Playwright y curl
 - Herramienta que arranca y detiene servidores (06 §10) y puertos del proyecto: `.claude/scripts/with-servers.sh`; API en `:5080` y web en `:5173`
 - Herramienta que comprueba el RED (05 §2.2): `ci/red-check.mjs`

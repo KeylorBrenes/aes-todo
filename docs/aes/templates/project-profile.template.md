@@ -1,12 +1,12 @@
 # Project profile — [Project name]
 
-- **AES version:** 2.2.0
+- **AES version:** 2.3.0
 - **Project language (`AES_LANG`):** en / es — language of the project's artifacts (stories, plans, reports, backlog, board)
 - **Product owner / human approver:** [role/person]
 - **Repository:** [URL]
 - **Branches (07 §7):** `main` (released) and `dev` (integrated), both protected; short work branches from `dev`, hotfixes from `main`
 - **Release:** who approves, how the version is marked (e.g. tag `vX.Y.Z`), where the notes are published (`docs/releases/`)
-- **Local copy of the DoR/DoD:** [e.g. `docs/aes/08-definition-of-ready-and-done.md`, from AES 2.2.0]
+- **Local copy of the DoR/DoD:** [e.g. `docs/aes/08-definition-of-ready-and-done.md`, from AES 2.3.0]
 
 ## Roles: harness and model
 The actual model of each run is recorded in the metrics (09 §6); if it differs from this table, it is noted.
@@ -103,6 +103,9 @@ Control gaps of the roles in another harness (06 §12, point 3):
 - Test map generation (tool or method):
 - Proportion of holdout tests:
 - Production budget per task (a limit, 02 §6; e.g. 300 lines, tests apart) and CI tolerance (`AES_BUDGET_TOLERANCE`, 25 % by default):
+- Test budget per task (an estimate, it only warns, 04 §3), the PR's review limit (`AES_REVIEW_LIMIT`, 800 lines by default) and where this stack's inline tests start (`AES_INLINE_TESTS_RE`; Rust's `#[cfg(test)]` by default):
+- Migrations (04 §11): naming convention (a timestamp version avoids collisions between items in parallel):
+- Experiments in parallel (04 §11, off by default): several QA agents per story (`AES_PARALLEL_QA`), several orchestrators (`AES_PARALLEL_ITEMS`); when they were turned on and what was measured:
 - Human approval of verified tasks: merging the PR with the verifier's report published on it (06 §8) / also the `aes:verified` label (`AES_REQUIRE_VERIFIED=1`):
 - Agentic manual testing tool (Playwright, curl, etc.):
 - Tool that starts and stops servers (06 §10) and the project's ports:

@@ -23,7 +23,7 @@ fi
 branch=$(tr -d '\r\n' < "$next")
 rm -f "$next"
 
-if ! path=$(bash "$root/.claude/scripts/aes-wt.sh" open "$branch"); then
+if ! path=$(bash "$root/.claude/scripts/aes-wt.sh" open "$branch" --deps); then
   echo "AES worktree-create: could not open the worktree of $branch." >&2
   exit 1
 fi

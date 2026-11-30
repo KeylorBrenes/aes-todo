@@ -13,6 +13,15 @@
 #   aes-wt.sh run <branch> -- <cmd…>   opens, runs <cmd> inside and closes
 #   aes-wt.sh delegate <branch>        prepares the delegation: the next subagent with
 #                                      `isolation: worktree` will work on <branch> (read by worktree-create.sh)
+#   aes-wt.sh deps <branch>            installs the dependencies in the worktree (also `open --deps`)
+#
+# 2.3 (aes-todo FL-019): `open` never returns a folder that is not a real worktree of this repository.
+# On Windows, `git worktree remove` can leave a folder half-deleted (target/, node_modules/ and no .git);
+# `git -C` on it falls back to the main checkout. Such a folder is pruned and removed, or the command stops.
+# Dependencies (FL-013): a new worktree has no node_modules. `open --deps` (what aes-oc.sh and the
+# subagents' worktree hook use) runs, in each folder with a tracked package-lock.json, `npm ci
+# --prefer-offline` (from the local cache, fast after the first time). AES_WT_DEPS in aes.env replaces it
+# with the project's own command, run at the worktree's root; AES_WT_DEPS=none turns it off.
 set -euo pipefail
 
 main_root() {  # root of the main checkout, even when called from a worktree
@@ -23,6 +32,61 @@ main_root() {  # root of the main checkout, even when called from a worktree
 root=$(main_root)
 wt_dir="$root/.claude/worktrees"
 wt_path() { printf '%s/%s' "$wt_dir" "${1//\//-}"; }
+# shellcheck disable=SC1091
+[[ -f "$root/.claude/aes.env" ]] && source "$root/.claude/aes.env"
+
+# Is <path> a real worktree of this repository (not a leftover folder that git would resolve to the
+# main checkout)?
+is_worktree() {
+  local path="$1" top
+  [[ -e "$path/.git" ]] || return 1
+  top=$(git -C "$path" rev-parse --path-format=absolute --show-toplevel 2>/dev/null) || return 1
+  [[ "$top" != "$root" ]] || return 1
+  git -C "$root" worktree list --porcelain | grep -qxF "worktree $top"
+}
+
+# Removes a folder, also on Windows where long paths or a file in use make `rm` fail.
+remove_dir() {
+  local path="$1" stale
+  for _ in 1 2 3; do [[ -d "$path" ]] || return 0; rm -rf "${path:?}" 2>/dev/null || sleep 1; done
+  [[ -d "$path" ]] || return 0
+  if command -v cmd.exe >/dev/null 2>&1; then
+    cmd.exe //c "rmdir /s /q \"$(cygpath -w "$path" 2>/dev/null || echo "$path")\"" >/dev/null 2>&1 || true
+  fi
+  [[ -d "$path" ]] || return 0
+  # Last resort: move it aside, so the branch's path is free; it is deleted the next time.
+  stale="$wt_dir/.stale-$(basename "$path")-$(date +%s)"
+  mv "$path" "$stale" 2>/dev/null && { echo "AES: $path could not be deleted; moved to $stale (delete it when no process uses it)." >&2; return 0; }
+  return 1
+}
+
+# Leftover folder at the branch's path: prune git's record and remove it.
+clean_leftover() {
+  local path="$1"
+  [[ -d "$path" ]] || return 0
+  is_worktree "$path" && return 0
+  echo "AES: $path is not a real worktree (a leftover of an interrupted removal); cleaning it." >&2
+  git -C "$root" worktree prune
+  remove_dir "$path" || { echo "AES: the leftover folder $path could not be removed. Close the programs that use it (terminal, editor, antivirus) and run: rm -rf \"$path\"" >&2; return 1; }
+}
+
+install_deps() {
+  local path="$1" lock dir
+  case "${AES_WT_DEPS:-}" in
+    none) return 0 ;;
+    "") ;;
+    *) (cd "$path" && bash -c "$AES_WT_DEPS") >&2 || { echo "AES: the dependencies command (AES_WT_DEPS) failed in $path." >&2; return 1; }
+       return 0 ;;
+  esac
+  command -v npm >/dev/null || return 0
+  while IFS= read -r lock; do
+    dir=$(dirname "$lock")
+    [[ -d "$path/$dir/node_modules" ]] && continue
+    echo "AES: npm ci in $dir…" >&2
+    npm ci --prefix "$path/$dir" --prefer-offline --no-audit --no-fund --loglevel=error >&2 \
+      || { echo "AES: npm ci failed in $path/$dir." >&2; return 1; }
+  done < <(git -C "$path" ls-files -- '*package-lock.json' | grep -v '/node_modules/' || true)
+}
 
 # Unversioned local files the role needs (06 §10). Add your project's here.
 AES_WT_LOCAL_FILES=(.claude/settings.local.json)
@@ -37,10 +101,15 @@ copy_local_files() {
 cmd="${1:-}"; branch="${2:-}"
 case "$cmd" in
   open)
-    [[ -n "$branch" ]] || { echo "Usage: aes-wt.sh open <branch> [<base>]" >&2; exit 2; }
+    [[ -n "$branch" ]] || { echo "Usage: aes-wt.sh open <branch> [--deps] [<base>]" >&2; exit 2; }
+    deps=0; [[ "${3:-}" == --deps ]] && { deps=1; set -- "$1" "$2" "${@:4}"; }
     base="${3:-origin/dev}"
     path=$(wt_path "$branch")
-    if [[ -d "$path" ]]; then echo "$path"; exit 0; fi
+    clean_leftover "$path"
+    if [[ -d "$path" ]]; then
+      (( deps )) && install_deps "$path"
+      echo "$path"; exit 0
+    fi
     mkdir -p "$wt_dir"
     git -C "$root" fetch -q origin 2>/dev/null || true
     if git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then
@@ -51,22 +120,32 @@ case "$cmd" in
       git -C "$root" worktree add -q --no-track -b "$branch" "$path" "$base" >&2
     fi
     copy_local_files "$path"
+    is_worktree "$path" || { echo "AES: git did not create a worktree at $path." >&2; exit 1; }
+    (( deps )) && install_deps "$path"
     echo "$path"
+    ;;
+  deps)
+    path=$(wt_path "$branch")
+    is_worktree "$path" || { echo "AES: $branch is not open (aes-wt.sh open $branch)." >&2; exit 1; }
+    install_deps "$path"
     ;;
   close)
     [[ -n "$branch" ]] || { echo "Usage: aes-wt.sh close <branch>" >&2; exit 2; }
     path=$(wt_path "$branch")
-    [[ -d "$path" ]] || exit 0
+    [[ -d "$path" ]] || { git -C "$root" worktree prune; exit 0; }
+    if ! is_worktree "$path"; then clean_leftover "$path"; exit $?; fi
     for f in "${AES_WT_LOCAL_FILES[@]}"; do rm -f "${path:?}/$f"; done   # local copies, in .gitignore
     if [[ -n "$(git -C "$path" status --porcelain)" ]]; then
       echo "AES: $path has uncommitted changes; it is not removed. Review them before closing." >&2
       copy_local_files "$path"; exit 1
     fi
-    git -C "$root" worktree remove "$path"
-    # On Windows, the empty folder may stay locked for a moment (antivirus, indexer).
-    for _ in 1 2 3; do [[ -d "$path" ]] || break; rm -rf "${path:?}" 2>/dev/null || sleep 1; done
+    # The worktree is clean (checked above): if git cannot delete its files (Windows: "Invalid
+    # argument", long paths in target/ or node_modules/), the folder is removed here and git's record pruned.
+    git -C "$root" worktree remove --force "$path" 2>/dev/null || true
+    remove_dir "$path" || true
+    git -C "$root" worktree prune
     if [[ -d "$path" ]]; then
-      echo "AES: git already closed the worktree, but the folder $path is still there (on Windows, because a process or a terminal has its current directory inside it). Leave it and delete it: rm -rf \"$path\"" >&2
+      echo "AES: git closed the worktree, but the folder $path is still there (on Windows, a process or a terminal has its current directory inside it). The next 'open' cleans it; or: rm -rf \"$path\"" >&2
     fi
     ;;
   path)
@@ -83,6 +162,7 @@ case "$cmd" in
     ;;
   delegate)
     [[ -n "$branch" ]] || { echo "Usage: aes-wt.sh delegate <branch>" >&2; exit 2; }
+    clean_leftover "$(wt_path "$branch")"
     if [[ -d "$(wt_path "$branch")" ]]; then
       echo "AES: the branch $branch is already open in $(wt_path "$branch"). Close it (aes-wt.sh close) before delegating." >&2
       exit 1
@@ -94,5 +174,5 @@ case "$cmd" in
     echo "Delegation prepared: the next subagent will work on $branch."
     ;;
   *)
-    echo "Usage: aes-wt.sh open|close|path|run|delegate <branch> …" >&2; exit 2 ;;
+    echo "Usage: aes-wt.sh open|close|path|run|delegate|deps <branch> …" >&2; exit 2 ;;
 esac

@@ -12,7 +12,8 @@
 #
 # Variables:
 #   AES_BASE            protected ref (origin/dev)
-#   ITEM, TASK          the task (specs/<ITEM>/<TASK>.md, read from the base, is the context)
+#   ITEM, TASK          the task (specs/<ITEM>/<TASK>.md, read from the base, is the context); an
+#                       integration group gives TASK-001+TASK-002
 #   OCR_LLM_URL, OCR_LLM_MODEL, OCR_LLM_TOKEN, OCR_LLM_PROTOCOL (openai | anthropic | openai-responses)
 #   AES_OCR_EFFORT      low | medium | high (medium by default)
 #   AES_OCR_VERSION     fixed version (by default, the one in the base's .claude/aes.env, or 1.14.4)
@@ -21,25 +22,43 @@
 set -uo pipefail
 
 : "${AES_BASE:?AES_BASE is missing}"
-if [[ -z "${OCR_LLM_TOKEN:-}" || -z "${OCR_LLM_MODEL:-}" ]]; then
-  echo "::warning::Second review (OCR) skipped: there is no AES_OCR_TOKEN secret or AES_OCR_MODEL variable. Only the verifier reviews the diff."
+work="${RUNNER_TEMP:-/tmp}/aes-ocr"; mkdir -p "$work"
+MARK='<!-- aes-ocr-review -->'
+
+# One comment per PR, updated on every run; also when the review did not run, so the PR says why (FL-014).
+post() {  # post <file>
+  [[ -n "${GH_TOKEN:-}" && -n "${REPO:-}" && -n "${PR:-}" ]] || return 0
+  local id
+  id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$MARK\")) | .id" 2>/dev/null | tail -n1)
+  if [[ -n "$id" ]]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$1" --silent || true
+  else gh api "repos/$REPO/issues/$PR/comments" -F "body=@$1" --silent || true; fi
+}
+skipped() {  # skipped <reason>
+  echo "::warning::Second review (OCR) did not run: $1 Only the verifier reviews the diff."
+  printf '%s\n### AES · second review (Open Code Review): **did not run**\n\n%s Only the verifier reviews the diff (AES 05 §7.1).\n' "$MARK" "$1" > "$work/summary.md"
+  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && cat "$work/summary.md" >> "$GITHUB_STEP_SUMMARY"
+  post "$work/summary.md"
   exit 0
+}
+
+if [[ -z "${OCR_LLM_TOKEN:-}" || -z "${OCR_LLM_MODEL:-}" ]]; then
+  skipped "There is no \`AES_OCR_TOKEN\` secret or \`AES_OCR_MODEL\` variable in the repository."
 fi
 
 ver=${AES_OCR_VERSION:-$(git show "$AES_BASE:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_OCR_VERSION="?([0-9.]+)"?.*/\1/p' | head -n1)}
 ver=${ver:-1.14.4}
-work="${RUNNER_TEMP:-/tmp}/aes-ocr"; mkdir -p "$work"
 export OCR_NO_UPDATE=1 OCR_LLM_PROTOCOL="${OCR_LLM_PROTOCOL:-openai}"
 unset OTEL_EXPORTER_OTLP_ENDPOINT || true
 npm install --prefix "$work/tool" --no-fund --no-audit --loglevel=error "@alibaba-group/open-code-review@$ver" >/dev/null \
-  || { echo "::warning::Second review (OCR) skipped: @alibaba-group/open-code-review@$ver could not be installed."; exit 0; }
+  || skipped "@alibaba-group/open-code-review@$ver could not be installed."
 ocr=(node "$work/tool/node_modules/@alibaba-group/open-code-review/bin/ocr.js")
 
 # Context: the story and the task's design note, as they are on the protected branch.
 # OCR accepts up to 8000 characters of context: the task first (goal, out of scope, design note), then the
 # story, cut at the limit.
 bg="$work/background.md"; : > "$bg"
-for f in "specs/$ITEM/$TASK.md" "specs/$ITEM/$ITEM.md"; do
+tasks=(); for t in ${TASK//+/ }; do tasks+=("specs/$ITEM/$t.md"); done
+for f in "${tasks[@]}" "specs/$ITEM/$ITEM.md"; do
   git show "$AES_BASE:$f" >> "$bg" 2>/dev/null && printf '\n\n' >> "$bg"
 done
 node -e '
@@ -53,28 +72,17 @@ base=$(git merge-base "$AES_BASE" HEAD)
 rc=0
 "${ocr[@]}" review --from "$base" --to HEAD --format json --audience agent \
   --effort "${AES_OCR_EFFORT:-medium}" "${bgargs[@]}" --output "$work/review.json" || rc=$?
-if [[ ! -s "$work/review.json" ]]; then
-  echo "::warning::Second review (OCR) did not run (code $rc): check the provider, the model and the token. Only the verifier reviews the diff."
-  exit 0
-fi
+[[ -s "$work/review.json" ]] || skipped "OCR ended with code $rc and no result: check the provider, the model and the token."
 status=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).status || "")' "$work/review.json" 2>/dev/null)
-if [[ "$status" == failed ]]; then
-  echo "::warning::Second review (OCR) failed (code $rc): no file could be reviewed. Check the provider, the model and the token. Only the verifier reviews the diff."
-  exit 0
-fi
+[[ "$status" == failed ]] && skipped "No file could be reviewed (code $rc): check the provider, the model and the token."
 (( rc == 0 )) || echo "::warning::Second review (OCR) ended with code $rc (status $status): part of the diff may not have been reviewed."
 
 dir=$(dirname "$0")
-out=$(node "$dir/ocr-report.mjs" "$work/review.json" "$work/summary.md") || { echo "::warning::The OCR result could not be read."; exit 0; }
+out=$(node "$dir/ocr-report.mjs" "$work/review.json" "$work/summary.md") || skipped "The OCR result could not be read."
 printf '%s\n' "$out"
 [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && cat "$work/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
-# One comment per PR, updated on every run.
-if [[ -n "${GH_TOKEN:-}" && -n "${REPO:-}" && -n "${PR:-}" ]]; then
-  id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- aes-ocr-review -->")) | .id' 2>/dev/null | tail -n1)
-  if [[ -n "$id" ]]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$work/summary.md" --silent || true
-  else gh api "repos/$REPO/issues/$PR/comments" -F "body=@$work/summary.md" --silent || true; fi
-fi
+post "$work/summary.md"
 
 critical=$(sed -nE 's/^critical=([0-9]+).*/\1/p' <<< "$out" | tail -n1)
 if (( ${critical:-0} > 0 )); then

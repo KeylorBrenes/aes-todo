@@ -19,6 +19,11 @@ case "$mode" in red|green) ;; *) echo "Usage: run-verify.sh red|green <ref> <pat
 [[ $# -gt 0 ]] || { echo "AES verify: no verification commands to run."; exit 0; }
 
 root=$(git rev-parse --show-toplevel); cd "$root" || exit 2
+# Locally, inside the servers lock (04 §5): verification commands usually start the project's servers,
+# and other roles may be running in parallel (aes-todo FL-017). In CI there is one job per machine.
+if [[ -z "${CI:-}" && "${AES_LOCK_HELD_servers:-}" != 1 && -f .claude/scripts/aes-lock.sh ]]; then
+  exec bash .claude/scripts/aes-lock.sh servers -- bash "$0" "$mode" "$ref" "$@"
+fi
 timeout_s="${AES_VERIFY_TIMEOUT:-300}"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail=0
