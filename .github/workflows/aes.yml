@@ -52,11 +52,20 @@ jobs:
       - name: AES scripts from the target branch
         env:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD' }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          TARGET: ${{ github.base_ref }}
         run: |
+          # The scripts come from a protected branch, never from the agent's. As a rule, the target. In a
+          # release (dev → main) they come from dev, which is protected too: main only changes at each
+          # release, so its scripts can be several versions old, and the release must be checked with the
+          # rules every PR into dev already passed (2.3.1; aes-todo's main still had AES 1.4.0).
+          SCRIPTS="$BASE"
+          if [[ "$HEAD_BRANCH" == dev && "$TARGET" == main ]]; then SCRIPTS=origin/dev; fi
+          echo "AES scripts from $SCRIPTS."
           mkdir -p "$RUNNER_TEMP/aes"
           for f in aes-ctx.sh aes-guard.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs; do
-            if git cat-file -e "$BASE:ci/$f" 2>/dev/null; then
-              git show "$BASE:ci/$f" > "$RUNNER_TEMP/aes/$f"
+            if git cat-file -e "$SCRIPTS:ci/$f" 2>/dev/null; then
+              git show "$SCRIPTS:ci/$f" > "$RUNNER_TEMP/aes/$f"
             elif [[ -f "ci/$f" ]]; then
               echo "::warning::ci/$f does not exist in the base yet: the branch's copy is used (only in the PR that introduces it)."
               cp "ci/$f" "$RUNNER_TEMP/aes/$f"
