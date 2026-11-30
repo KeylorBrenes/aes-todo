@@ -10,3 +10,7 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+# Bases de datos SQLite locales (con sus archivos -shm y -wal)
+*.db
+*.db-shm
+*.db-wal
