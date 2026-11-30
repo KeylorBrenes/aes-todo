@@ -139,7 +139,7 @@ elif [[ "$branch" =~ ^qa/([^/]+)$ ]]; then item=${BASH_REMATCH[1]}; task=$item
 elif [[ "$branch" =~ ^spec/([^/]+)-close$ ]]; then item=${BASH_REMATCH[1]}; task="$item (cierre)"
 else die "unrecognized branch: '$branch' (task/<ID>/<TASK>, qa/<ID> or spec/<ID>-close)"; fi
 
-wt=$(bash .claude/scripts/aes-wt.sh open "$branch" | tail -n1)
+wt=$(bash .claude/scripts/aes-wt.sh open "$branch" --deps | tail -n1)
 [[ -d "$wt" ]] || die "could not open the worktree of $branch"
 mkdir -p .aes "$wt/.aes"; printf '%s\n' "$wt" > .aes/active-worktree
 # .aes/ does not go to git in any checkout (the .gitignore may not be on the branch yet).
@@ -149,7 +149,7 @@ grep -qxF '.aes/' "$exclude" 2>/dev/null || { mkdir -p "$(dirname "$exclude")"; 
 for f in .aes/*-pending.md; do [[ -f "$f" ]] && cp "$f" "$wt/.aes/"; done
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 runs=".aes/runs/${branch//\//-}"; mkdir -p "$runs"
-ev1="$runs/$stamp.jsonl"; ev2="$runs/$stamp.retry.jsonl"; gatelog="$runs/$stamp.gate.log"
+ev1="$runs/$stamp.jsonl"; ev2="$runs/$stamp.retry.jsonl"; ev3="$runs/$stamp.security.jsonl"; gatelog="$runs/$stamp.gate.log"
 cleanup() { rm -f "$root/.aes/active-worktree"; }
 trap cleanup EXIT
 
@@ -245,6 +245,25 @@ Fix it without touching protected tests or leaving the surface and give your fin
 fi
 
 final=$(events "${files[@]}" | jq -rs '[.[] | select(.type == "text") | .part.text] | last // ""')
+
+# The security review the note asks for is part of the delivery (2.3, aes-todo FL-011): if the task's
+# note names aes-security-review and the report has no "Security review" section, the session is
+# resumed once to do it.
+security_missing() {
+  [[ "$role" == programmer ]] || return 1
+  local md asked=0
+  for md in $(aes_scope_file "$branch"); do
+    grep -qi 'aes-security-review' "$wt/${md%.scope}.md" 2>/dev/null && asked=1
+  done
+  (( asked )) && ! grep -qiE '^[#*[:space:]]*(security review|revisi(o|ó)n de seguridad)' <<< "$final"
+}
+if security_missing; then
+  echo "aes-oc: the note asks for aes-security-review and the report has no security review section; resuming once." >&2
+  oc "$ev3" "$runs/$stamp.err" --session "$session" "The task's note asks for the security review (aes-security-review): run bash .claude/scripts/aes-semgrep.sh scan, follow the skill, fix what applies within the surface, commit, and give your final report again with a \"Security review\" section (command, new findings and what you did with each one)." || true
+  files+=("$ev3")
+  final=$(events "${files[@]}" | jq -rs '[.[] | select(.type == "text") | .part.text] | last // ""')
+  if security_missing; then status=gate-failed; echo "aes-oc: the report still has no security review section." >&2; fi
+fi
 # shellcheck disable=SC2016  # the backticks are part of the pattern
 blocked_re='(estado( propuesto)?|(proposed )?status)[^a-z]{0,4}[:=][[:space:]*`]*BLOCKED|^[[:space:]*`#-]*BLOCKED'
 if grep -qiE "$blocked_re" <<< "$final"; then status=blocked; fi

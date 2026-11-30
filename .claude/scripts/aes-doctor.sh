@@ -105,6 +105,23 @@ if section aes "AES tools"; then
   else
     warn "Open Code Review is off (AES_OCR=0): the verifier reviews the diff without per-file rules or coverage"
   fi
+  # Semgrep (05 §7), the same fixed version for every role (aes-todo FL-012).
+  if [[ "${AES_SAST:-1}" != 0 ]]; then
+    if bash .claude/scripts/aes-semgrep.sh install >/dev/null 2>&1; then
+      ok "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} (.aes/tools/)"
+    else
+      bad "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} could not be installed: bash .claude/scripts/aes-semgrep.sh install (it needs Python 3.9+ and pip)"
+    fi
+  fi
+  # The profile's mandatory sections (2.3, aes-todo FL-010): a missing one stops the cycle, it does not
+  # only warn. They are found by their standard reference, whatever the project's language.
+  prof=docs/project-profile.md
+  if [[ -f "$prof" ]]; then
+    for sec in "06 §6.2" "05 §7.1" "02 §9" "05 §13" "06 §9"; do
+      if grep -qE "^## .*\($sec\)" "$prof"; then ok "profile: section ($sec)"
+      else bad "profile: the section ($sec) is missing from $prof (copy it from docs/aes/templates/project-profile.template.md and fill it in before the next item)"; fi
+    done
+  fi
 fi
 
 # --- 2. Identity ----------------------------------------------------------------------------------

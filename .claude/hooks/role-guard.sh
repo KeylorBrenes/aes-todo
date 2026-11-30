@@ -48,10 +48,12 @@ case "$AES_ROLE" in
     if [[ -z "$scope_rel" ]]; then
       aes_block "you are on the branch '$branch'. Implementation only happens on task/<ID>/<TASK> branches. Report BLOCKED."
     fi
-    if [[ ! -f "$root/$scope_rel" ]]; then
-      aes_block "the surface '$scope_rel' does not exist. The orchestrator must publish it first. Report BLOCKED."
-    fi
-    if ! aes_in_scope "$rel" "$root/$scope_rel"; then
+    scopes=()
+    for s in $scope_rel; do
+      [[ -f "$root/$s" ]] || aes_block "the surface '$s' does not exist. The orchestrator must publish it first. Report BLOCKED."
+      scopes+=("$root/$s")
+    done
+    if ! aes_in_scope "$rel" "${scopes[@]}"; then
       aes_block "'$rel' is outside the task's surface ($scope_rel). Do not widen the scope: report BLOCKED and explain why you need it."
     fi
     ;;

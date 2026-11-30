@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.2.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.3.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -9,7 +9,7 @@ Proyecto gestionado con **AES 2.2.0** (https://github.com/KeylorBrenes/AES---Age
 
 ## Ramas
 - `main`: lo liberado. `dev`: lo integrado y la base de todo el trabajo. A `main` solo llegan releases (`dev → main`) y hotfixes de defectos (`BUG-NNN`), y después de cada uno se hace un back-merge `main → dev` (merge commit).
-- El checkout principal se queda en `dev`; cada rol trabaja en su propio worktree (`.claude/scripts/aes-wt.sh`).
+- El checkout principal se queda en `dev`; cada rol trabaja en su propio worktree (`.claude/scripts/aes-wt.sh`). El orquestador nunca hace `cd` a un worktree: usa `aes-wt.sh run <rama> -- <comando>` o `git -C` (un hook lo bloquea).
 
 ## Roles
 - La **sesión principal** es el orquestador AES, en el modelo más capaz disponible (es el diseñador senior): para avanzar un elemento del backlog, usa la skill `aes-cycle`. Un elemento por sesión.
@@ -28,7 +28,8 @@ Proyecto gestionado con **AES 2.2.0** (https://github.com/KeylorBrenes/AES---Age
 - Validaciones: `bash ci/validate.sh` (servidor: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web: lint, typecheck, test, build)
 - Aceptación de un elemento (con candado: los roles pueden correr en paralelo y los puertos se comparten): `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
 - Grafo de tareas: `node .claude/scripts/aes-graph.mjs <ID>` · lista de revisión: `bash .claude/scripts/aes-ocr.sh rules|plan …`
-- Guardián: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh`
+- Guardián: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (grupo de integración: varios `.scope` separados por espacios)
+- Análisis de seguridad (el Semgrep fijo del proyecto): `bash .claude/scripts/aes-semgrep.sh scan`
 - Compuerta de estabilización: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
 - Servidores para pruebas manuales: `bash .claude/scripts/with-servers.sh [--web] -- <comando>`
 
@@ -37,6 +38,8 @@ Proyecto gestionado con **AES 2.2.0** (https://github.com/KeylorBrenes/AES---Age
 
 ## Convenciones que el linter no detecta
 - [Una línea por convención real del proyecto: formato de fechas y montos en la API, errores, patrones prohibidos.]
+- Un valor guardado se compara con la misma normalización con la que se guardó (mayúsculas, acentos, reglas ASCII o Unicode).
+- Las migraciones nuevas usan como versión la fecha y hora en UTC (`AAAAMMDDHHMMSS_descripcion.sql`), nunca el siguiente número a mano. `0001` a `0003` no se renombran.
 - Commits: `struct:` (sin cambio de comportamiento) o `feat:` / `fix:` / `test:` / `docs:` / `chore:`. Nunca se mezclan.
 - Historias atómicas y verticales, con título «Como… quiero… para…»; nada de código provisional ni «refactorizar después».
 - Pruebas de aceptación: etiqueta del elemento y del criterio (`{ tag: ['@US-001', '@US-001-AC-03'] }`) y el ID del criterio al inicio del título.

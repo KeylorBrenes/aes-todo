@@ -7,12 +7,23 @@
 # Variables:
 #   BASE_REF            trusted ref (origin/dev by default; in a hotfix, origin/main)
 #   TASK_SCOPE_FILE     path, inside BASE_REF, of the task's .scope
-#                       (e.g. specs/US-005/TASK-014.scope). One glob per line.
+#                       (e.g. specs/US-005/TASK-014.scope). One glob per line. An integration group
+#                       (2.3, 04 §5) gives several, separated by spaces: the surface is their union and
+#                       the budgets add up; the tasks must be linked by "Depends on:".
 #   AES_ALLOW_MARKERS   "1" only if someone other than the programmer
 #                       approved the markers (e.g. a PR label put on by a CODEOWNER)
 #   AES_ALLOW_DEPS      "1" only if dependency changes were approved
 #   AES_ALLOW_BUDGET    "1" only if the human approved going over the task's production budget
 #   AES_BUDGET_TOLERANCE  percentage over the budget that still passes (25 by default)
+#   AES_INLINE_TESTS_RE   start of the unit tests that live in the same file as the code (2.3): the
+#                       added lines from that line on count as tests. Rust's #[cfg(test)] by default
+#   AES_REVIEW_LIMIT    added lines of the whole PR (production + tests) above which it warns (800)
+#   AES_BUDGET_KEEP     % of the budget that new commits may add and keep aes:budget-approved (10)
+#
+# Helper modes for the workflow:
+#   aes-guard.sh --deps-changed <from> <to>   dependency files changed between two commits
+#   aes-guard.sh --keep-budget <from> <to>    prints "keep" if the production added between the two
+#                                             commits is within AES_BUDGET_KEEP % of the budget
 #
 # Exit codes: 0 = OK, 1 = violation.
 set -euo pipefail
@@ -23,6 +34,10 @@ ALLOW_MARKERS="${AES_ALLOW_MARKERS:-0}"
 ALLOW_DEPS="${AES_ALLOW_DEPS:-0}"
 ALLOW_BUDGET="${AES_ALLOW_BUDGET:-0}"
 TOLERANCE="${AES_BUDGET_TOLERANCE:-25}"
+INLINE_RE="${AES_INLINE_TESTS_RE:-^[[:space:]]*#\[cfg\(test\)\]}"
+REVIEW_LIMIT="${AES_REVIEW_LIMIT:-800}"
+KEEP="${AES_BUDGET_KEEP:-10}"
+read -r -a SCOPES <<< "$SCOPE_PATH"
 
 # Paths the programmer can never touch. Adjust in the project profile.
 PROTECTED_RE='^(tests/acceptance/|specs/|ci/|\.github/|\.claude/|\.opencode/|\.opencodereview/|docs/ci/|opencode\.json$|AGENTS\.md$|CLAUDE\.md$)'
@@ -39,6 +54,54 @@ MARKERS_RE='\.skip\(|\bxit\(|\bxdescribe\(|@Disabled|@Ignore|#\[ignore\]|pytest\
 # that does not touch dependencies: the approval still holds for what the human reviewed.
 if [[ "${1:-}" == --deps-changed ]]; then
   git diff --name-only "${2:?--deps-changed <from> <to>}" "${3:?--deps-changed <from> <to>}" | grep -E "$DEPS_RE" || true
+  exit 0
+fi
+
+# Lines added in <range>, split into production and tests: "<prod> <tests>". Tests are the test
+# files plus, in a code file, the added lines from the first inline-tests marker on (AES_INLINE_TESTS_RE,
+# read in the range's last commit). Production does not count blank lines or comment-only lines.
+# Dependency files, documentation and generated code count for neither.
+count_lines() {  # count_lines <from> <to> [generated list]
+  local from=$1 to=$2 gen=${3:-} prod=0 tests=0 added file start p t
+  while IFS=$'\t' read -r added _ file; do
+    [[ -z "$file" || "$added" == "-" ]] && continue
+    grep -qE "$DEPS_RE|\.md$" <<< "$file" && continue
+    [[ -n "$gen" ]] && grep -qxF "$file" <<< "$gen" && continue
+    if grep -qE "$TESTS_RE" <<< "$file"; then tests=$((tests + added)); continue; fi
+    start=$(git show "$to:$file" 2>/dev/null | grep -nE "$INLINE_RE" | head -n1 | cut -d: -f1 || true)
+    read -r p t < <(git diff -U0 "$from" "$to" -- "$file" | awk -v s="${start:-0}" '
+      /^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next }
+      /^\+\+\+/ { next }
+      /^\+/ {
+        if (s > 0 && n >= s) t++
+        else { l = substr($0, 2)
+               if (l !~ /^[ \t]*$/ && l !~ /^[ \t]*(\/\/|\/\*|\*|--|<!--|#($|[^[!]))/) p++ }
+        n++ }
+      END { print p + 0, t + 0 }')
+    prod=$((prod + p)); tests=$((tests + t))
+  done < <(git diff --numstat "$from" "$to")
+  echo "$prod $tests"
+}
+
+# The sum of one field over the tasks' specifications in the base ("**Production budget:** N").
+budget_sum() {  # budget_sum <regex of the field name>
+  local total="" sc n
+  for sc in "${SCOPES[@]}"; do
+    n=$( { git show "$BASE:${sc%.scope}.md" 2>/dev/null || true; } \
+      | { grep -E "^[-*[:space:]]*\*\*($1):\*\*[[:space:]]*~?[0-9]" || true; } | head -n1 | sed -E 's/^[^:]*:\*\*[[:space:]]*~?//' | grep -oE '^[0-9]+' || true)
+    [[ -n "$n" ]] && total=$(( ${total:-0} + n ))
+  done
+  echo "$total"
+}
+PROD_FIELD='Production budget|Presupuesto de producci(o|ó)n'
+TEST_FIELD='Test budget|Presupuesto de pruebas'
+
+if [[ "${1:-}" == --keep-budget ]]; then
+  from=${2:?--keep-budget <from> <to>}; to=${3:?--keep-budget <from> <to>}
+  budget=$(budget_sum "$PROD_FIELD")
+  [[ -n "$budget" ]] || exit 0
+  read -r added _ < <(count_lines "$from" "$to")
+  (( added * 100 <= budget * KEEP )) && echo keep
   exit 0
 fi
 
@@ -61,8 +124,33 @@ fi
 
 # 2. Change surface (read from the protected branch, not from the agent's)
 if [[ -n "$SCOPE_PATH" ]]; then
-  if ! scope=$(git show "$BASE:$SCOPE_PATH" 2>/dev/null); then
-    report "FAIL [surface] $SCOPE_PATH does not exist in $BASE. Publish the surface before delegating."
+  scope=""; missing_scope=0
+  for sc in "${SCOPES[@]}"; do
+    if part=$(git show "$BASE:$sc" 2>/dev/null); then scope+="$part"$'\n'
+    else report "FAIL [surface] $sc does not exist in $BASE. Publish the surface before delegating."; missing_scope=1; fi
+  done
+  # An integration group (04 §5): each task is linked to another of the group by "Depends on:".
+  if (( ${#SCOPES[@]} > 1 )); then
+    ids=$(for sc in "${SCOPES[@]}"; do basename "${sc%.scope}"; done)
+    for sc in "${SCOPES[@]}"; do
+      me=$(basename "${sc%.scope}")
+      linked=0
+      for other in $ids; do
+        [[ "$other" == "$me" ]] && continue
+        for pair in "$me:$other" "$other:$me"; do
+          a=${pair%%:*}; b=${pair##*:}
+          if git show "$BASE:$(dirname "$sc")/$a.md" 2>/dev/null \
+             | grep -iE '^[-*[:space:]]*\*\*(Depends on|Depende de):\*\*' | grep -q "$b"; then linked=1; fi
+        done
+      done
+      if (( linked == 0 )); then
+        report "FAIL [group] $me is in an integration group but no other task of the group depends on it, nor it on them (04 §5)."
+        fail=1
+      fi
+    done
+    report "INFO [group] Integration group: $(paste -sd' ' <<< "$ids"); surface = the union, budget = the sum."
+  fi
+  if (( missing_scope )); then
     fail=1
   else
     while IFS= read -r file; do
@@ -128,34 +216,53 @@ if [[ -n "$markers" ]]; then
   report "${markers%$'\n'}"
 fi
 
-# 6. Production budget (2.1, 04 §3): a limit, not an estimate. Read from the task's specification in
-#    the base ("**Production budget:** N"); production = added lines outside tests, dependency
-#    files, documentation and generated code.
+# 6. Budgets (2.1 and 2.3, 04 §3): production is a limit, not an estimate; tests and the whole PR
+#    are reported and only warn (a limit on tests would push towards writing fewer of them).
+#    Read from the tasks' specifications in the base ("**Production budget:** N", "**Test budget:** N").
 if [[ -n "$SCOPE_PATH" ]]; then
-  task_md="${SCOPE_PATH%.scope}.md"
-  budget=$( { git show "$BASE:$task_md" 2>/dev/null || true; } \
-    | sed -nE 's/^[-*[:space:]]*\*\*(Production budget|Presupuesto de producci[oó]n):\*\*[[:space:]]*~?([0-9]+).*/\2/p' | sed -n 1p)
+  read -r prod tests < <(count_lines "$BASE" HEAD "${generated%$'\n'}")
+  budget=$(budget_sum "$PROD_FIELD")
+  tbudget=$(budget_sum "$TEST_FIELD")
   if [[ -n "$budget" ]]; then
-    prod=0
-    while IFS=$'\t' read -r added _ file; do
-      [[ -z "$file" || "$added" == "-" ]] && continue
-      grep -qE "$TESTS_RE|$DEPS_RE|\.md$" <<< "$file" && continue
-      grep -qxF "$file" <<< "${generated%$'\n'}" && continue
-      prod=$((prod + added))
-    done < <(git diff --numstat "$BASE"...HEAD)
     limit=$(( budget + budget * TOLERANCE / 100 ))
     if (( prod > limit )); then
       if [[ "$ALLOW_BUDGET" == "1" ]]; then
         report "WARN [budget] $prod production lines, over the budget of $budget (+$TOLERANCE %), approved by the human."
       else
-        report "FAIL [budget] $prod production lines, over the task's budget of $budget (+$TOLERANCE % = $limit). Split the task, or the human approves it (aes:budget-approved)."
+        report "FAIL [budget] $prod production lines, over the budget of $budget (+$TOLERANCE % = $limit). Split the task, or the human approves it (aes:budget-approved)."
         fail=1
       fi
     else
       report "INFO [budget] $prod production lines of a budget of $budget."
     fi
   fi
+  if [[ -n "$tbudget" ]]; then
+    tlimit=$(( tbudget + tbudget * TOLERANCE / 100 ))
+    if (( tests > tlimit )); then
+      report "WARN [test-budget] $tests test lines, over the estimate of $tbudget (+$TOLERANCE %). The verifier checks for duplicated or tautological tests; it does not fail."
+    else
+      report "INFO [test-budget] $tests test lines of an estimate of $tbudget."
+    fi
+  else
+    report "INFO [test-budget] $tests test lines (the task has no test budget)."
+  fi
+  total=$((prod + tests))
+  if (( total > REVIEW_LIMIT )); then
+    report "WARN [review-size] $total added lines (production + tests), over the review limit of $REVIEW_LIMIT (AES_REVIEW_LIMIT). Split better in the next item."
+  fi
 fi
+
+# 7. Migration versions (2.3, 04 §11): two items in parallel that each add a migration with the same
+#    version prefix (0003_…) break on integration. A new migration's version must be unique in HEAD.
+while IFS= read -r file; do
+  [[ "$file" =~ (^|/)[Mm]igrations?/([0-9]+)[_-][^/]*$ ]] || continue
+  ver=${BASH_REMATCH[2]}; dir=$(dirname "$file")
+  dupes=$(git ls-tree --name-only HEAD -- "$dir/" | grep -E "/${ver}[_-]" | grep -vxF "$file" || true)
+  if [[ -n "$dupes" ]]; then
+    report "FAIL [migrations] $file repeats the version $ver of: $(paste -sd' ' <<< "$dupes"). Renumber it (a timestamp prefix avoids it with items in parallel)."
+    fail=1
+  fi
+done < <(git diff --name-only --diff-filter=A "$BASE"...HEAD)
 
 if [[ $fail -eq 0 ]]; then
   report "AES guard: OK"

@@ -3,7 +3,7 @@
 #
 # Usage:
 #   bash .claude/scripts/aes-note.sh finding "<phase / role>" "<finding>" "<type>" "<impact on AES>"
-#   bash .claude/scripts/aes-note.sh failure "<agent / model>" "<symptom>" "<detected by>" "<proposed control>"
+#   bash .claude/scripts/aes-note.sh failure "<agent / model>" "<symptom>" "<detected by>" "<proposed control>"   (all four)
 #   bash .claude/scripts/aes-note.sh decision "<item ID>" "<question>" "<decision>" "<impact>"
 #   bash .claude/scripts/aes-note.sh consolidate <ID>  (at close, on the close branch: moves the findings
 #        into docs/harness-findings.md and the failures into docs/agent-failure-log.md, as FL-NNN entries;
@@ -41,7 +41,8 @@ case "$kind" in
     row "$@" ;;
   failure)
     file="$dir/failures-pending.md"
-    (( $# >= 3 )) || { echo "Usage: aes-note.sh failure <agent/model> <symptom> <detected by> [control]" >&2; exit 1; }
+    # The four fields, always (2.3): with three, the control ended up under "Detected by" (aes-todo FL-008…FL-020).
+    (( $# == 4 )) || { echo "Usage: aes-note.sh failure <agent/model> <symptom> <detected by> <proposed control>  (four fields; \"—\" if there is no control yet)" >&2; exit 1; }
     header "$file" "Agent failures pending consolidation|Date and time;Agent / model;Symptom;Detected by;Proposed control" \
                    "Fallos de agentes pendientes de consolidar|Fecha y hora;Agente / modelo;Síntoma;Detectado por;Control propuesto"
     row "$@" ;;

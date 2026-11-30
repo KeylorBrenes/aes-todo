@@ -39,22 +39,29 @@ aes_rel_path() {
 
 # Current branch and its .scope file (task/<ID>/<TASK> → specs/<ID>/<TASK>.scope).
 aes_branch() { git -C "$1" rev-parse --abbrev-ref HEAD 2>/dev/null; }
+# The .scope of the branch's task; for an integration group (task/<ID>/TASK-001+TASK-002, 04 §5),
+# one per task, separated by spaces.
 aes_scope_file() {
-  local branch="$1"
+  local branch="$1" item t out=""
   if [[ "$branch" =~ ^task/([^/]+)/([^/]+)$ ]]; then
-    printf 'specs/%s/%s.scope' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+    item=${BASH_REMATCH[1]}
+    for t in ${BASH_REMATCH[2]//+/ }; do out+="${out:+ }specs/$item/$t.scope"; done
+    printf '%s' "$out"
   fi
 }
 
-# Does the relative path match any glob in the .scope?
+# Does the relative path match any glob of the .scope files (one or several: an integration group)?
 aes_in_scope() {
-  local rel="$1" scope="$2" glob
-  while IFS= read -r glob || [[ -n "$glob" ]]; do
-    glob="${glob%%#*}"; glob="${glob//[[:space:]]/}"; glob="${glob//$'\r'/}"
-    [[ -z "$glob" ]] && continue
-    # shellcheck disable=SC2053  # the glob must be evaluated as a pattern
-    [[ "$rel" == $glob ]] && return 0
-  done < "$scope"
+  local rel="$1" scope glob
+  shift
+  for scope in "$@"; do
+    while IFS= read -r glob || [[ -n "$glob" ]]; do
+      glob="${glob%%#*}"; glob="${glob//[[:space:]]/}"; glob="${glob//$'\r'/}"
+      [[ -z "$glob" ]] && continue
+      # shellcheck disable=SC2053  # the glob must be evaluated as a pattern
+      [[ "$rel" == $glob ]] && return 0
+    done < "$scope"
+  done
   return 1
 }
 
