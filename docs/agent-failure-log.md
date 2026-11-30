@@ -84,3 +84,133 @@ Registro de fallos observados en agentes y de los controles añadidos para evita
 - **Aprobado por / fecha:** — (lo pidió registrar GG_WellCoded, 2026-11-25, para la revisión futura de la metodología)
 - **Verificado en:** —
 - **Evidencia adicional (2026-11-26):** el PR #22 se integró con merge commit, no con squash, así que los commits de TASK-001 que mezclan cambios estructurales y de comportamiento (renombre de `.retry` a `.action-button`, `ApiError::new`) quedaron tal cual en `dev` (hallazgo F-1 del verificador). En cambio, en TASK-002 el programador separó `test:` y `feat:` en cuatro commits, y el verificador no encontró mezcla.
+
+## FL-008 — 2026-11-29
+- **Agente / harness / modelo:** US-002 qa / orchestrator
+- **Tarea / historia:** US-002
+- **Síntoma:** D-05 hizo que QA cambiara en el PR #30 dos pruebas de AC-05 de US-001 para que esperen «Iniciar sesión». Al integrarlo, la regresión de dev quedó en rojo (run 46312884748: 2 fallos, 23 pasan) hasta que TASK-002 implemente la pantalla
+- **Detectado por:** Una prueba de regresión cambiada en un PR qa/ deja dev en rojo; debería cambiarla la tarea que cambia el comportamiento, o marcarse como pendiente de esa tarea
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-009 — 2026-11-29
+- **Agente / harness / modelo:** US-002/TASK-001 / orchestrator
+- **Tarea / historia:** US-002
+- **Síntoma:** Bloqueo circular por D-05: la CI del PR #32 (run 46320537983) falla solo en la regresión AC-05 de US-001, que espera la pantalla de TASK-002; TASK-002 depende de TASK-001 (contrato) y su PR se abre tras integrar TASK-001
+- **Detectado por:** Las pruebas de regresión cambiadas en qa/ deben ir con la última tarea, no antes
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-010 — 2026-11-29
+- **Agente / harness / modelo:** US-002 inicio / harness
+- **Tarea / historia:** US-002
+- **Síntoma:** El perfil no tenía la sección «Feedback speed» (05 §13) y el ciclo arrancó igual: el doctor solo lo menciona, y el humano creía que ya estaba. Hubo que parar US-002 para hacer CH-001
+- **Detectado por:** Control: aes-doctor.sh o defect-gate start fallan (no avisan) si falta una sección obligatoria del perfil; el paso 0.7 de aes-cycle pasa de propuesta a compuerta
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-011 — 2026-11-29
+- **Agente / harness / modelo:** US-002/TASK-001 / programmer
+- **Tarea / historia:** US-002
+- **Síntoma:** El programador entregó sin correr la skill aes-security-review que la nota exige (revisión «por inspección»); hubo que delegar de nuevo solo ese paso
+- **Detectado por:** Control: el informe del programador lleva una sección obligatoria «Revisión de seguridad» con la salida de la herramienta cuando la nota la pide, y el guardián o la puerta de fin de rol de aes-oc.sh la exige; recordarlo en el contrato programmer.md
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-012 — 2026-11-29
+- **Agente / harness / modelo:** US-002 / harness OpenCode
+- **Tarea / historia:** US-002
+- **Síntoma:** Al programador en OpenCode le niegan semgrep (permission.rejected), igual que en US-001 (P3); el de Claude lo instaló con pip por su cuenta en un venv. La SAST local depende de quién corre la tarea
+- **Detectado por:** Control: semgrep fijado como herramienta del proyecto (en .aes/tools/ como Open Code Review) y permitido en opencode.json para el programador; aes-doctor lo comprueba
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-013 — 2026-11-29
+- **Agente / harness / modelo:** US-002/TASK-002 / harness
+- **Tarea / historia:** US-002
+- **Síntoma:** Un worktree nuevo no trae node_modules: la aceptación en la rama combinada falló con «playwright is not recognized» hasta correr npm ci a mano en tests/acceptance y src/web
+- **Detectado por:** Control: aes-wt.sh open/delegate instala las dependencias (npm ci) o enlaza las del checkout principal; o el fixture lo comprueba y da un mensaje claro
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-014 — 2026-11-29
+- **Agente / harness / modelo:** US-002/TASK-001 / CI
+- **Tarea / historia:** US-002
+- **Síntoma:** La segunda revisión (Open Code Review) no dejó comentario en el PR #32 aunque el paso salió en verde; no se sabe si corrió o se saltó por falta de token
+- **Detectado por:** Control: el paso de la CI imprime de forma explícita «second review skipped: <motivo>» y deja un comentario de que no corrió
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-015 — 2026-11-29
+- **Agente / harness / modelo:** US-002/TASK-001 / orchestrator (nota de diseño)
+- **Tarea / historia:** US-002
+- **Síntoma:** La nota pedía comparar el usuario con to_lowercase (Unicode) mientras US-001 lo guarda con reglas ASCII: el signo Kelvin entraba como «k» (F-2 del verificador, ciclo FAIL 1). El error fue de la especificación
+- **Detectado por:** Control: en aes-design-note, regla «toda comparación de un dato guardado usa la misma normalización con la que se guardó», y una línea en las convenciones de CLAUDE.md
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-016 — 2026-11-29
+- **Agente / harness / modelo:** US-002 / orchestrator
+- **Tarea / historia:** US-002
+- **Síntoma:** La shell del orquestador hizo cd a un worktree dos veces (Permission denied al cerrarlo, cambio de directorio de trabajo), contra la regla «nunca cd al worktree» de aes-cycle
+- **Detectado por:** Control: un hook PreToolUse que rechaza Bash con cd hacia .claude/worktrees/ en la sesión del orquestador; o repetir la regla en CLAUDE.md
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-017 — 2026-11-29
+- **Agente / harness / modelo:** US-002 / CH-001 / pruebas
+- **Tarea / historia:** US-002
+- **Síntoma:** CH-001.verify falló de forma intermitente en local mientras el verificador y el orquestador corrían pruebas a la vez (F-3), aunque en la CI pasa; también hubo un choque en el puerto 5080
+- **Detectado por:** Control: with-servers.sh y toda corrida de aceptación pasan por aes-lock.sh servers sin excepción; el verificador lo tiene en su contrato y CLAUDE.md lo dice para cualquier rol
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-018 — 2026-11-29
+- **Agente / harness / modelo:** US-002 integración / CI (CRÍTICO)
+- **Tarea / historia:** US-002
+- **Síntoma:** Con dev en rojo (regresión de AC-05 de US-001 desde #30), ningún PR hacia dev puede integrarse: la protección exige el check aes en verde y el humano no puede saltársela. El PR #34 (solo especificación) quedó bloqueado, y con él la integración de US-002. Costó varias horas de idas y vueltas
+- **Detectado por:** Control: una compuerta de CI que impida integrar un PR qa/ si deja en rojo la regresión de otro elemento ya aceptado (correr la regresión también en qa/); y una regla en aes-cycle: las aserciones de regresión que una historia reemplaza se reescriben neutras (el invariante que sigue valiendo) y la nueva aserción va en la suite de la historia nueva
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-019 — 2026-11-29
+- **Agente / harness / modelo:** US-002 / harness (CRÍTICO)
+- **Tarea / historia:** US-002
+- **Síntoma:** aes-wt.sh open devolvió como worktree una carpeta sobrante sin .git (.claude/worktrees/qa-US-002, con solo settings.local.json): los comandos git -C sobre esa ruta caían en el checkout principal en dev. Por suerte el comando falló antes de cambiar nada
+- **Detectado por:** Control: aes-wt.sh open/delegate comprueban que la ruta es un worktree real (git rev-parse --show-toplevel = la ruta) y si no, la limpian o se detienen; aes-wt.sh close borra la carpeta entera aunque Windows falle
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
+
+## FL-020 — 2026-11-29
+- **Agente / harness / modelo:** US-002 / proceso (CRÍTICO)
+- **Tarea / historia:** US-002
+- **Síntoma:** Resumen para la retrospectiva: la historia lleva más tiempo en bloqueos del harness y de integración (D-05, bloqueo circular, guardián de una sola superficie, presupuesto, etiqueta quitada por commit nuevo, protección de dev, worktrees a medio borrar) que en código; el humano lo describe como confuso y crítico
+- **Detectado por:** Priorizar estos controles en la primera iteración de mejora tras US-002, antes de la siguiente historia
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
