@@ -4,7 +4,7 @@
   "private": true,
   "description": "Pruebas de aceptación de punta a punta de aes-todo (Playwright)",
   "scripts": {
-    "test": "playwright test",
+    "test": "bash ../../.claude/scripts/aes-lock.sh servers -- playwright test",
     "install:browsers": "playwright install chromium"
   },
   "devDependencies": {
