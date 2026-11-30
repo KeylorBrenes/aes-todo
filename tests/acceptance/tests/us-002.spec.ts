@@ -167,6 +167,29 @@ test(
 );
 
 test(
+  'AC-01 si la cuenta se crea mientras se llena el formulario, al pulsar «Crear cuenta» se muestra «Iniciar sesión» con el foco en «Usuario» y sin el formulario de crear cuenta',
+  { tag: ['@US-002', '@US-002-AC-01'] },
+  async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Crear la cuenta' })).toBeVisible();
+    await page.getByLabel('Usuario', { exact: true }).fill(USERNAME);
+    await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Repetir la contraseña', { exact: true }).fill(PASSWORD);
+
+    // Alguien creó la cuenta entre la carga de la pantalla y el envío: el servidor
+    // responde 409 (contrato de POST /api/account) y la app lleva a «Iniciar sesión».
+    await createAccount('dueno.original');
+    await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+
+    await expect(loginHeading(page)).toBeVisible();
+    await expect(usernameField(page)).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Crear la cuenta' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Crear cuenta', exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Repetir la contraseña', { exact: true })).toHaveCount(0);
+  },
+);
+
+test(
   'AC-02 con el usuario en mayúsculas o minúsculas y la contraseña correcta se entra, se ve el usuario en minúsculas, el foco va al texto y al recargar sigue dentro',
   { tag: ['@US-002', '@US-002-AC-02'] },
   async ({ page }) => {
