@@ -5,8 +5,8 @@
 # hotfixes (branches of a BUG-NNN) reach main. Then, depending on the branch:
 #   spec/<ID>         build/test + RED of the new verification commands + regression
 #   qa/<ID>           stabilization gate + build/test + RED of the tests of <ID> (with traceability)
-#                     and of its new verification commands
-#   task/<ID>/<TASK>  invalidate old approvals + gate (Critical only) + guard (from the base)
+#                     and of its new verification commands + the regression of accepted items (green)
+#   task/<ID>/<TASK>  (or an integration group, task/<ID>/TASK-001+TASK-002) invalidate old approvals + gate (Critical only) + guard (from the base)
 #                     + build/test + SAST of what is new + second review (OCR, if configured)
 #                     + the task's criteria (.criteria; without it, the whole item)
 #                     + regression (+ the aes:verified label, only if AES_REQUIRE_VERIFIED=1)
@@ -106,16 +106,27 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
+          TASK_SCOPE_FILE: ${{ steps.ctx.outputs.scopes }}
+          BASE_REF: ${{ env.AES_BASE }}
+          AES_INLINE_TESTS_RE: ${{ vars.AES_INLINE_TESTS_RE }}
         run: |
-          # An approval holds for the commits its giver saw. Exception: aes:deps-approved is
+          # An approval holds for the commits its giver saw. Exceptions: aes:deps-approved is
           # kept if the new commits do not change manifests or lockfiles (the approval covers the
-          # same dependencies). If it cannot be checked (force push, old script), it is removed.
+          # same dependencies), and aes:budget-approved if they add little production (AES_BUDGET_KEEP,
+          # 10 % of the budget: a fix after a verification). If it cannot be checked (force push, old
+          # script), it is removed.
           for l in aes:verified aes:deps-approved aes:markers-approved aes:budget-approved aes:review-dismissed; do
             if [[ ",$LABELS," == *",$l,"* ]]; then
               if [[ "$l" == aes:deps-approved ]] && grep -q -- '--deps-changed' "$AES_CI/aes-guard.sh" \
                  && git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE" "$AFTER" \
                  && [[ -z "$(bash "$AES_CI/aes-guard.sh" --deps-changed "$BEFORE" "$AFTER")" ]]; then
                 echo "Keeping '$l': the new commits do not change dependencies."
+                continue
+              fi
+              if [[ "$l" == aes:budget-approved && -n "$TASK_SCOPE_FILE" ]] && grep -q -- '--keep-budget' "$AES_CI/aes-guard.sh" \
+                 && git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE" "$AFTER" \
+                 && [[ "$(bash "$AES_CI/aes-guard.sh" --keep-budget "$BEFORE" "$AFTER")" == keep ]]; then
+                echo "Keeping '$l': the new commits add little production (within AES_BUDGET_KEEP of the budget)."
                 continue
               fi
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/$(jq -rn --arg l "$l" '$l|@uri')" --silent
@@ -156,7 +167,9 @@ jobs:
         if: ${{ steps.ctx.outputs.kind == 'task' }}
         env:
           BASE_REF: ${{ env.AES_BASE }}
-          TASK_SCOPE_FILE: specs/${{ steps.ctx.outputs.item }}/${{ steps.ctx.outputs.task }}.scope
+          TASK_SCOPE_FILE: ${{ steps.ctx.outputs.scopes }}
+          AES_REVIEW_LIMIT: ${{ vars.AES_REVIEW_LIMIT || '800' }}
+          AES_INLINE_TESTS_RE: ${{ vars.AES_INLINE_TESTS_RE }}
           AES_ALLOW_MARKERS: ${{ steps.approvals.outputs.markers }}
           AES_ALLOW_DEPS: ${{ steps.approvals.outputs.deps }}
           AES_ALLOW_BUDGET: ${{ steps.approvals.outputs.budget }}
@@ -175,7 +188,10 @@ jobs:
           # WARNING/INFO are shown so the orchestrator records them as defects (02 §9).
           # Suppressions (nosemgrep) are guard markers: they require human approval.
           # It goes before restoring the suite: the working tree must match HEAD.
-          pipx install semgrep >/dev/null 2>&1 || pip install --user semgrep >/dev/null
+          # The same fixed version as the roles' (AES_SEMGREP_VERSION in the base's .claude/aes.env, 2.3).
+          ver=$(git show "$AES_BASE:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_SEMGREP_VERSION="?([0-9.]+)"?.*/\1/p' | head -n1)
+          pkg="semgrep${ver:+==$ver}"
+          pipx install "$pkg" >/dev/null 2>&1 || pip install --user "$pkg" >/dev/null
           base=$(git merge-base "$AES_BASE" HEAD)
           semgrep scan --config "$SEMGREP_RULES" --baseline-commit "$base" --metrics=off --severity WARNING --severity INFO || true
           semgrep scan --config "$SEMGREP_RULES" --baseline-commit "$base" --metrics=off --severity ERROR --error
@@ -335,6 +351,23 @@ jobs:
           fi
           npx playwright test --grep "@$ITEM(?![\\w-])" --reporter=list,json || true
           node "$AES_CI/red-check.mjs" "$PLAYWRIGHT_JSON_OUTPUT_NAME" "$ITEM" "$bootstrap" "$spec"
+
+      - name: Regression of the accepted items (branch qa/<ID>)
+        if: ${{ steps.pw.outputs.ready == 'true' && steps.ctx.outputs.kind == 'qa' && steps.ctx.outputs.active != '' }}
+        working-directory: tests/acceptance
+        env:
+          ACTIVE: ${{ steps.ctx.outputs.active }}
+        run: |
+          # A qa/ PR must not turn red the regression of an item already accepted (02 §9, 03 §8): once
+          # merged, dev would be red and no PR could be merged (aes-todo, FL-018). When a new story
+          # replaces the screen of an accepted one, the old assertion is rewritten neutral (the invariant
+          # that still holds, after a positive anchor) and the new one goes into the new story's suite.
+          tags=$(tr '|' '\n' <<< "$ACTIVE" | { grep -v '^$' || true; } | sed 's/.*/@&(?![\\w-])/' | paste -sd'|')
+          echo "Regression of the accepted items with this branch's tests: $tags"
+          if ! npx playwright test --grep "$tags" --pass-with-no-tests --reporter=list; then
+            echo "::error::This qa/ PR turns red the regression of an accepted item. Rewrite the replaced assertion neutral and move the new one to this item's suite (AES 03 §8)."
+            exit 1
+          fi
 
       - name: Acceptance (item in progress + regression)
         if: ${{ steps.pw.outputs.ready == 'true' && steps.ctx.outputs.kind != 'qa' }}
