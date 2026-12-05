@@ -52,11 +52,11 @@ Huecos de control de los roles en otro harness (06 §12, punto 3): los hooks de 
 ## Skills y herramientas (06 §6.2)
 | Skill / herramienta | Tipo (técnica / herramienta) | Origen y versión | Licencia | Revisada por | Roles |
 |---|---|---|---|---|---|
-| aes-debugging | Técnica | AES v1.4.0 | — | Orquestador | Programador, mecánico |
-| aes-inception | Técnica | AES v1.4.0 | — | Orquestador | Orquestador |
-| aes-cycle | Técnica | AES v1.4.0 | — | Orquestador | Orquestador |
-| aes-design-note | Técnica | AES v1.4.0 | — | Orquestador | Orquestador |
-| aes-security-review | Técnica | AES v1.4.0 | — | Orquestador | Programador |
+| aes-debugging | Técnica | AES v2.3.1 | — | Orquestador | Programador, mecánico |
+| aes-inception | Técnica | AES v2.3.1 | — | Orquestador | Orquestador |
+| aes-cycle | Técnica | AES v2.3.1 | — | Orquestador | Orquestador |
+| aes-design-note | Técnica | AES v2.3.1 | — | Orquestador | Orquestador |
+| aes-security-review | Técnica | AES v2.3.1 | — | Orquestador | Programador |
 | impeccable | Técnica + herramienta | v4.10.0 (`docs/aes/skills.lock`) | Apache-2.0 | Orquestador | Orquestador, programador, verificador |
 | archify | Herramienta | v3.2.0 (`docs/aes/skills.lock`) | MIT | Orquestador | Orquestador |
 
