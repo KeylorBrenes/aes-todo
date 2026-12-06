@@ -53,6 +53,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-004 | Defecto | — | La comprobación de tiempo de la suite de US-001 (`CH-001.verify`) falla a veces en local cuando varios roles corren pruebas a la vez | CH-001 | 1 | P2 | REL-001 | Menor | Draft |
 | BUG-005 | Defecto | — | Un comentario de documentación de `credentials_match` mide 118 columnas, contra las 100 del resto del código | US-002 | 1 | P3 | REL-001 | Menor | Draft |
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
+| CH-002 | Chore | — | Para que la CI vuelva a aceptar PR hacia `dev`, necesitamos actualizar `cross-spawn` y `minimatch` en el lockfile de la web a versiones sin avisos de seguridad | — | 1 | P0 | REL-001 | — | Ready |
 
 ## Epics
 | Epic | Lo que el usuario hace |
@@ -71,6 +72,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 - US-024: decidida en el refinamiento de US-002 (D-02). Hoy la cuenta no guarda correo ni la app envía mensajes: la historia incluye registrar el correo de la cuenta y elegir un proveedor de envío (integración nueva), y su enlace solo sirve con la app publicada (SP-001).
 - BUG-004: lo encontró el verificador de TASK-001 de US-002 (F-3), con dos corridas seguidas: 138 s con 3 fallos y luego 67 s con 1 fallo. En la CI pasa. Probable causa: el verificador y el orquestador corrían pruebas al mismo tiempo en el mismo puerto (FL-017). Se corrige con el control P9 de la retrospectiva de US-002 y se confirma con 10 corridas sin fallo.
 - BUG-005: F-4 del verificador de TASK-001 de US-002, en `src/server/src/domain/account.rs:78`. `cargo fmt` no reparte los comentarios en varias líneas.
+- CH-002: `npm audit --audit-level=high` de `src/web` empezó a fallar en toda la CI por avisos nuevos de `cross-spawn` (crítica) y `minimatch` (baja), dependencias de desarrollo de `eslint`. Se corrige solo en el lockfile y en un único PR `qa/CH-002` (D-02).
 - US-025: pedida por el responsable del producto al aceptar US-002 (2026-11-29). En US-002, el aviso «Demasiados intentos fallidos. Se puede intentar de nuevo en N segundos.» muestra un número fijo. Aquí el número baja cada segundo hasta 0, y entonces el aviso desaparece. Solo cambia el número: no se recarga la página ni se rehace el formulario. A refinar: que un lector de pantalla no anuncie cada segundo, sino el aviso y su final, y si el botón sigue disponible durante la espera.
 - EN-003: antes de publicar, limitar los intentos de crear cuenta e iniciar sesión, porque cada intento calcula un hash Argon2id (D-14 de US-001), y agregar `Secure` a la cookie de sesión.
 - US-005: cada tarea guarda fecha de creación, de inicio y de fin. Textos de la interfaz preparados para traducción desde aquí (lo usa US-023).
