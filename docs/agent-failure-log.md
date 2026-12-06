@@ -214,3 +214,13 @@ Registro de fallos observados en agentes y de los controles añadidos para evita
 - **Control propuesto:** —
 - **Aprobado por / fecha:** —
 - **Verificado en:** —
+
+## FL-021 — 2026-12-05
+- **Agente / harness / modelo:** CH-002 orquestador / claude-opus-5-5
+- **Tarea / historia:** CH-002
+- **Síntoma:** La app de escritorio niega Write en .claude/worktrees/qa-CH-002 (lo toma por el worktree de otra sesión): el orquestador no puede escribir specs/ en el worktree que abre aes-wt.sh
+- **Detectado por:** Herramienta Write
+- **Causa probable:** —
+- **Control propuesto:** —
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
