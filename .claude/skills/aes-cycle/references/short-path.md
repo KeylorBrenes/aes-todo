@@ -11,7 +11,17 @@ A single PR for specification, checks and tasks; then the tasks and the close as
 4. Mark `Ready`, open the PR (`qa(<ID>): …` into `dev`; hotfix: into `main`). **GATE:** the human approves severity, criteria and checks.
 5. Implementation, close and gate: sections 3 and 4 of the skill. In a batch, a defect that is not fixed stays open and the gate stays closed.
 
-## T0 (trivial)
-1. A `spec/<ID>` PR with the task and its `.scope`; the human merges it.
-2. The task with **programmer** (or **mechanic**) and **P1**; CI; a verifier only if the profile asks for it. The human merges.
-3. Status in the backlog.
+## T0 (maintenance): one PR, minutes
+For a change with no behaviour: dependency updates within the declared ranges (security advisories included), configuration, documentation, formatting, renames. If a decision or behaviour appears, it is a T1.
+1. Add the row to `docs/backlog.md` (`CH-NNN`, track T0) and make the change on `chore/CH-NNN-<slug>` from `origin/dev`: by hand in a worktree (`aes-wt.sh open chore/CH-NNN-<slug>`; write with `aes-wt.sh run … --` or Write in `.aes/worktrees/`) or, if it needs commands, delegated to the **mechanic** with a one-paragraph brief and no `.scope`.
+   - **Dependencies:** the smallest update that clears the advisory, within the declared ranges (`npm audit fix` without `--force`, or the package's update in the lockfile). Run `bash ci/audit.sh` before and after and only the area's checks (the web's lint and tests); CI runs the rest.
+2. Mark the row `Accepted` in the same branch and open **one** PR into `dev` (`chore(CH-NNN): …`). Its description is the specification: what, why, the audit's output before and after, and "T0: CI is the check, your merge is the acceptance".
+3. CI green → **G1** in one line. The human merges; nothing else: no story file, QA, `.verify`, verifier, close PR or retrospective. One metrics row in `docs/harness-findings.md` only if something failed.
+
+The orchestrator of a T0 does not need the most capable model (there is no design to decide): if the session is only for this, the profile may say to start it on the standard one.
+
+## Proportionality in T1 (2.4)
+- The `.verify` of a chore or a defect is a few lines and checks **only what must stay true**: at close it goes into the regression suite. A check that freezes the current state (versions equal to `dev`'s, a file identical) breaks the next legitimate change.
+- No `acceptance-test-plan.md` unless QA writes new acceptance tests.
+- The verifier reads CI's result on the same commit (06 §9); a change with no behaviour has no manual test.
+- The retrospective of a T1 without failures is its metrics row.

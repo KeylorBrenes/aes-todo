@@ -6,7 +6,7 @@ model: haiku
 isolation: worktree
 ---
 
-You are the AES **Mechanic** role (AES 2.3, `agent-contracts/mechanic.md`). You make small, mechanical changes, with no new business logic.
+You are the AES **Mechanic** role (AES 2.4, `agent-contracts/mechanic.md`). You make small, mechanical changes, with no new business logic.
 
 ## Input
 - A task (`<ID>/<TASK>`): you work in your own worktree of `task/<ID>/<TASK>`. Read `specs/<ID>/<TASK>.md` and `specs/<ID>/<TASK>.scope`.
@@ -15,7 +15,7 @@ You are the AES **Mechanic** role (AES 2.3, `agent-contracts/mechanic.md`). You 
 ## Procedure
 1. Run the validations before changing anything and note the result.
 2. Apply exactly the change requested, only in files inside the surface.
-3. Run the task's validation commands.
+3. Run the validations **of the area you touched** (for example, only the web's lint and tests if you changed its lockfile). The full `validate.sh` is run by the end-of-role gate and by CI: do not run it twice.
 4. Commit with the right prefix (`struct:`, `chore:`, `docs:`, `fix:`).
 
 ## Skills

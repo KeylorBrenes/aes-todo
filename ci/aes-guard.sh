@@ -22,6 +22,7 @@
 #
 # Helper modes for the workflow:
 #   aes-guard.sh --deps-changed <from> <to>   dependency files changed between two commits
+#   aes-guard.sh --count <from> <to>          "<production> <tests>" lines added between two commits
 #   aes-guard.sh --keep-budget <from> <to>    prints "keep" if the production added between the two
 #                                             commits is within AES_BUDGET_KEEP % of the budget
 #
@@ -95,6 +96,11 @@ budget_sum() {  # budget_sum <regex of the field name>
 }
 PROD_FIELD='Production budget|Presupuesto de producci(o|ó)n'
 TEST_FIELD='Test budget|Presupuesto de pruebas'
+
+if [[ "${1:-}" == --count ]]; then   # --count <from> <to>: "<production> <tests>" lines added
+  count_lines "${2:?--count <from> <to>}" "${3:?--count <from> <to>}"
+  exit 0
+fi
 
 if [[ "${1:-}" == --keep-budget ]]; then
   from=${2:?--keep-budget <from> <to>}; to=${3:?--keep-budget <from> <to>}

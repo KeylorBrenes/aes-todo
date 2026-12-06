@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.3.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.4.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -30,6 +30,7 @@ Proyecto gestionado con **AES 2.3.1** (https://github.com/KeylorBrenes/AES---Age
 - Grafo de tareas: `node .claude/scripts/aes-graph.mjs <ID>` · lista de revisión: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guardián: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (grupo de integración: varios `.scope` separados por espacios)
 - Análisis de seguridad (el Semgrep fijo del proyecto): `bash .claude/scripts/aes-semgrep.sh scan`
+- Auditoría de dependencias: `bash ci/audit.sh` (npm; bloquea un PR solo si cambia dependencias; se corrige con un PR `chore/` T0, AES 04 §10)
 - Compuerta de estabilización: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
 - Servidores para pruebas manuales: `bash .claude/scripts/with-servers.sh [--web] -- <comando>`
 

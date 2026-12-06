@@ -1,6 +1,6 @@
 # Project profile — [Project name]
 
-- **AES version:** 2.3.1
+- **AES version:** 2.4.0
 - **Project language (`AES_LANG`):** en / es — language of the project's artifacts (stories, plans, reports, backlog, board)
 - **Product owner / human approver:** [role/person]
 - **Repository:** [URL]
@@ -99,6 +99,8 @@ Control gaps of the roles in another harness (06 §12, point 3):
 - Lint / format:
 - Types / static analysis:
 - Security / dependencies:
+- Dependency audit (07 §5): command (`ci/audit.sh`), minimum level (`AES_AUDIT_LEVEL`), schedule of the weekly audit:
+- Orchestrator model per track (04 §10): T2/T3 on the most capable one; T0/T1 may start on the standard one:
 - Justified thresholds:
 - Test map generation (tool or method):
 - Proportion of holdout tests:

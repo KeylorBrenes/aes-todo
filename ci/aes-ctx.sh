@@ -6,6 +6,9 @@
 #
 # Input variables:
 #   EVENT        pull_request | push
+# Kinds: task, qa, spec, close, release, backmerge, maintenance (chore/<ID>-…: a T0, 04 §10), other, push.
+# deps_changed / audit_blocks (2.4): the change touches dependency files; the audit blocks (then, in a
+# release and on pushes).
 #   HEAD_BRANCH  the PR's branch (empty on push)
 #   TARGET       the PR's target branch (dev | main) or the pushed branch
 #   BASE         protected ref to compare with (e.g. origin/dev); on push, HEAD
@@ -36,6 +39,7 @@ if [[ "$EVENT" == "pull_request" ]]; then
     spec/*)       kind=spec; item=${HEAD_BRANCH#spec/} ;;
     dev)          kind=release ;;
     main)         kind=backmerge ;;
+    chore/*)      kind=maintenance; item=$(sed -nE 's#^chore/([A-Z]+-[0-9]+).*#\1#p' <<< "$HEAD_BRANCH") ;;
     *)            kind=other ;;
   esac
   # Valid routes: only releases (dev → main) and hotfixes (work branches of a BUG-NNN) go to main.
@@ -130,6 +134,14 @@ if [[ -n "$item" ]]; then
 fi
 verify_green=$(tr ' ' '\n' <<< "$verify_green" | { grep -v '^$' || true; } | sort -u | paste -sd' ')
 
+# Does the change touch dependency manifests or lockfiles? The dependency audit only blocks then,
+# and in a release (2.4): a new advisory in the registry is not caused by an unrelated PR.
+DEPS_RE='(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|uv\.lock|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|[^/]*\.csproj|packages\.lock\.json|Directory\.Packages\.props|composer\.(json|lock)|Gemfile(\.lock)?)$'
+deps_changed=false
+if [[ "$EVENT" == pull_request ]] && git diff --name-only "$BASE"...HEAD 2>/dev/null | grep -qE "$DEPS_RE"; then deps_changed=true; fi
+audit_blocks=false
+if [[ "$deps_changed" == true || "$kind" == release || "$EVENT" != pull_request ]]; then audit_blocks=true; fi
+
 echo "kind=$kind"
 echo "target=$TARGET"
 echo "route_error=$route_error"
@@ -143,3 +155,5 @@ echo "wanted=$wanted"
 echo "active=$active"
 echo "verify_green=$verify_green"
 echo "verify_red=$verify_red"
+echo "deps_changed=$deps_changed"
+echo "audit_blocks=$audit_blocks"

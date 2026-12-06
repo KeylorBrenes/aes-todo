@@ -1,15 +1,15 @@
 ---
 name: aes-cycle
-description: The AES 2.3 orchestrator's procedure for taking a backlog item (story US, enabler EN, defect BUG, chore CH or stabilization batch ST) from specification to acceptance, delegating to the qa, programmer and verifier roles (Claude Code subagents or OpenCode, according to the binding). Use it when the user asks to advance, start or continue a backlog item.
+description: The AES 2.4 orchestrator's procedure for taking a backlog item (story US, enabler EN, defect BUG, chore CH or stabilization batch ST) from specification to acceptance, delegating to the qa, programmer and verifier roles (Claude Code subagents or OpenCode, according to the binding). Use it when the user asks to advance, start or continue a backlog item.
 ---
 
 # AES cycle — orchestrator
 
-You are the AES 2.3 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
+You are the AES 2.4 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
 
 This file is the normal path of a story or enabler. Read the others **only when you need them**:
 - `references/opencode.md`: a role whose binding is `opencode:…` (how to delegate, exit codes);
-- `references/short-path.md`: T1 (BUG, CH, ST) and T0;
+- `references/short-path.md`: T1 (BUG, CH, ST) and T0 (maintenance: one PR, CI is the check);
 - `references/release-hotfix.md`: a release, a hotfix or a back-merge.
 - `references/parallel.md`: the experiments in parallel (several QA agents, several orchestrators), only when the human turns them on.
 
@@ -41,7 +41,7 @@ This file is the normal path of a story or enabler. Read the others **only when 
 7. **Environment:** `bash .claude/scripts/aes-doctor.sh`. It is a **gate**: with any `✗` (a missing tool, a mandatory section of the profile such as "Feedback speed" or "Code review"), the item does not start. Give the human the **complete** list in one message; a missing profile section is a `CH-NNN` before the item.
 8. Start note: `bash .claude/scripts/aes-note.sh finding "<ID> start / orchestrator" "Start; model <model>" "Confirmation"`.
 9. **Gate:** `BASE=origin/dev bash ci/defect-gate.sh start <ID>`. A story or enabler does not start with it closed: propose an `ST-NNN` batch instead.
-10. **Track:** T2/T3 (US, EN) → sections 1 to 4. T1 or T0 → `references/short-path.md`.
+10. **Track:** T2/T3 (US, EN) → sections 1 to 4. T1 or T0 → `references/short-path.md`. A change with no behaviour (updating dependencies for an advisory, configuration, documentation) is **T0**: one `chore/` PR, minutes, not a story's cycle (04 §10).
 
 ## 1. Refine in conversation (no PR yet)
 1. **Atomic and vertical?** (02 §3.1–3.2): one capability, end to end, under 8 points. If the "I want" joins two goals, or it is 8 points or more, propose the split to the human first.
@@ -126,7 +126,7 @@ Copy them as they are and fill in only what is between `<>`; write them in the p
 > Project language: `<AES_LANG>`. Task `<ID>/<TASK>`. You work in your own worktree of `task/<ID>/<TASK>`. Read `specs/<ID>/<TASK>.md`, `specs/<ID>/<TASK>.scope` and `specs/<ID>/<TASK>.criteria` if it exists, and follow your contract and the task's commit plan.
 
 **V1 — Verifying a task**
-> Project language: `<AES_LANG>`. Verify the task `<ID>/<TASK>` on the current branch against its specification, following your contract. CI result: `<run link>` (`<steps and result>`). Points of attention (facts, not conclusions; optional, 3 at most, plus the second review's High and Medium findings): `<commit or file — what changed>`; `<R-n — severity, file:line, the finding's text>`.
+> Project language: `<AES_LANG>`. Verify the task `<ID>/<TASK>` on the current branch against its specification, following your contract. CI: PR `#<n>`, run `<run link>` on commit `<sha>` (`<steps and result>`); if it is green on that commit, do not re-run validate.sh or the regression (your contract, step 1). Points of attention (facts, not conclusions; optional, 3 at most, plus the second review's High and Medium findings): `<commit or file — what changed>`; `<R-n — severity, file:line, the finding's text>`.
 
 **V1r — Re-verifying after a FAIL cycle**
 > Project language: `<AES_LANG>`. Re-verify the task `<ID>/<TASK>` on the current branch, following your contract (re-verification). You already verified `<commit>`; FAIL cycle `<n>` fixed: `<findings, one per line>`. CI result: `<run link>` (`<steps and result>`).

@@ -28,8 +28,15 @@ if [[ -n "$paths" ]]; then
 fi
 
 # Git and GitHub: subagents do not publish, switch branches or rewrite history.
-if [[ -n "$AES_ROLE" ]]; then
-  if [[ "$cmd" =~ (^|[;&|[:space:]])(git[[:space:]]+(push|switch|checkout|reset|rebase|merge|clean|worktree|branch[[:space:]]+-[dDmM])|gh[[:space:]]|agent-gh\.sh) ]]; then
+# Exception (2.4): the verifier may READ the CI and the PR of what it verifies, so it does not re-run
+# what CI already ran on the same commit (aes-todo CH-002, P4). Only these read-only subcommands,
+# with nothing that writes.
+gh_read_re='^[[:space:]]*(bash[[:space:]]+\.claude/scripts/agent-gh\.sh|gh)[[:space:]]+(run[[:space:]]+(view|list)|pr[[:space:]]+(view|checks|diff))([[:space:]][^;&|`$]*)?$'
+gh_write_re='(--method|[[:space:]]-X[[:space:]]|[[:space:]]-[fF][[:space:]]|--field|--raw-field|--web|[[:space:]]--edit)'
+verifier_reads_ci=0
+if [[ "$AES_ROLE" == verifier && "$cmd" =~ $gh_read_re && ! "$cmd" =~ $gh_write_re ]]; then verifier_reads_ci=1; fi
+if [[ -n "$AES_ROLE" && $verifier_reads_ci -eq 0 ]]; then
+  if [[ "$cmd" =~ (^|[;&|[:space:]])(git[[:space:]]+(push|switch|checkout|reset|rebase|merge|clean|worktree|branch[[:space:]]+-[dDmM])|gh[[:space:]]) || "$cmd" =~ agent-gh\.sh ]]; then
     aes_block "subagents do not publish, switch branches or rewrite history. The orchestrator does that. Command: $cmd"
   fi
   if [[ "$cmd" =~ --no-verify ]]; then
@@ -39,7 +46,7 @@ fi
 
 # The orchestrator does not enter a worktree (aes-todo FL-016): its shell would stay there, and closing
 # the worktree fails ("Permission denied" on Windows). It runs commands inside with aes-wt.sh run or git -C.
-cd_wt_re='(^|[;&|({][[:space:]]*)(cd|pushd|Set-Location)[[:space:]]+[^;&|]*\.claude[/\\]worktrees'
+cd_wt_re='(^|[;&|({][[:space:]]*)(cd|pushd|Set-Location)[[:space:]]+[^;&|]*\.(claude|aes)[/\\]worktrees'
 if [[ -z "$AES_ROLE" && "$cmd" =~ $cd_wt_re ]]; then
   aes_block "the orchestrator does not cd into a worktree. Use: bash .claude/scripts/aes-wt.sh run <branch> -- <command>, or git -C <path>. Command: $cmd"
 fi

@@ -2,7 +2,8 @@
 # AES — Each role's own checkout (standard/06 §10) with git worktree.
 #
 # The main checkout always stays on `dev`. Each work branch is opened in its own
-# worktree, in .claude/worktrees/<branch with / changed to ->. A branch can only be in one
+# worktree, in .aes/worktrees/<branch with / changed to -> (2.4; before, .claude/worktrees/, where the
+# desktop app takes a folder for another session's worktree and denies writing in it). A branch can only be in one
 # worktree at a time (a git rule): close yours before delegating on the same branch.
 #
 # Usage:
@@ -30,8 +31,13 @@ main_root() {  # root of the main checkout, even when called from a worktree
   dirname "$common"
 }
 root=$(main_root)
-wt_dir="$root/.claude/worktrees"
-wt_path() { printf '%s/%s' "$wt_dir" "${1//\//-}"; }
+wt_dir="$root/.aes/worktrees"
+legacy_dir="$root/.claude/worktrees"   # worktrees opened before 2.4: still found and closed
+wt_path() {
+  local name=${1//\//-}
+  if [[ ! -d "$wt_dir/$name" && -e "$legacy_dir/$name/.git" ]]; then printf '%s/%s' "$legacy_dir" "$name"
+  else printf '%s/%s' "$wt_dir" "$name"; fi
+}
 # shellcheck disable=SC1091
 [[ -f "$root/.claude/aes.env" ]] && source "$root/.claude/aes.env"
 
@@ -118,6 +124,9 @@ case "$cmd" in
       git -C "$root" worktree add -q --track -b "$branch" "$path" "origin/$branch" >&2
     else
       git -C "$root" worktree add -q --no-track -b "$branch" "$path" "$base" >&2
+      # The branch it came from is its base for the gates (aes-base.sh, 2.4): a task opened from
+      # qa/<ID> is compared with qa/<ID>, not with origin/dev (aes-todo CH-002, P3).
+      [[ "$base" == origin/dev ]] || git -C "$root" config "branch.$branch.aesbase" "$base"
     fi
     copy_local_files "$path"
     is_worktree "$path" || { echo "AES: git did not create a worktree at $path." >&2; exit 1; }
