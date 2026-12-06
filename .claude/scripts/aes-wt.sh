@@ -16,6 +16,9 @@
 #                                      `isolation: worktree` will work on <branch> (read by worktree-create.sh)
 #   aes-wt.sh deps <branch>            installs the dependencies in the worktree (also `open --deps`)
 #
+# The orchestrator never uses a worktree as its working directory (a hook blocks `cd`): on Windows `close`
+# cannot remove a folder some process has as its current directory (it says so; the next `open` cleans it).
+#
 # 2.3 (aes-todo FL-019): `open` never returns a folder that is not a real worktree of this repository.
 # On Windows, `git worktree remove` can leave a folder half-deleted (target/, node_modules/ and no .git);
 # `git -C` on it falls back to the main checkout. Such a folder is pruned and removed, or the command stops.

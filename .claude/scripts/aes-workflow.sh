@@ -56,4 +56,4 @@ if (( new_pr )); then
   gh pr create --base dev --head "$branch" --title "ci: apply the workflow prepared in docs/ci/" \
     --body "Moves docs/ci/*.yml to .github/workflows/ (applied by the human with aes-workflow.sh)." || true
 fi
-echo "Published on $branch. Check the PR's CI and merge it with squash (bypass: it is your PR)."
+echo "Published on $branch. Check the PR's CI and merge it with a merge commit (AES 07 §4): it may carry commits of two identities (the agents' and yours). Squash only if it is a documentation-only PR."
