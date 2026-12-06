@@ -16,12 +16,17 @@ status=0
 
 # npm: each folder with a tracked package-lock.json.
 # aes-todo: audita src/web y tests/acceptance. Quedan fuera los lockfiles de .claude/ (skills de terceros
-# copiadas: no son dependencias del producto). `cargo audit` (src/server) sigue en la sección STACK del
-# workflow, donde bloquea cualquier PR.
+# copiadas: no son dependencias del producto).
 while IFS= read -r lock; do
   dir=$(dirname "$lock")
   echo "== npm audit --audit-level=$level ($dir)"
   if ! npm audit --prefix "$dir" --audit-level="$level"; then status=1; fi
 done < <(git ls-files -- '*package-lock.json' | grep -vE '(^|/)node_modules/|^\.claude/' || true)
+
+# Rust: el servidor, si tiene lockfile.
+if git ls-files --error-unmatch src/server/Cargo.lock >/dev/null 2>&1; then
+  echo "== cargo audit (src/server)"
+  if ! (cd src/server && cargo audit); then status=1; fi
+fi
 
 exit $status

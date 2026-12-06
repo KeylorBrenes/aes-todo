@@ -287,11 +287,6 @@ jobs:
         with:
           tool: cargo-audit
 
-      - name: Auditoría de dependencias (servidor)
-        if: ${{ hashFiles('src/server/Cargo.lock') != '' }}
-        working-directory: src/server
-        run: cargo audit
-
       - name: Instalar Node
         if: ${{ hashFiles('src/web/package.json', 'tests/acceptance/package.json') != '' }}
         uses: actions/setup-node@v7
