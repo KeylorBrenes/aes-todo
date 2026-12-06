@@ -18,7 +18,7 @@
 #   push to dev/main  build/test + regression + gate report (and on dev, a warning if main is not contained)
 #
 # The ci/ scripts are ALWAYS taken from the target branch (dev or main), never from the PR's branch.
-# The section marked "STACK" is project-specific (here, Rust + React).
+# The section marked "STACK" is the project's: its stack lives in ci/stack.sh and .github/actions/aes-stack (Rust + React).
 name: aes
 
 on:
@@ -65,7 +65,7 @@ jobs:
           if [[ "$HEAD_BRANCH" == dev && "$TARGET" == main ]]; then SCRIPTS=origin/dev; fi
           echo "AES scripts from $SCRIPTS."
           mkdir -p "$RUNNER_TEMP/aes"
-          for f in aes-ctx.sh aes-guard.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs; do
+          for f in aes-ctx.sh aes-guard.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs stack-check.sh ecosystems.tsv; do
             if git cat-file -e "$SCRIPTS:ci/$f" 2>/dev/null; then
               git show "$SCRIPTS:ci/$f" > "$RUNNER_TEMP/aes/$f"
             elif [[ -f "ci/$f" ]]; then
@@ -258,51 +258,20 @@ jobs:
             fi
           done
 
-      # ---------- STACK: compilación y pruebas del proyecto (Rust + React) ----------
-      # Mantén estos comandos alineados con ci/validate.sh.
-      - name: Instalar Rust
-        if: ${{ hashFiles('src/server/Cargo.toml') != '' }}
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # ---------- STACK (05 §14): the project's adapter, never here ----------
+      # The stack lives in .github/actions/aes-stack (runtimes and tools, also used by aes-audit.yml) and
+      # ci/stack.sh (validate, audit). The contract fails CLOSED: an ecosystem or a language in the repository
+      # that the adapter does not declare, an ecosystem without its audit or a missing tool stops CI here,
+      # with the fix, before anything can pass green without having been checked.
+      - name: Stack setup (.github/actions/aes-stack)
+        uses: ./.github/actions/aes-stack
 
-      - name: Caché de Rust
-        if: ${{ hashFiles('src/server/Cargo.toml') != '' }}
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src/server -> target
+      - name: Stack contract (ecosystems, languages, audits, tools)
+        run: bash "$AES_CI/stack-check.sh" --tools
 
-      - name: Formato, lint, pruebas y build (servidor)
-        if: ${{ hashFiles('src/server/Cargo.toml') != '' }}
-        working-directory: src/server
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets --locked -- -D warnings
-          cargo test --locked
-          cargo build --locked
-
-      - name: Instalar cargo-audit
-        if: ${{ hashFiles('src/server/Cargo.lock') != '' }}
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit
-
-      - name: Instalar Node
-        if: ${{ hashFiles('src/web/package.json', 'tests/acceptance/package.json') != '' }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
-      - name: Lint, tipos, pruebas y build (web)
-        if: ${{ hashFiles('src/web/package.json') != '' }}
-        working-directory: src/web
-        run: |
-          npm ci
-          npm run lint
-          npm run typecheck
-          npm test
-          npm run build
-      # ---------- fin de STACK ----------
+      - name: Build, lint and tests (ci/stack.sh)
+        run: bash ci/stack.sh validate
+      # ---------- end of STACK ----------
 
       # ---------- Dependency audit (07 §5; ci/audit.sh, the project's) ----------
       # It blocks only when the PR changes dependency files, in a release and on pushes. On any other

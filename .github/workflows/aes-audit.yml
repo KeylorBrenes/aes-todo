@@ -22,16 +22,13 @@ jobs:
         with:
           ref: dev
 
-      # ---------- STACK: the same setup as aes.yml's (Node in the example) ----------
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      # ci/audit.sh also runs `cargo audit` (src/server): the command must exist here as it does in aes.yml.
-      - name: Instalar cargo-audit
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit
-      # ---------- end of STACK ----------
+      # The same stack setup as aes.yml (one action for both, 05 §14), and the contract: an audit that
+      # cannot audit something fails, it never reports "no vulnerabilities" in silence.
+      - name: Stack setup (.github/actions/aes-stack)
+        uses: ./.github/actions/aes-stack
+
+      - name: Stack contract
+        run: bash ci/stack-check.sh --tools
 
       - name: Audit
         id: audit
