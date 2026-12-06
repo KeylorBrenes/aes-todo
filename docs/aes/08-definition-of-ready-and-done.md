@@ -29,7 +29,8 @@ A story can become `Ready` when:
 - [ ] each task has its design note (10 §5), decided from the design catalogue and the structural outline;
 - [ ] the story has **at most 3 tasks** (04 §3); otherwise, it was split;
 - [ ] the task graph has no overlapping surfaces among tasks that run together, and no split whose CI could only pass with several tasks together (04 §5);
-- [ ] the story's PR leaves the regression of accepted items green (03 §8).
+- [ ] the story's PR leaves the regression of accepted items green (03 §8);
+- [ ] if the item brings a new package ecosystem or language, the stack adapter already declares it, merged before the item (05 §14).
 
 If a box does not apply, it can be marked `N/A` with a justification. A story must not be forced into `Ready` because of planning pressure.
 

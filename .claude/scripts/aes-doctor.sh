@@ -113,6 +113,11 @@ if section aes "AES tools"; then
       bad "Semgrep ${AES_SEMGREP_VERSION:-1.187.0} could not be installed: bash .claude/scripts/aes-semgrep.sh install (it needs Python 3.9+ and pip)"
     fi
   fi
+  # The stack contract (05 §14, 2.5): what the repository contains against the adapter, and its tools.
+  if [[ -f ci/stack-check.sh ]]; then
+    if out=$(bash ci/stack-check.sh --tools 2>&1); then ok "stack: $(sed -n 's/^AES stack: OK — //p' <<< "$out")"
+    else while IFS= read -r l; do bad "stack: ${l#::error::AES stack: }"; done < <(grep '^::error::' <<< "$out"); fi
+  fi
   # The profile's mandatory sections (2.3, aes-todo FL-010): a missing one stops the cycle, it does not
   # only warn. They are found by their standard reference, whatever the project's language.
   prof=docs/project-profile.md

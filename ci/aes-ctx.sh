@@ -137,6 +137,11 @@ verify_green=$(tr ' ' '\n' <<< "$verify_green" | { grep -v '^$' || true; } | sor
 # Does the change touch dependency manifests or lockfiles? The dependency audit only blocks then,
 # and in a release (2.4): a new advisory in the registry is not caused by an unrelated PR.
 DEPS_RE='(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|uv\.lock|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|[^/]*\.csproj|packages\.lock\.json|Directory\.Packages\.props|composer\.(json|lock)|Gemfile(\.lock)?)$'
+# Since 2.5 the dependency files come from ci/ecosystems.tsv (every package ecosystem AES knows),
+# next to this script; the list above is the fallback.
+if [[ -f "$(dirname "$0")/ecosystems.tsv" ]]; then
+  DEPS_RE=$(awk -F'\t' '!/^#/ && $2 == "pkg" { printf "%s%s", (n++ ? "|" : ""), $3 }' "$(dirname "$0")/ecosystems.tsv")
+fi
 deps_changed=false
 if [[ "$EVENT" == pull_request ]] && git diff --name-only "$BASE"...HEAD 2>/dev/null | grep -qE "$DEPS_RE"; then deps_changed=true; fi
 audit_blocks=false
