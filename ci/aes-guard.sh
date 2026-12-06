@@ -45,6 +45,11 @@ PROTECTED_RE='^(tests/acceptance/|specs/|ci/|\.github/|\.claude/|\.opencode/|\.o
 # Manifests, lockfiles, package sources and local tools. Changing the source or a
 # tool is as sensitive as changing a package (FL of nuget.config and dotnet-tools.json).
 DEPS_RE='(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|uv\.lock|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|[^/]*\.csproj|packages\.lock\.json|Directory\.Packages\.props|composer\.(json|lock)|Gemfile(\.lock)?|nuget\.config|NuGet\.Config|\.npmrc|\.yarnrc(\.yml)?|pip\.conf|global\.json|\.config/dotnet-tools\.json)$'
+# Since 2.5 the dependency files come from ci/ecosystems.tsv (every package ecosystem AES knows),
+# next to this script; the list above is the fallback.
+if [[ -f "$(dirname "$0")/ecosystems.tsv" ]]; then
+  DEPS_RE=$(awk -F'\t' '!/^#/ && $2 == "pkg" { printf "%s%s", (n++ ? "|" : ""), $3 }' "$(dirname "$0")/ecosystems.tsv")
+fi
 # Test files: they do not count toward the production budget.
 TESTS_RE='(^|/)(tests?|specs?|__tests__)/|[._-](test|spec)s?\.'
 # Markers of skipping, silencing or swallowed errors.

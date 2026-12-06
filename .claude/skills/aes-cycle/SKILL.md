@@ -1,11 +1,11 @@
 ---
 name: aes-cycle
-description: The AES 2.4 orchestrator's procedure for taking a backlog item (story US, enabler EN, defect BUG, chore CH or stabilization batch ST) from specification to acceptance, delegating to the qa, programmer and verifier roles (Claude Code subagents or OpenCode, according to the binding). Use it when the user asks to advance, start or continue a backlog item.
+description: The AES 2.5 orchestrator's procedure for taking a backlog item (story US, enabler EN, defect BUG, chore CH or stabilization batch ST) from specification to acceptance, delegating to the qa, programmer and verifier roles (Claude Code subagents or OpenCode, according to the binding). Use it when the user asks to advance, start or continue a backlog item.
 ---
 
 # AES cycle — orchestrator
 
-You are the AES 2.4 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
+You are the AES 2.5 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
 
 This file is the normal path of a story or enabler. Read the others **only when you need them**:
 - `references/opencode.md`: a role whose binding is `opencode:…` (how to delegate, exit codes);
@@ -66,6 +66,7 @@ One PR with everything the human signs (03 §8).
 5. **Tasks** (04 §2–3), 3 at most:
    - **Production budget per piece**, within the profile's limit. If a criterion does not fit end to end, split **by layer**: the earlier task writes `none` in its `.criteria` and turns green the technical tests of its note; the next one turns the criterion green. If it still does not fit in 3 tasks, the story is too big: back to the human.
    - **Commit plan:** one commit per criterion or piece, each with its tests.
+   - **A new ecosystem or language** (05 §14): if the item brings one, the stack adapter (`ci/stack.sh`, `.github/actions/aes-stack`) changes first, in its own `spec/` PR with the `aes-stack` skill, merged before the tasks.
    - **Test budget** per task (04 §3): an estimate from the cases the note asks for. It only warns; the whole PR's review limit (`AES_REVIEW_LIMIT`, 800 lines) warns too.
    - Files: `specs/<ID>/TASK-NNN.md`, `.scope` (as narrow as possible) and, except the last task, `.criteria`. A characterization criterion goes in no `.criteria`.
    - **`Depends on:`** per task (04 §5): `none`, `TASK-NNN` (it needs that task's code) or `TASK-NNN (contract)` (it only needs the interface contract of the note). Prefer surfaces that do not overlap, so tasks can run in parallel; `node .claude/scripts/aes-graph.mjs <ID>` must end without overlaps and without `WARN` before `Ready` (a `WARN` is a split whose CI could only pass with several tasks together: correct the split).

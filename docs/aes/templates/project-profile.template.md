@@ -1,6 +1,6 @@
 # Project profile — [Project name]
 
-- **AES version:** 2.4.1
+- **AES version:** 2.5.0
 - **Project language (`AES_LANG`):** en / es — language of the project's artifacts (stories, plans, reports, backlog, board)
 - **Product owner / human approver:** [role/person]
 - **Repository:** [URL]
@@ -72,6 +72,13 @@ Control gaps of the roles in another harness (06 §12, point 3):
 - Static security analysis in CI (05 §7): tool, rules and which severity blocks:
 - Interface detector in CI (05 §7): tool, and which rules block (at first, none: it only notes):
 - Network calls a skill does not allow turning off (06 §6.2): which, what it sends, when it is used:
+
+## Stack adapter (05 §14)
+- Ecosystems (`ECOSYSTEMS` in `ci/stack.sh`) and how each one is audited:
+- Languages (`LANGUAGES`) and what in `stack_validate` checks each one:
+- Tools (`TOOLS`) and where CI installs them (`.github/actions/aes-stack`):
+- Exemptions (`ci/stack.exempt`) and their reasons:
+- Recipes used (the `aes-stack` skill) and any deviation:
 
 ## Code review (05 §7.1)
 - Review scaffolding (files, checklist per file, coverage): [tool and version; e.g. Open Code Review in delegation mode]

@@ -1,11 +1,11 @@
 # Project Profile — aes-todo (nombre provisional)
 
-- **AES version:** 2.4.1
+- **AES version:** 2.5.0
 - **Product owner / aprobador humano:** GG_WellCoded (responsable del producto)
 - **Repositorio:** https://github.com/KeylorBrenes/aes-todo
 - **Ramas (07 §7):** `main` (liberado) y `dev` (integrado), ambas protegidas; ramas de trabajo cortas desde `dev`, hotfixes desde `main`
 - **Release:** lo aprueba e integra el responsable del producto (PR `dev` → `main`, merge commit); tag `vX.Y.Z`; notas en `docs/releases/`
-- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 2.4.0
+- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 2.5.0
 
 ## Roles: harness y modelo
 El modelo real de cada ejecución se registra en las métricas (09 §6); si difiere de esta tabla, se anota.
@@ -64,6 +64,13 @@ Huecos de control de los roles en otro harness (06 §12, punto 3): los hooks de 
 - Detector de interfaz en la CI (05 §7): `impeccable detect`; por ahora solo anota, ninguna regla bloquea.
 - Consultas de red que una skill no permite desactivar (06 §6.2): la página de direcciones de impeccable consulta su catálogo (no envía código ni archivos); se usa solo en la incepción y con el humano presente. Archify corre con `ARCHIFY_UPDATE_CHECK_DISABLED=1`.
 
+## Adaptador del stack (05 §14)
+- Ecosistemas (`ECOSYSTEMS` en `ci/stack.sh`) y su auditoría: `npm` (`npm_audit`: `npm audit --audit-level=high` de cada `package-lock.json`, hoy `src/web` y `tests/acceptance`) y `cargo` (`cargo_audit`: `cargo audit --file` de cada `Cargo.lock`, hoy `src/server`).
+- Lenguajes (`LANGUAGES`) y qué los revisa en `stack_validate`: `rust` (`cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`), `typescript` y `javascript` (`npm run lint`, `typecheck`, `test` y `build` de `src/web`; la aceptación, con Playwright en la CI), `sql` (las migraciones de `src/server/migrations` las aplican las pruebas del servidor, `cargo test`).
+- Herramientas (`TOOLS`) y dónde las instala la CI (`.github/actions/aes-stack`): `node` y `npm` (`actions/setup-node`, Node 22), `cargo` (`dtolnay/rust-toolchain@stable` con rustfmt y clippy, y `Swatinem/rust-cache`), `cargo-audit` (`taiki-e/install-action`).
+- Exenciones (`ci/stack.exempt`): ninguna.
+- Recetas usadas (skill `aes-stack`): las de npm y cargo, con `--manifest-path src/server/Cargo.toml` y `npm --prefix src/web`. Desviación: `stack_validate` solo hace `npm ci` de `src/web` si falta `node_modules`, como el `ci/validate.sh` anterior, para que la validación local no reinstale cada vez (CH-006).
+
 ## Code review (05 §7.1)
 - Andamiaje de revisión (archivos, lista por archivo, cobertura): Open Code Review 1.14.4 en modo delegación (`.claude/scripts/aes-ocr.sh`, `AES_OCR=1`); no llama a ningún modelo. El programador lee la lista de su superficie antes de programar y el verificador revisa el diff con ella e informa la cobertura.
 - Reglas de revisión del proyecto: `.opencodereview/rule.json` (ruta protegida)
@@ -104,7 +111,7 @@ Los comandos todavía no funcionan: EN-001 los hace funcionar.
 - Herramienta que arranca y detiene servidores (06 §10) y puertos del proyecto: `.claude/scripts/with-servers.sh`; API en `:5080` y web en `:5173`
 - Herramienta que comprueba el RED (05 §2.2): `ci/red-check.mjs`
 - Comandos de verificación por elemento (05 §12): `specs/<ID>/*.verify`, ejecutados con `ci/run-verify.sh`
-- Política de auditoría de dependencias (07 §5): `ci/audit.sh` (`npm audit` de `src/web` y `tests/acceptance`, sin las skills de `.claude/`, y `cargo audit` de `src/server`; nivel mínimo `high` para npm, `AES_AUDIT_LEVEL`) corre en cada PR y bloquea solo si el PR cambia dependencias, en un release y en los push; en el resto avisa. `.github/workflows/aes-audit.yml` audita `dev` los lunes a las 13:17 UTC y abre un issue (CH-004)
+- Política de auditoría de dependencias (07 §5): `ci/audit.sh`, alias de `ci/stack.sh audit` desde CH-006 (`npm audit` de `src/web` y `tests/acceptance`, sin las skills de `.claude/`, y `cargo audit` de `src/server`; nivel mínimo `high` para npm, `AES_AUDIT_LEVEL`) corre en cada PR y bloquea solo si el PR cambia dependencias, en un release y en los push; en el resto avisa. `.github/workflows/aes-audit.yml` audita `dev` los lunes a las 13:17 UTC y abre un issue (CH-004)
 - Modelo del orquestador por track (04 §10): T2/T3 en el más capaz; T0/T1 pueden empezar en el estándar
 
 ## Feedback speed (05 §13)
