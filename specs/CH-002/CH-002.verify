@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# aes: no-red el arreglo del lockfile va en este mismo PR (D-02): lo aplica el mecánico y lo aprueba el humano; en el PR final el lockfile ya está corregido.
+# aes: no-red solo cambian los comentarios por el adaptador del stack de AES 2.5.0 (CH-006); la comprobación es la misma y pasa antes y después
 # AC-01 — En src/web, `npm audit --audit-level=high` termina con código 0 tras el arreglo del
 # lockfile, y el lockfile resuelve cross-spawn >= 7.1.1 y minimatch >= 11.0.10 en cada entrada
 # donde aparezcan (si un paquete deja de estar, no falla).
@@ -9,8 +9,10 @@
 #      entrada donde aparezcan (packages de lockfile v2/v3 y el árbol dependencies de v1).
 #   2. npm --prefix src/web audit --audit-level=high termina con código 0.
 #
-# No compara con la rama base ni ejecuta ci/validate.sh: la CI ya corre la validación completa en
-# el paso STACK, y que solo cambie el lockfile lo revisan el verificador y el humano en el diff.
+# No compara con la rama base ni ejecuta la validación del stack: la CI ya la corre completa
+# (`ci/stack.sh validate`, AES 2.5; antes, el paso STACK de aes.yml), y que solo cambie el lockfile lo
+# revisaron el verificador y el humano en el diff. Audita la web con npm directamente, sin depender de
+# cómo esté organizada la auditoría del proyecto (`ci/audit.sh`, el adaptador).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
