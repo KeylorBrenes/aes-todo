@@ -1,6 +1,6 @@
 # Project Profile — aes-todo (nombre provisional)
 
-- **AES version:** 2.4.0
+- **AES version:** 2.4.1
 - **Product owner / aprobador humano:** GG_WellCoded (responsable del producto)
 - **Repositorio:** https://github.com/KeylorBrenes/aes-todo
 - **Ramas (07 §7):** `main` (liberado) y `dev` (integrado), ambas protegidas; ramas de trabajo cortas desde `dev`, hotfixes desde `main`
@@ -54,7 +54,7 @@ Huecos de control de los roles en otro harness (06 §12, punto 3): los hooks de 
 |---|---|---|---|---|---|
 | aes-debugging | Técnica | AES v2.4.0 | — | Orquestador | Programador, mecánico |
 | aes-inception | Técnica | AES v2.4.0 | — | Orquestador | Orquestador |
-| aes-cycle | Técnica | AES v2.4.0 | — | Orquestador | Orquestador |
+| aes-cycle | Técnica | AES v2.4.1 | — | Orquestador | Orquestador |
 | aes-design-note | Técnica | AES v2.4.0 | — | Orquestador | Orquestador |
 | aes-security-review | Técnica | AES v2.4.0 | — | Orquestador | Programador |
 | impeccable | Técnica + herramienta | v4.10.0 (`docs/aes/skills.lock`) | Apache-2.0 | Orquestador | Orquestador, programador, verificador |
