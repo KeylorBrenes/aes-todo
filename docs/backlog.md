@@ -55,6 +55,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
 | CH-002 | Chore | — | Para que la CI vuelva a aceptar PR hacia `dev`, necesitamos actualizar `cross-spawn` y `minimatch` en el lockfile de la web a versiones sin avisos de seguridad | — | 1 | P0 | REL-001 | — | Accepted |
 | CH-003 | Chore | — | Para que un aviso nuevo de seguridad no bloquee PR que no cambian dependencias, necesitamos actualizar AES a 2.4.0 y mover `npm audit` a `ci/audit.sh` | — | 1 | P1 | REL-001 | — | Accepted |
+| CH-004 | Chore | — | Para que un aviso nuevo del registro de Rust no bloquee PR que no cambian dependencias, necesitamos auditar el servidor con `cargo audit` desde `ci/audit.sh`, como ya se hace con npm | EN-001 | 1 | P1 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |
@@ -75,6 +76,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 - BUG-005: F-4 del verificador de TASK-001 de US-002, en `src/server/src/domain/account.rs:78`. `cargo fmt` no reparte los comentarios en varias líneas.
 - CH-002: `npm audit --audit-level=high` de `src/web` empezó a fallar en toda la CI por avisos nuevos de `cross-spawn` (crítica) y `minimatch` (baja), dependencias de desarrollo de `eslint`. Se corrige solo en el lockfile y en un único PR `qa/CH-002` (D-02).
 - CH-003: T0 de mantenimiento (04 §10), el primero del proyecto: un solo PR `chore/CH-003-aes-2.4.0`, sin historia, QA ni verificador; la CI es la comprobación.
+- CH-004: T0 de mantenimiento (04 §10), continuación de CH-003: un solo PR `chore/CH-004-cargo-audit`. Cambia `ci/audit.sh`, el perfil y los dos workflows (`aes.yml`, `aes-audit.yml`, que aplica el humano con `aes-workflow.sh`). Depende de que el PR que actualiza `EN-001.verify` y la decisión D-13 de EN-001 se integre antes, porque la CI toma esa comprobación de `dev`.
 - US-025: pedida por el responsable del producto al aceptar US-002 (2026-11-29). En US-002, el aviso «Demasiados intentos fallidos. Se puede intentar de nuevo en N segundos.» muestra un número fijo. Aquí el número baja cada segundo hasta 0, y entonces el aviso desaparece. Solo cambia el número: no se recarga la página ni se rehace el formulario. A refinar: que un lector de pantalla no anuncie cada segundo, sino el aviso y su final, y si el botón sigue disponible durante la espera.
 - EN-003: antes de publicar, limitar los intentos de crear cuenta e iniciar sesión, porque cada intento calcula un hash Argon2id (D-14 de US-001), y agregar `Secure` a la cookie de sesión.
 - US-005: cada tarea guarda fecha de creación, de inicio y de fin. Textos de la interfaz preparados para traducción desde aquí (lo usa US-023).

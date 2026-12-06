@@ -104,7 +104,7 @@ Los comandos todavía no funcionan: EN-001 los hace funcionar.
 - Herramienta que arranca y detiene servidores (06 §10) y puertos del proyecto: `.claude/scripts/with-servers.sh`; API en `:5080` y web en `:5173`
 - Herramienta que comprueba el RED (05 §2.2): `ci/red-check.mjs`
 - Comandos de verificación por elemento (05 §12): `specs/<ID>/*.verify`, ejecutados con `ci/run-verify.sh`
-- Política de auditoría de dependencias (07 §5): `ci/audit.sh` (`npm audit` de `src/web` y `tests/acceptance`, sin las skills de `.claude/`; nivel mínimo `high`, `AES_AUDIT_LEVEL`) corre en cada PR y bloquea solo si el PR cambia dependencias, en un release y en los push; en el resto avisa. `.github/workflows/aes-audit.yml` audita `dev` los lunes a las 13:17 UTC y abre un issue. `cargo audit` sigue en la sección STACK: corre en cada PR y bloquea ante una vulnerabilidad
+- Política de auditoría de dependencias (07 §5): `ci/audit.sh` (`npm audit` de `src/web` y `tests/acceptance`, sin las skills de `.claude/`, y `cargo audit` de `src/server`; nivel mínimo `high` para npm, `AES_AUDIT_LEVEL`) corre en cada PR y bloquea solo si el PR cambia dependencias, en un release y en los push; en el resto avisa. `.github/workflows/aes-audit.yml` audita `dev` los lunes a las 13:17 UTC y abre un issue (CH-004)
 - Modelo del orquestador por track (04 §10): T2/T3 en el más capaz; T0/T1 pueden empezar en el estándar
 
 ## Feedback speed (05 §13)
