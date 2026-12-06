@@ -6,6 +6,8 @@
 #   spec/<ID>         build/test + RED of the new verification commands + regression
 #   qa/<ID>           stabilization gate + build/test + RED of the tests of <ID> (with traceability)
 #                     and of its new verification commands + the regression of accepted items (green)
+#   chore/<ID>-…      T0 maintenance (04 §10): build/test + the audit (blocking if it changes dependencies)
+#                     + a warning if it changes code
 #   task/<ID>/<TASK>  (or an integration group, task/<ID>/TASK-001+TASK-002) invalidate old approvals + gate (Critical only) + guard (from the base)
 #                     + build/test + SAST of what is new + second review (OCR, if configured)
 #                     + the task's criteria (.criteria; without it, the whole item)
@@ -296,7 +298,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Lint, tipos, pruebas, build y auditoría (web)
+      - name: Lint, tipos, pruebas y build (web)
         if: ${{ hashFiles('src/web/package.json') != '' }}
         working-directory: src/web
         run: |
@@ -305,8 +307,33 @@ jobs:
           npm run typecheck
           npm test
           npm run build
-          npm audit --audit-level=high
       # ---------- fin de STACK ----------
+
+      # ---------- Dependency audit (07 §5; ci/audit.sh, the project's) ----------
+      # It blocks only when the PR changes dependency files, in a release and on pushes. On any other
+      # PR a failure is a warning: the advisory is not this PR's (aes-todo CH-002, 2.4). The weekly
+      # audit (aes-audit.yml) finds it on dev and opens an issue.
+      - name: Dependency audit
+        if: ${{ hashFiles('ci/audit.sh') != '' }}
+        env:
+          BLOCKS: ${{ steps.ctx.outputs.audit_blocks }}
+        run: |
+          if bash ci/audit.sh; then exit 0; fi
+          if [[ "$BLOCKS" == true ]]; then
+            echo "::error::The dependency audit fails and this PR changes dependencies (or it is a release): fix them in this PR."
+            exit 1
+          fi
+          echo "::warning::The dependency audit fails, but this PR does not change dependencies: it does not block it. Fix it as a T0 maintenance item (chore/<ID>-…, AES 04 §10)."
+
+      # ---------- Maintenance (T0, chore/<ID>-…; 04 §10) ----------
+      - name: Maintenance has no behaviour
+        if: ${{ steps.ctx.outputs.kind == 'maintenance' }}
+        run: |
+          read -r prod tests < <(bash "$AES_CI/aes-guard.sh" --count "$(git merge-base "$AES_BASE" HEAD)" HEAD)
+          echo "Maintenance PR: $prod production lines, $tests test lines."
+          if (( prod > 0 || tests > 0 )); then
+            echo "::warning::A T0 maintenance PR changes code ($prod production, $tests test lines). If it changes behaviour, it is a T1 or a story (AES 04 §10, 02 §8)."
+          fi
 
       # ---------- Acceptance (Playwright) ----------
       - name: Prepare Playwright
