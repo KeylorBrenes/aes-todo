@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# aes: no-red la comprobación pasa a admitir también ci/audit.sh (CH-003); pasa antes y después
+# aes: no-red la comprobación pasa a admitir también ci/audit.sh para cargo audit (CH-004); pasa antes y después
 # AC-07 — La CI compila y revisa el servidor (Rust) y la web (Node) y ejecuta la
 # prueba de punta a punta; si algo falla, el paso queda en rojo.
 #
@@ -8,9 +8,9 @@
 # y `src/web/package.json`:
 #   cargo fmt --check · cargo clippy --all-targets --locked -- -D warnings · cargo test --locked
 #   npm run lint · npm run typecheck · npm test · npm run build
-# Solo la CI ejecuta además `cargo audit` y `npm audit --audit-level=high`. La de npm puede estar en
+# Solo la CI ejecuta además `cargo audit` y `npm audit --audit-level=high`. Cada una puede estar en
 # STACK o en `ci/audit.sh` (AES 07 §5): ahí deja la CI en rojo si el cambio toca dependencias, en un
-# release y al integrar; en el resto avisa (D-12).
+# release y al integrar; en el resto avisa (D-12, D-13).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
@@ -72,19 +72,34 @@ done
 has "$validate" 'dotnet' && problem "$validate_file: todavía contiene el ejemplo .NET"
 has "$stack" 'dotnet' && problem "STACK de $workflow_file: todavía contiene el ejemplo .NET"
 
-# Dependencias: solo la CI las audita.
-has "$stack" 'cargo[[:space:]]+audit' \
-  || problem "STACK de $workflow_file: falta «cargo audit» (dependencias del servidor)"
-if ! has "$stack" 'npm[[:space:]]+audit.*--audit-level=high'; then
+# Dependencias: solo la CI las audita. Cada auditoría (servidor y web) está en STACK o en ci/audit.sh.
+cargo_en_stack=false
+npm_en_stack=false
+has "$stack" 'cargo[[:space:]]+audit' && cargo_en_stack=true
+has "$stack" 'npm[[:space:]]+audit.*--audit-level=high' && npm_en_stack=true
+if ! $cargo_en_stack || ! $npm_en_stack; then
   # Sin las líneas comentadas: no auditan nada.
   audit=$(grep -Ev '^[[:space:]]*#' ci/audit.sh 2>/dev/null)
   steps=$(grep -Ev '^[[:space:]]*#' <<<"$workflow")
   step=$(awk '/- name:/ { on = /- name: Dependency audit/ } on' <<<"$steps")
   # Como comando, no como texto dentro de un echo.
-  has "$audit" '^[[:space:]]*(if[[:space:]]+(![[:space:]]+)?)?npm[[:space:]]+audit.*--audit-level' \
-    && has "$audit" 'AES_AUDIT_LEVEL:-high' \
-    && has "$audit" 'package-lock\.json' \
-    || problem "dependencias de la web: ni STACK ni ci/audit.sh ejecutan «npm audit» desde el nivel high"
+  if ! $npm_en_stack; then
+    has "$audit" '^[[:space:]]*(if[[:space:]]+(![[:space:]]+)?)?npm[[:space:]]+audit.*--audit-level' \
+      && has "$audit" 'AES_AUDIT_LEVEL:-high' \
+      && has "$audit" 'package-lock\.json' \
+      || problem "dependencias de la web: ni STACK ni ci/audit.sh ejecutan «npm audit» desde el nivel high"
+  fi
+  if ! $cargo_en_stack; then
+    has "$audit" '^[[:space:]]*(if[[:space:]]+(![[:space:]]+)?)?(\([[:space:]]*cd[[:space:]]+src/server[[:space:]]*&&[[:space:]]*)?cargo[[:space:]]+audit' \
+      && has "$audit" 'Cargo\.lock' \
+      || problem "dependencias del servidor: ni STACK ni ci/audit.sh ejecutan «cargo audit»"
+    # Sin cargo-audit instalado, el comando no existe en la CI ni en la auditoría semanal.
+    has "$steps" 'tool:[[:space:]]*cargo-audit' \
+      || problem "$workflow_file: ci/audit.sh ejecuta «cargo audit» y el workflow no instala cargo-audit"
+    audit_workflow=$(grep -Ev '^[[:space:]]*#' .github/workflows/aes-audit.yml 2>/dev/null)
+    has "$audit_workflow" 'tool:[[:space:]]*cargo-audit' \
+      || problem ".github/workflows/aes-audit.yml: ci/audit.sh ejecuta «cargo audit» y la auditoría semanal no instala cargo-audit"
+  fi
   has "$step" 'bash[[:space:]]+ci/audit\.sh' && has "$step" 'audit_blocks' && has "$step" 'exit 1' \
     || problem "$workflow_file: el paso «Dependency audit» no ejecuta ci/audit.sh o no deja la CI en rojo"
   has "$step" 'continue-on-error' && problem "$workflow_file: la auditoría de dependencias tolera errores"
