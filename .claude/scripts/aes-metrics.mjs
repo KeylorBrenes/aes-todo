@@ -51,14 +51,19 @@ if (fs.existsSync(runsDir)) {
         .filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
       const ts = ev.map((e) => e.timestamp).filter(Number.isFinite);
       if (!ts.length) continue;
-      let modelMs = 0, out = 0, open = null;
+      // In OpenCode the tools (shell commands) run inside the step: their time is subtracted, so the
+      // model's time and its tokens/s are the model's (2.4; aes-todo CH-002, P6: 15 tok/s became ~350).
+      let modelMs = 0, out = 0, open = null, toolMs = 0;
       for (const e of ev) {
+        const t = e.part?.state?.time;
+        if (e.type === 'tool_use' && Number.isFinite(t?.start) && Number.isFinite(t?.end) && t.end > t.start) toolMs += t.end - t.start;
         if (e.type === 'step_start' && Number.isFinite(e.timestamp)) open = e.timestamp;
         if (e.type === 'step_finish') {
           if (open != null && Number.isFinite(e.timestamp)) modelMs += e.timestamp - open;
           open = null; out += (e.part?.tokens?.output ?? 0) + (e.part?.tokens?.reasoning ?? 0);
         }
       }
+      modelMs = Math.max(0, modelMs - toolMs);
       const total = Math.max(...ts) - Math.min(...ts);
       runs.push({ name: `${dir}/${f.replace(/\.jsonl$/, '')}`, first: Math.min(...ts), total, modelMs, out });
     }

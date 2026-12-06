@@ -1,11 +1,11 @@
 # Project Profile — aes-todo (nombre provisional)
 
-- **AES version:** 2.3.1
+- **AES version:** 2.4.0
 - **Product owner / aprobador humano:** GG_WellCoded (responsable del producto)
 - **Repositorio:** https://github.com/KeylorBrenes/aes-todo
 - **Ramas (07 §7):** `main` (liberado) y `dev` (integrado), ambas protegidas; ramas de trabajo cortas desde `dev`, hotfixes desde `main`
 - **Release:** lo aprueba e integra el responsable del producto (PR `dev` → `main`, merge commit); tag `vX.Y.Z`; notas en `docs/releases/`
-- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 2.3.1
+- **Copia local de DoR/DoD:** `docs/aes/08-definition-of-ready-and-done.md`, de AES 2.4.0
 
 ## Roles: harness y modelo
 El modelo real de cada ejecución se registra en las métricas (09 §6); si difiere de esta tabla, se anota.
@@ -52,11 +52,11 @@ Huecos de control de los roles en otro harness (06 §12, punto 3): los hooks de 
 ## Skills y herramientas (06 §6.2)
 | Skill / herramienta | Tipo (técnica / herramienta) | Origen y versión | Licencia | Revisada por | Roles |
 |---|---|---|---|---|---|
-| aes-debugging | Técnica | AES v2.3.1 | — | Orquestador | Programador, mecánico |
-| aes-inception | Técnica | AES v2.3.1 | — | Orquestador | Orquestador |
-| aes-cycle | Técnica | AES v2.3.1 | — | Orquestador | Orquestador |
-| aes-design-note | Técnica | AES v2.3.1 | — | Orquestador | Orquestador |
-| aes-security-review | Técnica | AES v2.3.1 | — | Orquestador | Programador |
+| aes-debugging | Técnica | AES v2.4.0 | — | Orquestador | Programador, mecánico |
+| aes-inception | Técnica | AES v2.4.0 | — | Orquestador | Orquestador |
+| aes-cycle | Técnica | AES v2.4.0 | — | Orquestador | Orquestador |
+| aes-design-note | Técnica | AES v2.4.0 | — | Orquestador | Orquestador |
+| aes-security-review | Técnica | AES v2.4.0 | — | Orquestador | Programador |
 | impeccable | Técnica + herramienta | v4.10.0 (`docs/aes/skills.lock`) | Apache-2.0 | Orquestador | Orquestador, programador, verificador |
 | archify | Herramienta | v3.2.0 (`docs/aes/skills.lock`) | MIT | Orquestador | Orquestador |
 
@@ -104,7 +104,8 @@ Los comandos todavía no funcionan: EN-001 los hace funcionar.
 - Herramienta que arranca y detiene servidores (06 §10) y puertos del proyecto: `.claude/scripts/with-servers.sh`; API en `:5080` y web en `:5173`
 - Herramienta que comprueba el RED (05 §2.2): `ci/red-check.mjs`
 - Comandos de verificación por elemento (05 §12): `specs/<ID>/*.verify`, ejecutados con `ci/run-verify.sh`
-- Política de auditoría de dependencias: `cargo audit` y `npm audit` en cada PR; un hallazgo alto o crítico bloquea
+- Política de auditoría de dependencias (07 §5): `ci/audit.sh` (`npm audit` de `src/web` y `tests/acceptance`, sin las skills de `.claude/`; nivel mínimo `high`, `AES_AUDIT_LEVEL`) corre en cada PR y bloquea solo si el PR cambia dependencias, en un release y en los push; en el resto avisa. `.github/workflows/aes-audit.yml` audita `dev` los lunes a las 13:17 UTC y abre un issue. `cargo audit` sigue en la sección STACK: corre en cada PR y bloquea ante una vulnerabilidad
+- Modelo del orquestador por track (04 §10): T2/T3 en el más capaz; T0/T1 pueden empezar en el estándar
 
 ## Feedback speed (05 §13)
 Añadida en CH-001 (2026-11-29). Antes, la suite de US-002 tardaba 240 s en local y unos 4 de los 5 min de la CI del PR #30: el fixture arrancaba cada prueba con `cargo run`.
