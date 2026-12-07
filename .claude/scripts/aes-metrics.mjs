@@ -6,7 +6,7 @@
 //   - OpenCode runs: .aes/runs/<branch>/*.jsonl (duration, model time vs command time, tokens/s) and
 //     .aes/costs.csv (tokens and estimated USD per role and model);
 //   - CI: with --ci, the durations of the workflow runs of the item's branches (gh run list);
-//   - start: --start, or else the first note of the item in .aes/findings-pending.md; end: now.
+//   - start: --start, or else the first note of the item (.aes/items/<ID>/findings-pending.md); end: now.
 // What only the harness or the human knows is passed as arguments: Claude's cost (/cost or the usage
 // page), the Claude models per role, FAIL cycles, interventions and blocks.
 //
@@ -100,7 +100,7 @@ if (flag('ci')) {
 // --- Start and end ---------------------------------------------------------------------------------
 let start = opt('start');
 if (!start) {
-  const notes = read('.aes/findings-pending.md').split('\n').filter((l) => l.startsWith('|') && l.includes(id));
+  const notes = (read(`.aes/items/${id}/findings-pending.md`) + '\n' + read('.aes/findings-pending.md')).split('\n').filter((l) => l.startsWith('|') && l.includes(id));
   start = notes.map((l) => l.split('|')[1].trim()).filter((s) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)).sort()[0] ?? '';
 }
 if (!start && runs.length) start = stamp(new Date(Math.min(...runs.map((r) => r.first))));

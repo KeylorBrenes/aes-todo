@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// AES — Which backlog items can be taken now, for several orchestrators at once (2.3, EXPERIMENTAL,
-// standard/04 §11). Off unless AES_PARALLEL_ITEMS=1 in .claude/aes.env: until then, one item at a time.
+// AES — Which backlog items can be taken now, and the reservation of the one a session works on
+// (standard/04 §11). Always on since 2.6.5: with one orchestrator it costs nothing, and the human opens a
+// second one whenever an independent item is free, with nothing to turn on.
 //
 // It reads docs/backlog.md (the same tables as aes-board.mjs) and, for each item that is not accepted:
 //   blocked   an item in its "Requires" column is not accepted yet
-//   taken     another orchestrator has it: a branch qa/<ID>, spec/<ID>… or task/<ID>/… on origin or
-//             here, or a local reservation (.aes/locks/item-<ID>)
+//   taken     another orchestrator has it (a reservation, .aes/locks/item-<ID>), or it is in progress
+//             (a branch qa/<ID>, spec/<ID>…, task/<ID>/… or chore/<ID>-… on origin or here)
 //   free      it can be taken now
 // Usage:
 //   node .claude/scripts/aes-items.mjs [--release REL-001]   the free items, by priority, then the rest
-//   node .claude/scripts/aes-items.mjs claim <ID>            reserves it (fails if it is not free)
+//   node .claude/scripts/aes-items.mjs claim <ID>            reserves it: fails if another session has it;
+//                                                            an item in progress with no reservation is resumed
 //   node .claude/scripts/aes-items.mjs release <ID>          frees the reservation (at close)
 // Exit: 0, or 1 if claim fails.
 import { execFileSync } from 'node:child_process';
@@ -18,8 +20,6 @@ import { dirname, join } from 'node:path';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 const root = dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
-const env = existsSync(join(root, '.claude/aes.env')) ? readFileSync(join(root, '.claude/aes.env'), 'utf8') : '';
-const enabled = /^AES_PARALLEL_ITEMS=["']?1/m.test(env);
 
 const norm = (h) => h.trim().replace(/[`*]/g, '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
@@ -46,11 +46,11 @@ const byId = new Map(items.map((i) => [i.id, i]));
 const branches = git('branch', '-a', '--format=%(refname:short)').split('\n');
 const locks = join(root, '.aes/locks');
 const lockOf = (id) => join(locks, `item-${id}`);
+const reservedBy = (id) => (existsSync(join(lockOf(id), 'owner')) ? readFileSync(join(lockOf(id), 'owner'), 'utf8').trim() : '');
+const branchOf = (id) => branches.find((x) => new RegExp(`^(origin/)?((qa|spec)/${id}($|-)|task/${id}/|chore/${id}-)`).test(x)) || '';
 const takenBy = (id) => {
-  const b = branches.find((x) => new RegExp(`^(origin/)?((qa|spec)/${id}($|-)|task/${id}/)`).test(x));
-  if (b) return `branch ${b}`;
-  if (existsSync(join(lockOf(id), 'owner'))) return `reserved (${readFileSync(join(lockOf(id), 'owner'), 'utf8').trim()})`;
-  return '';
+  const r = reservedBy(id); if (r) return `reserved (${r})`;
+  const b = branchOf(id); return b ? `in progress: ${b}` : '';
 };
 
 const [cmd, arg] = process.argv.slice(2);
@@ -65,10 +65,13 @@ const state = (i) => {
 if (cmd === 'claim' || cmd === 'release') {
   const id = arg; if (!id || !byId.has(id)) { console.error(`aes-items: ${id || '(none)'} is not in the backlog.`); process.exit(2); }
   if (cmd === 'release') { rmSync(lockOf(id), { recursive: true, force: true }); console.log(`aes-items: ${id} released.`); process.exit(0); }
-  if (!enabled) console.error('aes-items: AES_PARALLEL_ITEMS is not 1 (experimental). Reserving anyway; only one orchestrator should be working.');
   git('fetch', '-q', 'origin');
   const st = state(byId.get(id));
-  if (st.s !== 'free') { console.error(`aes-items: ${id} is not free: ${st.why}.`); process.exit(1); }
+  const r = reservedBy(id);
+  if (r) { console.error(`aes-items: another session has ${id} (${r}). If that session ended: node .claude/scripts/aes-items.mjs release ${id}`); process.exit(1); }
+  if (st.s === 'blocked') { console.error(`aes-items: ${id} is blocked: ${st.why}.`); process.exit(1); }
+  // In progress with no reservation: a new session resuming it (after /clear, or the next day).
+  if (st.s === 'taken') console.log(`aes-items: ${id} is ${st.why}; resuming it.`);
   mkdirSync(locks, { recursive: true });
   try { mkdirSync(lockOf(id)); } catch { console.error(`aes-items: ${id} was reserved a moment ago by another session.`); process.exit(1); }
   writeFileSync(join(lockOf(id), 'owner'), `pid=${process.ppid} since=${new Date().toISOString()}\n`);
@@ -79,7 +82,6 @@ if (cmd === 'claim' || cmd === 'release') {
 const open = items.filter((i) => !DONE.has(norm(i.status)) && (!relFilter || i.release === relFilter));
 const prio = (p) => (/^P(\d)/i.test(p) ? Number(p.slice(1)) : 9);
 const list = open.map((i) => ({ ...i, ...state(i) })).sort((a, b) => prio(a.priority) - prio(b.priority));
-if (!enabled) console.log('(AES_PARALLEL_ITEMS is off: one orchestrator at a time. This list is informative.)');
 for (const s of ['free', 'taken', 'blocked']) {
   const g = list.filter((i) => i.s === s);
   if (!g.length) continue;

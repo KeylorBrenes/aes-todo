@@ -33,7 +33,7 @@ This file is the normal path of a story or enabler. Read the others **only when 
 
 ## 0. Session start
 1. **Backlog?** Without `docs/backlog.md`, or with an idea that fits no Epic: use `aes-inception`, not this skill.
-2. **One item per session.** If this conversation already worked on another, ask for `/clear`. With `AES_PARALLEL_ITEMS=1` (experimental, `references/parallel.md`), reserve it first: `node .claude/scripts/aes-items.mjs claim <ID>`. If the folder is not the repository's root (no `.claude/agents/`), stop and ask the human to open Claude Code inside the project.
+2. **One item per session.** If this conversation already worked on another, ask for `/clear`. Reserve it first, always: `node .claude/scripts/aes-items.mjs claim <ID>` (it fails if another session has it; an item already in progress is resumed). Other orchestrators may be working on other items at the same time: `references/parallel.md` has what they share. If the folder is not the repository's root (no `.claude/agents/`), stop and ask the human to open Claude Code inside the project.
 3. Clean `git status` on `dev`, `git pull`, `git worktree list` (check leftovers for changes before closing them).
 4. Identity: with `AES_IDENTITY=app`, `bash .claude/scripts/gh-app-token.sh | cut -c1-4` prints `ghs_`; with `personal`, `gh auth status`.
 5. Read `docs/project-profile.md`, `docs/backlog.md`, `specs/<ID>/<ID>.md` if it exists, `docs/aes/08-definition-of-ready-and-done.md` and the latest retrospective.
@@ -104,7 +104,7 @@ For each task:
 3. If `Accepted`: `p=$(aes-wt.sh open spec/<ID>-close)` and, inside `$p`:
    - `bash .claude/scripts/aes-note.sh consolidate <ID>` (it moves findings and failures into `docs/`; like `aes-metrics.mjs`, it reads the notes and the runs from the main checkout's `.aes/` wherever it runs, 2.6.3);
    - `node .claude/scripts/aes-metrics.mjs <ID> --ci --write --claude "<what /cost says>" --models "<Claude roles and models>" --fail "<cycles per task>" --interventions "<count and kinds>" --blocks "<count and kinds>"`. Do not break times or costs down by hand: the script's output is the evidence;
-   - the D-NN in `.aes/decisions-pending.md` into the story's "Decisions";
+   - the D-NN in `.aes/items/<ID>/decisions-pending.md` into the story's "Decisions";
    - `docs/feature-map.md` (03 §6): a row per feature the item delivered or changed, in the user's words, with where it lives and its regression;
    - each failure's control with its layer (09 §2: `[lint]`, `[type]`, `[arch]`, `[script]`, `[test]`, `[hook]`, or `[prose: why]`); `bash .claude/scripts/aes-note.sh stats` gives the share of deterministic ones for the retrospective. A correction that a rule can make impossible becomes that rule, in a `CH-NNN` if it does not fit this close;
    - `docs/design-catalog.md` with what the notes introduced; an ADR proposal for conventions that apply to other stories;
@@ -112,8 +112,8 @@ For each task:
    - `docs/retrospectives/<ID>.md`: **only** patterns (one control each, **with its layer** like the failures', and its origin: code, specification or harness), the line of `aes-note.sh stats`, the metrics row the script printed, whether the feedback budget held (05 §13; if commands dominated the time, propose a feedback rule for the project) and open decisions;
    - deferred defects as `BUG-NNN` rows (Severity, Status `Draft`) with their note (AES's `templates/defect.md`); the item's status; `<ID>` in `specs/active-stories.txt`.
    One commit (`docs(<ID>): close`), push, `aes-wt.sh close spec/<ID>-close`.
-4. PR into `dev`. Confirm `kind=close`, `item=<ID>`, and that the item's tests and verification commands ran and passed. **GATE.** With `AES_PARALLEL_ITEMS=1`, bring `dev` into the close branch before asking for the merge (another item may have closed), and after the merge free the item: `node .claude/scripts/aes-items.mjs release <ID>`.
-5. After the merge: the human runs `bash .claude/scripts/aes-note.sh clear` and `git pull`; confirm the board.
+4. PR into `dev`. Confirm `kind=close`, `item=<ID>`, and that the item's tests and verification commands ran and passed. **GATE.** Bring `dev` into the close branch before asking for the merge (another item may have closed; FL numbers and backlog rows are the usual conflicts).
+5. After the merge: `node .claude/scripts/aes-items.mjs release <ID>` and `bash .claude/scripts/aes-note.sh clear <ID>` (only this item's notes), then `git pull`; confirm the board.
 6. Evaluate the gate for the next item and tell the human what comes next (batch, release or story) — in a **new session** (`/clear`).
 
 ## Templates
