@@ -25,11 +25,11 @@ Diagrama: `docs/diagrams/architecture.json`, que es la fuente que se versiona. E
 ## Datos
 Entidades previstas (se concretan en cada historia):
 - **Cuenta:** una sola fila, con usuario y hash Argon2id de la contraseña (US-001).
-- **Sesión:** identificador aleatorio, fecha de creación y de expiración (US-002, US-003).
+- **Sesión:** hash de un identificador aleatorio y fecha de creación, sin expiración (US-001 a US-003, ADR-002).
 - **Tarea:** id, texto, `created_at`, `started_at?`, `completed_at?`, `deleted_at?` (borrado lógico, US-007) y `parent_id?` (REL-002, dos niveles).
 - **Etiqueta** y **tarea–etiqueta** (REL-002).
 
-Fechas en UTC con formato ISO 8601 en la API. La duración se calcula como `completed_at - started_at`. Las migraciones se versionan en `src/server/migrations/` y se aplican al arrancar. Nada se borra físicamente salvo desde la papelera (US-017).
+Fechas en UTC con formato ISO 8601 en la API. La duración se calcula como `completed_at - started_at`. Las migraciones se versionan en `src/server/migrations/` y se aplican al arrancar. Ningún dato del dueño (tareas, etiquetas) se borra físicamente salvo desde la papelera (US-017); una sesión no es un dato del dueño y se borra al cerrarla (US-003).
 
 ## Interfaces e integraciones
 - `GET /api/health` → `200 {"status":"ok"}` (EN-001; `AES_API_HEALTH`).

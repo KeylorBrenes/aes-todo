@@ -1,10 +1,13 @@
-# Mapa de funcionalidades — [nombre del proyecto]
+# Mapa de funcionalidades — aes-todo
 
 Lo que el usuario puede hacer en el producto, **como el usuario lo llama** (AES 03 §6). Es el vocabulario común de los agentes y del humano: una historia, una prueba manual o un reporte de defecto dice «la pantalla de inicio de sesión» o «el filtro de tareas», y este mapa dice dónde vive y qué lo protege. El orquestador lo crea en la incepción y lo actualiza en cada cierre, a partir de los criterios del elemento.
 
 | Funcionalidad (palabras del usuario) | Dónde (pantalla, ruta, comando) | Entregada por | Regresión (etiquetas o verificaciones) | Notas |
 |---|---|---|---|---|
-| [p. ej. Iniciar sesión con usuario y contraseña] | [`/login`, `POST /api/sessions`] | [US-002] | [`@US-002`, `specs/US-002/AC-03.verify`] | [p. ej. bloqueo de N s tras 5 fallos] |
+| Saber si la app está conectada, y reintentar | Pantalla única (`/`), `GET /api/health` | EN-001, ST-001 | `@EN-001`, `@ST-001` | «Conectado con el servidor» o un aviso con «Reintentar» |
+| Crear la cuenta | Pantalla única (`/`) sin cuenta, `POST /api/account` | US-001 | `@US-001` | Solo puede existir una cuenta |
+| Iniciar sesión | Pantalla única (`/`) con cuenta y sin sesión, `POST /api/session` | US-002 | `@US-002` | Espera de 1 minuto tras 5 fallos seguidos; una sesión por navegador |
+| Cerrar sesión | Pantalla única (`/`) con sesión, `DELETE /api/session` | US-003 | `@US-003` | Solo la de ese navegador; si falla, se sigue dentro con un aviso |
 
 ## Reglas
 - Una fila por cada cosa que el usuario puede hacer, no por componente ni por endpoint.
