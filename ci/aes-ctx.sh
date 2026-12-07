@@ -7,8 +7,8 @@
 # Input variables:
 #   EVENT        pull_request | push
 # Kinds: task, qa, spec, close, release, backmerge, maintenance (chore/<ID>-…: a T0, 04 §10), other, push.
-# deps_changed / audit_blocks (2.4): the change touches dependency files; the audit blocks (then, in a
-# release and on pushes).
+# deps_changed / audit_blocks / audit_why (2.4, 2.6.3): the change touches dependency files; the audit
+# blocks (then, in a release and on a push to main), and why: deps | release | main.
 #   HEAD_BRANCH  the PR's branch (empty on push)
 #   TARGET       the PR's target branch (dev | main) or the pushed branch
 #   BASE         protected ref to compare with (e.g. origin/dev); on push, HEAD
@@ -144,8 +144,13 @@ if [[ -f "$(dirname "$0")/ecosystems.tsv" ]]; then
 fi
 deps_changed=false
 if [[ "$EVENT" == pull_request ]] && git diff --name-only "$BASE"...HEAD 2>/dev/null | grep -qE "$DEPS_RE"; then deps_changed=true; fi
-audit_blocks=false
-if [[ "$deps_changed" == true || "$kind" == release || "$EVENT" != pull_request ]]; then audit_blocks=true; fi
+# A push to dev does not block on the audit (2.6.3): a new advisory turned dev red on every merge, for
+# changes that did not touch dependencies (aes-todo CH-009). It blocks the PR that changes dependencies,
+# the release, and main.
+audit_blocks=false; audit_why=""
+if [[ "$deps_changed" == true ]]; then audit_blocks=true; audit_why=deps
+elif [[ "$kind" == release ]]; then audit_blocks=true; audit_why=release
+elif [[ "$EVENT" != pull_request && "$TARGET" == main ]]; then audit_blocks=true; audit_why=main; fi
 
 echo "kind=$kind"
 echo "target=$TARGET"
@@ -162,3 +167,4 @@ echo "verify_green=$verify_green"
 echo "verify_red=$verify_red"
 echo "deps_changed=$deps_changed"
 echo "audit_blocks=$audit_blocks"
+echo "audit_why=$audit_why"

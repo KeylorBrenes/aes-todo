@@ -21,7 +21,10 @@ set -euo pipefail
 
 kind="${1:-}"; shift || true
 root=$(git rev-parse --show-toplevel)
-dir="$root/.aes"
+# The notes live in the main checkout's .aes/ (not in git), also when this runs in a worktree, such as the
+# close's (2.6.3): there they were missing and the metrics row was copied by hand (aes-todo CH-009).
+main=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
+dir="$main/.aes"
 mkdir -p "$dir"
 now=$(date '+%Y-%m-%d %H:%M')
 esc() { local s="${1//|/\\|}"; printf '%s' "${s//$'\n'/ }"; }
@@ -101,7 +104,7 @@ case "$kind" in
     row "$@" ;;
   consolidate)
     # 2.1: transcribing notes is mechanical, so a script does it, not a role (09 §7). Run it in the
-    # close branch's worktree with AES_NOTES_DIR pointing at the main checkout's .aes/ if needed.
+    # close branch's worktree: the notes are read from the main checkout's .aes/ (AES_NOTES_DIR overrides it).
     id=${1:?Usage: aes-note.sh consolidate <ID>}
     src=${AES_NOTES_DIR:-$dir}
     hf="$root/docs/harness-findings.md"; ff="$root/docs/agent-failure-log.md"
@@ -147,7 +150,7 @@ case "$kind" in
       done <<< "$x_rows"
       echo "Failures: $(grep -c . <<< "$x_rows") entries → docs/agent-failure-log.md (up to FL-$(printf '%03d' "$n"))"
     fi
-    [[ -s "$src/decisions-pending.md" ]] && echo "Decisions pending in ${src#"$root"/}/decisions-pending.md: the orchestrator writes them as D-NN in the item."
+    [[ -s "$src/decisions-pending.md" ]] && echo "Decisions pending in ${src#"$main"/}/decisions-pending.md: the orchestrator writes them as D-NN in the item."
     [[ -z "$f_rows$x_rows" ]] && echo "Nothing to consolidate."
     exit 0 ;;
   clear)
@@ -159,4 +162,4 @@ case "$kind" in
   *)
     echo "Usage: aes-note.sh start|finding|failure|decision|consolidate|stats|clear ..." >&2; exit 1 ;;
 esac
-echo "Noted in ${file#"$root"/} ($now)"
+echo "Noted in ${file#"$main"/} ($now)"

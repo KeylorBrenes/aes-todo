@@ -102,7 +102,7 @@ For each task:
 1. With every task merged: `git pull` on `dev`, `bash ci/validate.sh` and the acceptance tests of `<ID>`.
 2. Prepare a concrete **demo**; ask the human for `Accepted` or `Rejected`, for `/cost` (or the usage page), and to stop the demo's servers.
 3. If `Accepted`: `p=$(aes-wt.sh open spec/<ID>-close)` and, inside `$p`:
-   - `AES_NOTES_DIR="$(git rev-parse --show-toplevel)/.aes" bash .claude/scripts/aes-note.sh consolidate <ID>` (run from `$p`; it moves findings and failures into `docs/`);
+   - `bash .claude/scripts/aes-note.sh consolidate <ID>` (it moves findings and failures into `docs/`; like `aes-metrics.mjs`, it reads the notes and the runs from the main checkout's `.aes/` wherever it runs, 2.6.3);
    - `node .claude/scripts/aes-metrics.mjs <ID> --ci --write --claude "<what /cost says>" --models "<Claude roles and models>" --fail "<cycles per task>" --interventions "<count and kinds>" --blocks "<count and kinds>"`. Do not break times or costs down by hand: the script's output is the evidence;
    - the D-NN in `.aes/decisions-pending.md` into the story's "Decisions";
    - `docs/feature-map.md` (03 §6): a row per feature the item delivered or changed, in the user's words, with where it lives and its regression;
