@@ -45,7 +45,10 @@ pub(crate) async fn sign_out(
     if let Some(token) = session_cookie::read(&headers) {
         account::delete_session(&state.pool, &token.hash())
             .await
-            .map_err(database_unavailable)?;
+            .map_err(|error| {
+                tracing::error!(%error, "no se pudo cerrar la sesión");
+                ApiError::database_unavailable("La base de datos no responde")
+            })?;
     }
 
     Ok((
