@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // Helpers de accesibilidad y pantalla compartidos por las suites de aceptación. Mismos
@@ -33,6 +34,12 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(widths.body, `body.scrollWidth ${widths.body} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
     widths.viewport,
   );
+}
+
+/** La pantalla actual no tiene incumplimientos WCAG 2.2 AA según axe (US-004). */
+export async function expectNoWcagViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
+  expect(results.violations, describeViolations(results.violations)).toEqual([]);
 }
 
 /**
