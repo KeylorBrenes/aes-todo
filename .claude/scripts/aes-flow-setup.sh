@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# AES — Sets up the flow of PRs on GitHub (2.7, standard/07 §10): your approval merges by itself, open PRs
+# stay up to date, and the merge queue when the repository has one. Run it yourself (it needs an admin's gh
+# session); setup-repo.sh runs it for new projects, and the 2.7.0 update asks you to run it once. It can be
+# run again: each step checks first.
+#
+#   1. the repository allows automatic merge and "Update branch", and deletes merged branches;
+#   2. the approval rulesets keep an approval when only the target moved: AES drops it itself when the PR's
+#      own changes are new (ci/aes-own-diff.sh), instead of GitHub dropping it on every update;
+#   3. the merge queue: only an organization's repository can have one. If this one is an organization's,
+#      it turns the queue on for dev (if GitHub's plan allows it); if not, aes-flow.yml keeps the branches
+#      up to date. aes-flow.yml detects the queue on each run, so the two never act at once, and moving the
+#      repository to an organization is: transfer it, run this again;
+#   4. the agents' app in CI (variable AES_APP_ID, secret AES_APP_PRIVATE_KEY), so that what it merges or
+#      updates starts the CI (GitHub Actions' own token does not). Asks before uploading the key;
+#   5. the aes:conflict label.
+#
+# Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--dry-run]
+set -uo pipefail
+repo=""; yes=0; no_queue=0; dry=0
+while (( $# )); do
+  case "$1" in
+    --repo) repo=$2; shift ;;
+    --yes) yes=1 ;;
+    --no-queue) no_queue=1 ;;
+    --dry-run) dry=1 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+if [[ -z "$repo" ]]; then
+  repo=$(git -C "$root" remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')
+fi
+[[ -n "$repo" ]] || { echo "✗ which repository? --repo owner/name" >&2; exit 2; }
+
+G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; Z=$'\e[0m'; [[ -t 1 ]] || { G=""; Y=""; R=""; Z=""; }
+n=0; step() { n=$((n + 1)); printf '[%d/5] %s\n' "$n" "$1"; }
+ok()   { printf '      %s✓%s %s\n' "$G" "$Z" "$1"; }
+warn() { printf '      %s⚠%s %s\n' "$Y" "$Z" "$1"; }
+bad()  { printf '      %s✗%s %s\n' "$R" "$Z" "$1"; }
+run()  { if (( dry )); then printf '      [dry-run] %s\n' "$*"; else "$@"; fi; }
+
+if ! { command -v gh >/dev/null && gh auth status >/dev/null 2>&1; }; then bad "gh is not installed or has no session: gh auth login"; exit 1; fi
+info=$(gh api "repos/$repo" 2>/dev/null) || { bad "$repo cannot be read with your gh session"; exit 1; }
+[[ "$(jq -r '.permissions.admin' <<< "$info")" == true ]] || { bad "your session is not an admin of $repo (the settings and rulesets need it)"; exit 1; }
+owner_type=$(jq -r '.owner.type' <<< "$info")
+
+step "Repository settings"
+if run gh api -X PATCH "repos/$repo" -F allow_auto_merge=true -F allow_update_branch=true -F delete_branch_on_merge=true --silent; then
+  ok "automatic merge, \"Update branch\" and deleting merged branches: on"
+else bad "the settings could not be changed"; fi
+
+step "Approvals that hold while the PR's own changes are the same"
+changed=0
+while read -r id; do
+  [[ -n "$id" ]] || continue
+  rs=$(gh api "repos/$repo/rulesets/$id")
+  if jq -e '[.rules[] | select(.type == "pull_request") | .parameters.dismiss_stale_reviews_on_push] | any' <<< "$rs" >/dev/null; then
+    body=$(jq '{name, target, enforcement, conditions, bypass_actors, rules: [.rules[] | if .type == "pull_request" then .parameters.dismiss_stale_reviews_on_push = false else . end]}' <<< "$rs")
+    run gh api -X PUT "repos/$repo/rulesets/$id" --input - --silent <<< "$body" && changed=$((changed + 1))
+  fi
+done < <(gh api "repos/$repo/rulesets" --jq '.[].id' 2>/dev/null)
+ok "$changed ruleset(s) changed; AES drops an approval when the PR's own changes are new (aes.yml, ci/aes-own-diff.sh)"
+
+step "Merge queue"
+has_queue=$(gh api "repos/$repo/rules/branches/dev" --jq '[.[].type] | index("merge_queue") != null' 2>/dev/null || echo false)
+if [[ "$has_queue" == true ]]; then
+  ok "dev already has a merge queue: it checks each PR with what is ahead of it; aes-flow.yml does not update branches"
+elif [[ "$owner_type" != Organization ]]; then
+  ok "$repo belongs to a user: GitHub offers the merge queue only to organizations' repositories. aes-flow.yml keeps the open PRs up to date instead"
+  echo "        (if you move it to an organization: transfer it, then run this again)"
+elif (( no_queue )); then
+  ok "--no-queue: aes-flow.yml keeps the open PRs up to date"
+else
+  queue_rule='{"name":"aes-merge-queue","target":"branch","enforcement":"active",
+    "conditions":{"ref_name":{"include":["refs/heads/dev"],"exclude":[]}},
+    "rules":[{"type":"merge_queue","parameters":{"merge_method":"MERGE","grouping_strategy":"ALLGREEN",
+      "max_entries_to_build":5,"min_entries_to_merge":1,"max_entries_to_merge":5,
+      "min_entries_to_merge_wait_minutes":1,"check_response_timeout_minutes":60}}]}'
+  if run gh api -X POST "repos/$repo/rulesets" --input - --silent <<< "$queue_rule" 2>/tmp/aes-queue.err; then
+    ok "merge queue on dev (ruleset aes-merge-queue): approving a PR puts it in the queue"
+  else
+    warn "GitHub did not accept the merge queue ($(head -c 160 /tmp/aes-queue.err)); private repositories need GitHub Enterprise Cloud. aes-flow.yml keeps the open PRs up to date instead"
+  fi
+fi
+
+step "The agents' app in CI"
+settings="$root/.claude/settings.local.json"
+app_id=""; key=""
+if [[ -f "$settings" ]]; then
+  app_id=$(jq -r '.env.AES_APP_ID // empty' "$settings"); key=$(jq -r '.env.AES_APP_PRIVATE_KEY // empty' "$settings")
+fi
+key=${key/#\~/$HOME}
+if [[ -z "$app_id" ]]; then
+  warn "no app in .claude/settings.local.json (personal mode): approving cannot merge by itself; merge the PRs yourself"
+elif [[ "$(gh variable get AES_APP_ID -R "$repo" 2>/dev/null)" == "$app_id" ]] && gh secret list -R "$repo" 2>/dev/null | grep -q '^AES_APP_PRIVATE_KEY'; then
+  ok "AES_APP_ID and AES_APP_PRIVATE_KEY already in the repository"
+elif [[ ! -f "$key" ]]; then
+  bad "the app's key is not at $key: gh secret set AES_APP_PRIVATE_KEY -R $repo < <your .pem>"
+else
+  answer=y
+  if (( ! yes )); then
+    printf '        Upload the app'"'"'s private key as the secret AES_APP_PRIVATE_KEY of %s? It lets the CI merge and update PRs as the app (it has no Workflows permission). [y/N] ' "$repo"
+    read -r answer
+  fi
+  if [[ "$answer" =~ ^[yYsS] ]]; then
+    run gh variable set AES_APP_ID -R "$repo" --body "$app_id" && run gh secret set AES_APP_PRIVATE_KEY -R "$repo" < "$key" \
+      && ok "AES_APP_ID and AES_APP_PRIVATE_KEY set"
+  else
+    warn "not uploaded: approving will not merge by itself (aes-flow.yml says so on each approval)"
+  fi
+fi
+
+step "Labels"
+run gh label create aes:conflict -R "$repo" --color B60205 --description "The PR conflicts with its target: its orchestrator resolves it" --force >/dev/null \
+  && ok "aes:conflict"
