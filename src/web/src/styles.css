@@ -209,6 +209,10 @@ body {
   line-height: 1.5;
 }
 
+.countdown {
+  font-variant-numeric: tabular-nums;
+}
+
 .action-button {
   min-height: 44px;
   padding: 0 24px;
