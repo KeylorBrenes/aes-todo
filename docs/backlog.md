@@ -64,6 +64,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-008 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.6.2 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-009 | Chore | — | Para que los PR de pruebas sean cortos y se puedan leer, necesitamos mover los helpers repetidos de las pruebas a un módulo compartido por conjunto y que `playwright.config.ts` lea `AES_EXPECT_TIMEOUT` | US-003 | 1 | P1 | REL-001 | — | Accepted |
 | CH-010 | Chore | — | Para que el servidor no dependa de una versión con avisos de seguridad, necesitamos actualizar `serde_json` a 1.0.157 o posterior | — | 1 | P1 | REL-001 | — | Draft |
+| CH-011 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.6.3 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |
