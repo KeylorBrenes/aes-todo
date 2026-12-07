@@ -43,12 +43,6 @@ function lockout(seconds: number): string {
   }.`;
 }
 
-function advance(ms: number): void {
-  act(() => {
-    vi.advanceTimersByTime(ms);
-  });
-}
-
 async function flush(): Promise<void> {
   await act(async () => {});
 }
@@ -386,6 +380,12 @@ describe('SignInForm: cuenta regresiva', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  function advance(ms: number): void {
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  }
 
   function sendCredentials(usernameValue = 'Ana', passwordValue = 'secreta') {
     fireEvent.change(fields().username, { target: { value: usernameValue } });
