@@ -31,6 +31,7 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<Notice>(null);
+  const [waitOver, setWaitOver] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -39,6 +40,7 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
 
   const finishLockout = useCallback(() => {
     setNotice(null);
+    setWaitOver(true);
   }, []);
 
   useEffect(() => {
@@ -63,7 +65,8 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
     }
 
     submitting.current = true;
-    setNotice(null);
+    setNotice((current) => (current?.kind === 'locked' ? current : null));
+    setWaitOver(false);
 
     const nextErrors: FieldErrors = {};
     if (username === '') {
@@ -165,6 +168,10 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
             </p>
           )
         )}
+
+        <p className="visually-hidden" aria-live="polite">
+          {waitOver ? texts.signInWaitOver : ''}
+        </p>
       </form>
     </>
   );

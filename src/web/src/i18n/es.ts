@@ -26,6 +26,7 @@ export const texts = {
   signInLockedLead: 'Demasiados intentos fallidos. Se puede intentar de nuevo en ',
   signInLockedTime: (seconds: number) =>
     `${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}`,
+  signInWaitOver: 'Ya se puede intentar de nuevo.',
   signInFailed: 'No se pudo iniciar sesión. Intentar de nuevo.',
   signOutButton: 'Cerrar sesión',
   signOutFailed: 'No se pudo cerrar la sesión. Intentar de nuevo.',
