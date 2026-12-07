@@ -19,6 +19,7 @@ import {
   PASSWORD,
   SESSION_PATH,
   USERNAME,
+  apiLogin,
   createAccount,
   loginButton,
   loginHeading,
@@ -41,16 +42,6 @@ import {
 const LOGOUT_FAILURE = 'No se pudo cerrar la sesión. Intentar de nuevo.';
 
 const COOKIE_NAME = 'aes_session';
-
-/** Inicia sesión por la API (contrato de US-002) y devuelve el cliente con su cookie. */
-async function apiLogin(): Promise<APIRequestContext> {
-  const api = await newApiContext();
-  const response: Response = await api.post(SESSION_PATH, {
-    data: { username: USERNAME, password: PASSWORD },
-  });
-  expect(response.status(), 'la prueba necesita la sesión iniciada').toBe(200);
-  return api;
-}
 
 async function sessionCookieOf(api: APIRequestContext): Promise<Cookie> {
   const cookie = (await api.storageState()).cookies.find((c) => c.name === COOKIE_NAME);
