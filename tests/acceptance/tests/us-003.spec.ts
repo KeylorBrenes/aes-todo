@@ -24,6 +24,7 @@ import {
   createAccount,
   loginButton,
   loginHeading,
+  logoutButton,
   passwordField,
   usernameField,
   newApiContext,
@@ -50,9 +51,6 @@ async function sessionCookieOf(api: APIRequestContext): Promise<Cookie> {
   return cookie as Cookie;
 }
 
-function logoutButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Cerrar sesión', exact: true });
-}
 function connectionLine(page: Page): Locator {
   return page.getByRole('status');
 }
