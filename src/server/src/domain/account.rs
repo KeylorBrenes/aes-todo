@@ -75,8 +75,9 @@ pub fn hash_password(password: &Password) -> Result<String, password_hash::Error
 }
 
 /// Indica si el usuario (sin distinguir mayúsculas ASCII, como al guardarlo) y la contraseña
-/// corresponden a la cuenta. La contraseña se verifica siempre, también si el usuario no coincide, y solo después se
-/// combinan los dos resultados: el tiempo no distingue qué dato falló.
+/// corresponden a la cuenta. La contraseña se verifica siempre, también si el usuario no
+/// coincide, y solo después se combinan los dos resultados: el tiempo no distingue qué dato
+/// falló.
 pub fn credentials_match(
     stored_username: &str,
     stored_hash: &str,

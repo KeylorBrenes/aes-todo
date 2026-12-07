@@ -27,7 +27,8 @@ pub(crate) fn set_cookie(token: &SessionToken) -> String {
     )
 }
 
-/// Valor de `Set-Cookie` que borra la cookie de la sesión: mismos atributos, valor vacío y `Max-Age=0`.
+/// Valor de `Set-Cookie` que borra la cookie de la sesión: mismos atributos, valor vacío y
+/// `Max-Age=0`.
 pub(crate) fn clear_cookie() -> String {
     format!("{COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
 }
