@@ -62,6 +62,9 @@ export function showPasswordButton(page: Page): Locator {
 export function loginButton(page: Page): Locator {
   return page.getByRole('button', { name: 'Iniciar sesión', exact: true });
 }
+export function logoutButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Cerrar sesión', exact: true });
+}
 export function sessionText(page: Page): Locator {
   return page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true });
 }
