@@ -4,6 +4,7 @@ import { getSession } from './api/session';
 import { CreateAccountForm } from './CreateAccountForm';
 import { SignInForm } from './SignInForm';
 import { SignOutButton } from './SignOutButton';
+import { TaskPanel } from './TaskPanel';
 import { texts } from './i18n/es';
 
 type ConnectionState = 'checking' | 'ok' | 'error';
@@ -26,6 +27,7 @@ export function App() {
   const changedByForm = useRef(false);
   const [session, setSession] = useState<SessionView>({ accountExists: false, username: null });
   const [focusSignInOnMount, setFocusSignInOnMount] = useState(false);
+  const [draft, setDraft] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -91,8 +93,15 @@ export function App() {
     showSession({ accountExists: true, username: null });
   }
 
+  function signOutDone() {
+    setDraft('');
+    showSignIn();
+  }
+
+  const signedIn = state === 'ok' && session.accountExists && session.username !== null;
+
   return (
-    <main className="page">
+    <main className={signedIn ? 'page page-tasks' : 'page'}>
       <section className="card">
         <h1 className="title">{texts.appName}</h1>
 
@@ -135,10 +144,14 @@ export function App() {
             <p className="screen-text" tabIndex={-1} ref={resultRef}>
               {texts.signedInAs(session.username)}
             </p>
-            <SignOutButton onSignedOut={showSignIn} />
+            <SignOutButton onSignedOut={signOutDone} />
           </>
         )}
       </section>
+
+      {signedIn && (
+        <TaskPanel draft={draft} onDraftChange={setDraft} onSessionLost={showSignIn} />
+      )}
     </main>
   );
 }

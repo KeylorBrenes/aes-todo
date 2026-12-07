@@ -11,9 +11,12 @@ type Routes = {
   signIn?: () => Promise<Response>;
   signOut?: () => Promise<Response>;
   account?: () => Promise<Response>;
+  tasks?: () => Promise<Response>;
+  addTask?: () => Promise<Response>;
 };
 
 const healthyResponse = () => Promise.resolve(jsonResponse({ status: 'ok' }));
+const noTasksResponse = () => Promise.resolve(jsonResponse({ tasks: [] }));
 const noAccountResponse = () =>
   Promise.resolve(jsonResponse({ accountExists: false, username: null }));
 
@@ -36,6 +39,13 @@ function stubServer(routes: Routes = {}) {
     }
     if (url === '/api/account' && routes.account) {
       return routes.account();
+    }
+
+    if (url === '/api/tasks') {
+      if (init?.method === 'POST') {
+        return (routes.addTask ?? (() => Promise.reject(new Error('POST de tareas no simulado'))))();
+      }
+      return (routes.tasks ?? noTasksResponse)();
     }
 
     return Promise.reject(new Error(`Ruta no simulada: ${url}`));
@@ -478,5 +488,144 @@ describe('App, cerrar la sesión', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(texts.signOutFailed);
     expect(screen.getByText('Sesión iniciada como ana')).toBeVisible();
     expect(button).toHaveFocus();
+  });
+});
+
+describe('App, tareas', () => {
+  const signedInSession = () =>
+    Promise.resolve(jsonResponse({ accountExists: true, username: 'ana' }));
+  const signedOutSession = () =>
+    Promise.resolve(jsonResponse({ accountExists: true, username: null }));
+  const unauthorized = () => Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
+  const newTaskField = () => screen.getByRole('textbox', { name: texts.newTaskLabel });
+
+  async function signInAgain(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByLabelText(texts.usernameLabel), 'ana');
+    await user.type(screen.getByLabelText(texts.passwordLabel), 'una frase larga 123');
+    await user.click(screen.getByRole('button', { name: texts.signInButton }));
+  }
+
+  it('con sesión muestra el campo, el botón y «Tareas» después de «Cerrar sesión», dentro de main', async () => {
+    stubServer({ session: signedInSession });
+
+    render(<App />);
+
+    const signOut = await screen.findByRole('button', { name: texts.signOutButton });
+    const field = await screen.findByRole('textbox', { name: texts.newTaskLabel });
+    expect(signOut.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: texts.addTaskButton })).toBeVisible();
+    expect(screen.getByRole('heading', { name: texts.tasksHeading })).toBeVisible();
+    expect(screen.getByRole('main')).toHaveClass('page', 'page-tasks');
+  });
+
+  it('el campo y la lista del servidor se ven al cargar, sin mover el foco', async () => {
+    stubServer({
+      session: signedInSession,
+      tasks: () => Promise.resolve(jsonResponse({ tasks: [{ id: 1, text: 'una' }] })),
+    });
+
+    render(<App />);
+
+    expect(await screen.findByRole('listitem')).toHaveTextContent('una');
+    expect(newTaskField()).not.toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent(texts.connected);
+  });
+
+  it('sin sesión no hay campo ni lista ni se piden las tareas', async () => {
+    const fetchMock = stubServer({ session: signedOutSession });
+
+    render(<App />);
+
+    await screen.findByRole('heading', { name: texts.signInHeading });
+    expect(screen.queryByRole('textbox', { name: texts.newTaskLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: texts.tasksHeading })).not.toBeInTheDocument();
+    expect(screen.getByRole('main')).not.toHaveClass('page-tasks');
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/tasks', expect.anything());
+  });
+
+  it('hay un solo role=status con las tareas a la vista', async () => {
+    stubServer({ session: signedInSession });
+
+    render(<App />);
+
+    await screen.findByRole('heading', { name: texts.tasksHeading });
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it('con la sesión perdida al agregar muestra «Iniciar sesión» con el foco en «Usuario» y el texto vuelve al entrar', async () => {
+    stubServer({
+      session: signedInSession,
+      addTask: unauthorized,
+      signIn: () => Promise.resolve(jsonResponse({ username: 'ana' })),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByRole('textbox', { name: texts.newTaskLabel }), 'pendiente');
+    await user.click(screen.getByRole('button', { name: texts.addTaskButton }));
+
+    expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText(texts.usernameLabel)).toHaveFocus());
+    expect(screen.queryByRole('textbox', { name: texts.newTaskLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await signInAgain(user);
+
+    await screen.findByRole('heading', { name: texts.tasksHeading });
+    expect(newTaskField()).toHaveValue('pendiente');
+  });
+
+  it('con la sesión perdida al cargar muestra «Iniciar sesión» sin avisos', async () => {
+    stubServer({ session: signedInSession, tasks: unauthorized });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText(texts.usernameLabel)).toHaveFocus());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('escribir en el campo no vuelve a pedir las tareas', async () => {
+    const fetchMock = stubServer({ session: signedInSession });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByRole('textbox', { name: texts.newTaskLabel }), 'abc');
+
+    const loads = fetchMock.mock.calls.filter(([url]) => String(url) === '/api/tasks');
+    expect(loads).toHaveLength(1);
+  });
+
+  it('con «Cerrar sesión» el texto sin agregar se descarta', async () => {
+    stubServer({
+      session: signedInSession,
+      signOut: () => Promise.resolve(new Response(null, { status: 204 })),
+      signIn: () => Promise.resolve(jsonResponse({ username: 'ana' })),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByRole('textbox', { name: texts.newTaskLabel }), 'pendiente');
+    await user.click(screen.getByRole('button', { name: texts.signOutButton }));
+    await signInAgain(user);
+
+    await screen.findByRole('heading', { name: texts.tasksHeading });
+    expect(newTaskField()).toHaveValue('');
+  });
+
+  it('agregar una tarea la muestra y deja el campo vacío', async () => {
+    stubServer({
+      session: signedInSession,
+      addTask: () => Promise.resolve(jsonResponse({ id: 1, text: 'comprar pan' }, 201)),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByRole('textbox', { name: texts.newTaskLabel }), 'comprar pan');
+    await user.click(screen.getByRole('button', { name: texts.addTaskButton }));
+
+    expect(await screen.findByRole('listitem')).toHaveTextContent('comprar pan');
+    expect(newTaskField()).toHaveValue('');
+    expect(newTaskField()).toHaveFocus();
   });
 });
