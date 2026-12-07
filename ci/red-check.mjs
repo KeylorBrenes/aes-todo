@@ -16,7 +16,7 @@
 // Usage: node red-check.mjs <report.json> <item-ID> <bootstrap: 0|1> [<specification.md>]
 // It prints a table test → status → first line of the error, so that the human can check
 // that each test fails for the expected reason.
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
 const [reportPath, story, bootstrapArg, specPath] = process.argv.slice(2);
 const bootstrap = bootstrapArg === '1';
@@ -38,7 +38,7 @@ const walk = (suite, parents = []) => {
       const message = (last?.error?.message ?? last?.errors?.[0]?.message ?? '')
         .replace(/\u001b\[[0-9;]*m/g, '').split('\n').find((l) => l.trim()) ?? '';
       const tags = [...(spec.tags ?? []), ...(t.tags ?? [])].map((x) => (x.startsWith('@') ? x : `@${x}`));
-      tests.push({ title: spec.title, tags, status: last?.status ?? 'notRun', outcome: t.status, message: message.trim() });
+      tests.push({ title: spec.title, tags, status: last?.status ?? 'notRun', outcome: t.status, message: message.trim(), duration: last?.duration ?? 0 });
     }
   }
   for (const child of suite.suites ?? []) walk(child, path);
@@ -102,6 +102,16 @@ if (skipped.length) {
 const notRun = tests.filter((t) => t.status === 'notRun');
 if (notRun.length) {
   fail(`Some tests did not get to run: ${notRun.map((t) => `"${t.title}"`).join(', ')}`);
+}
+
+// A slow RED (2.6.2): each test waited for an element that does not exist yet. The workflow gives a short
+// wait in AES_EXPECT_TIMEOUT; if playwright.config does not read it, say so with the line that fixes it.
+const durations = executed.map((t) => t.duration).sort((a, b) => a - b);
+const median = durations.length ? durations[Math.floor(durations.length / 2)] : 0;
+const config = readdirSync('.').find((f) => /^playwright\.config\.(ts|js|mjs|cjs)$/.test(f));
+const readsIt = config ? readFileSync(config, 'utf8').includes('AES_EXPECT_TIMEOUT') : true;
+if (median > 8000 && !readsIt) {
+  console.log(`::warning::The RED took ${Math.round(durations.reduce((a, b) => a + b, 0) / 1000)} s: each test waits ${Math.round(median / 1000)} s for an element that does not exist yet. QA: in ${config}, expect: { timeout: Number(process.env.AES_EXPECT_TIMEOUT ?? <the current value>) } (AES 05 §2.2).`);
 }
 
 ok(`RED confirmed: the ${executed.length} tests of @${story} ran and failed. Check above that each one fails for the expected reason.`);

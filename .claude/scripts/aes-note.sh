@@ -13,7 +13,8 @@
 #        decisions stay for the orchestrator, who numbers them D-NN in the item)
 #   bash .claude/scripts/aes-note.sh clear      (empties the notes once they are consolidated at close)
 #
-# Finding types: Confirmation · Friction · Agent failure · Control gap · Design · Cost.
+# Finding types: Confirmation · Friction · Agent failure · Control gap · Design · Cost · Improvement (in either
+# language: they are written in the project's). Start of an item: aes-note.sh start <ID> <model>.
 # Writes to .aes/ (ignored by git); consolidated into docs/ when the item closes. The table headers
 # follow the project language (AES_LANG in .claude/aes.env: en or es).
 set -euo pipefail
@@ -35,13 +36,38 @@ header() { # $1 file, $2 English title|columns, $3 Spanish title|columns
 }
 row() { printf '| %s | %s | %s | %s | %s |\n' "$now" "$(esc "$1")" "$(esc "$2")" "$(esc "$3")" "$(esc "${4:-—}")" >> "$file"; }
 
+# A finding's type in the project's language, whichever language the agent wrote it in (2.6.2: aes-todo's
+# Spanish log had "Confirmation" and "Improvement" rows).
+ftype() {
+  local en es
+  case "${1,,}" in
+    confirmation|confirmación|confirmacion) en=Confirmation; es=Confirmación ;;
+    friction|fricción|friccion) en=Friction; es=Fricción ;;
+    "agent failure"|"fallo de agente") en="Agent failure"; es="Fallo de agente" ;;
+    "control gap"|"hueco de control") en="Control gap"; es="Hueco de control" ;;
+    design|diseño|diseno) en=Design; es=Diseño ;;
+    cost|costo|coste) en=Cost; es=Costo ;;
+    improvement|mejora) en=Improvement; es=Mejora ;;
+    *) printf '%s' "$1"; return ;;
+  esac
+  if [[ $lang == es ]]; then printf '%s' "$es"; else printf '%s' "$en"; fi
+}
+
 case "$kind" in
+  start)
+    # The start note of an item (aes-cycle), written in the project's language.
+    (( $# == 2 )) || { echo "Usage: aes-note.sh start <ID> <orchestrator's model>" >&2; exit 1; }
+    file="$dir/findings-pending.md"
+    header "$file" "Findings pending consolidation|Date and time;Phase / role;Finding;Type;Impact on AES" \
+                   "Hallazgos pendientes de consolidar|Fecha y hora;Fase / rol;Hallazgo;Tipo;Impacto en AES"
+    if [[ $lang == es ]]; then row "$1 inicio / orquestador" "Inicio; modelo $2" "Confirmación"
+    else row "$1 start / orchestrator" "Start; model $2" "Confirmation"; fi ;;
   finding)
     file="$dir/findings-pending.md"
     (( $# >= 3 )) || { echo "Usage: aes-note.sh finding <phase/role> <finding> <type> [impact]" >&2; exit 1; }
     header "$file" "Findings pending consolidation|Date and time;Phase / role;Finding;Type;Impact on AES" \
                    "Hallazgos pendientes de consolidar|Fecha y hora;Fase / rol;Hallazgo;Tipo;Impacto en AES"
-    row "$@" ;;
+    row "$1" "$2" "$(ftype "$3")" "${4:-—}" ;;
   failure)
     file="$dir/failures-pending.md"
     # The four fields, always (2.3): with three, the control ended up under "Detected by" (aes-todo FL-008…FL-020).
@@ -131,6 +157,6 @@ case "$kind" in
     echo "Notes in .aes/ cleared ($now)."
     exit 0 ;;
   *)
-    echo "Usage: aes-note.sh finding|failure|decision|consolidate|stats|clear ..." >&2; exit 1 ;;
+    echo "Usage: aes-note.sh start|finding|failure|decision|consolidate|stats|clear ..." >&2; exit 1 ;;
 esac
 echo "Noted in ${file#"$root"/} ($now)"

@@ -30,7 +30,8 @@ Start from `docs/feature-map.md` (AES 03 §6): the features the story touches, i
    - **isolated in their data** (AES 05 §2.5): each test creates what it needs and finds it by a marker of its own (a unique note, its own period). Never compare global counts or totals: other tests run in parallel;
    - no `mode: 'serial'` or anything that leaves tests unrun after a failure; no reusing servers (`reuseExistingServer: false`);
    - assertions on concrete values, not only on status codes;
-   - **an absence is checked after a positive anchor** (AES 05 §2.6): first wait for something that proves the page or the response is the expected one, then assert that the other thing is not there. Checked earlier, it passes without proving anything (aes-todo, US-002).
+   - **an absence is checked after a positive anchor** (AES 05 §2.6): first wait for something that proves the page or the response is the expected one, then assert that the other thing is not there. Checked earlier, it passes without proving anything (aes-todo, US-002);
+   - **helpers are shared, not copied** (AES 05 §3.2): before writing a helper (signing in, a field's locator, the accessibility report, tabbing to an element), look in `tests/acceptance/support/` and import it. If another suite has it, move it there in a `struct:` commit and import it from both. CI fails a `qa/` PR whose new helper already exists in another test file.
 2. **The regression of accepted items stays green** (AES 03 §8): your branch must not turn red a test of an item already accepted (CI checks it on `qa/<ID>`). If this story replaces the screen or the behaviour of an accepted one, do not change the old assertion to expect the new behaviour: rewrite it **neutral** (the invariant that still holds after the change, after a positive anchor) and write the new behaviour in **this** story's suite, with this story's tag. Note both in the plan. A modified test of another item is something the orchestrator reviews line by line.
 3. **Characterization tests** (AES 05 §2.4): if a criterion describes something the code already does, its test cannot fail. Write it in the suite of the story that owns that behaviour, with **its** tag (`@US-001`) and the new criterion's ID in the title. Mark it as such in the plan. Do not invent tags that CI does not run.
 4. **Verification commands** (AES 05 §12): if a criterion is not checked with an acceptance test (configuration, tool, script), write `specs/<ID>/<ID>.verify` (or `specs/<ID>/BUG-NNN.verify` in a batch): a bash script that exits with 0 if the criterion is met. It must fail today. If it is impossible for it to fail before the change, its first line is `# aes: no-red <reason>` and the human must approve it. **A few lines, checking only what must stay true** (AES 04 §10): at close it goes into the regression suite, so it never compares with the current state (versions equal to `dev`'s, an identical file), which would break the next legitimate change.
@@ -41,11 +42,13 @@ The plan, the test titles after the criterion ID, and your report are in the pro
 ## Confirmed RED (mandatory)
 From the root of the repo, against the current code:
 ```bash
-PLAYWRIGHT_JSON_OUTPUT_NAME="$TEMP/red.json" npm --prefix tests/acceptance test -- --grep "@<ID>(?![\w-])" --reporter=list,json
+AES_RED=1 AES_EXPECT_TIMEOUT=3000 PLAYWRIGHT_JSON_OUTPUT_NAME="$TEMP/red.json" npm --prefix tests/acceptance test -- --grep "@<ID>(?![\w-])" --reporter=list,json
 node ci/red-check.mjs "$TEMP/red.json" <ID> 0 specs/<ID>/<ID>.md
 bash ci/run-verify.sh red HEAD specs/<ID>/*.verify   # only if you wrote verification commands
 npm --prefix tests/acceptance test -- --grep "<the accepted items' tags>"   # only if you touched another item's tests: it must stay GREEN
 ```
+`playwright.config` reads `AES_EXPECT_TIMEOUT` (`expect: { timeout: Number(process.env.AES_EXPECT_TIMEOUT ?? <the usual value>) }`; if it does not, add it): in RED the element a test waits for does not exist yet, and a long wait only delays the failure (AES 05 §2.2). CI uses the same.
+
 While you write, run **only the criterion you are working on** (`--grep "@<ID>-AC-NN(?![\w-])"`); run the item's whole suite once, at the end, for the RED above. A full run can take minutes.
 
 `red-check.mjs` and `run-verify.sh` are the same rules CI applies: **every** test must run and fail, and each one must have a criterion. Paste their verbatim output into the plan. **Each test must fail for the expected reason** (a `404`, a missing element), not because of an error in your own test. If one passes, it is badly designed or it is a characterization test.

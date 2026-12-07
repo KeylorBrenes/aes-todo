@@ -33,16 +33,21 @@ post() {  # post <file>
   if [[ -n "$id" ]]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$1" --silent || true
   else gh api "repos/$REPO/issues/$PR/comments" -F "body=@$1" --silent || true; fi
 }
-skipped() {  # skipped <reason>
+# The PR comment goes in the project's language (AES_LANG, from .claude/aes.env); the CI log stays in English.
+skipped() {  # skipped <reason in English> [<reason in Spanish>]
   echo "::warning::Second review (OCR) did not run: $1 Only the verifier reviews the diff."
-  printf '%s\n### AES · second review (Open Code Review): **did not run**\n\n%s Only the verifier reviews the diff (AES 05 §7.1).\n' "$MARK" "$1" > "$work/summary.md"
+  if [[ ${AES_LANG:-en} == es ]]; then
+    printf '%s\n### AES · segunda revisión (Open Code Review): **no se ejecutó**\n\n%s Solo el verificador revisa el diff (AES 05 §7.1).\n' "$MARK" "${2:-$1}" > "$work/summary.md"
+  else
+    printf '%s\n### AES · second review (Open Code Review): **did not run**\n\n%s Only the verifier reviews the diff (AES 05 §7.1).\n' "$MARK" "$1" > "$work/summary.md"
+  fi
   [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && cat "$work/summary.md" >> "$GITHUB_STEP_SUMMARY"
   post "$work/summary.md"
   exit 0
 }
 
 if [[ -z "${OCR_LLM_TOKEN:-}" || -z "${OCR_LLM_MODEL:-}" ]]; then
-  skipped "There is no \`AES_OCR_TOKEN\` secret or \`AES_OCR_MODEL\` variable in the repository."
+  skipped "There is no \`AES_OCR_TOKEN\` secret or \`AES_OCR_MODEL\` variable in the repository." "El repositorio no tiene el secreto \`AES_OCR_TOKEN\` o la variable \`AES_OCR_MODEL\`."
 fi
 
 ver=${AES_OCR_VERSION:-$(git show "$AES_BASE:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_OCR_VERSION="?([0-9.]+)"?.*/\1/p' | head -n1)}
@@ -50,7 +55,7 @@ ver=${ver:-1.14.4}
 export OCR_NO_UPDATE=1 OCR_LLM_PROTOCOL="${OCR_LLM_PROTOCOL:-openai}"
 unset OTEL_EXPORTER_OTLP_ENDPOINT || true
 npm install --prefix "$work/tool" --no-fund --no-audit --loglevel=error "@alibaba-group/open-code-review@$ver" >/dev/null \
-  || skipped "@alibaba-group/open-code-review@$ver could not be installed."
+  || skipped "@alibaba-group/open-code-review@$ver could not be installed." "No se pudo instalar @alibaba-group/open-code-review@$ver."
 ocr=(node "$work/tool/node_modules/@alibaba-group/open-code-review/bin/ocr.js")
 
 # Context: the story and the task's design note, as they are on the protected branch.
@@ -72,13 +77,13 @@ base=$(git merge-base "$AES_BASE" HEAD)
 rc=0
 "${ocr[@]}" review --from "$base" --to HEAD --format json --audience agent \
   --effort "${AES_OCR_EFFORT:-medium}" "${bgargs[@]}" --output "$work/review.json" || rc=$?
-[[ -s "$work/review.json" ]] || skipped "OCR ended with code $rc and no result: check the provider, the model and the token."
+[[ -s "$work/review.json" ]] || skipped "OCR ended with code $rc and no result: check the provider, the model and the token." "OCR terminó con el código $rc y sin resultado: revisa el proveedor, el modelo y el token."
 status=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).status || "")' "$work/review.json" 2>/dev/null)
-[[ "$status" == failed ]] && skipped "No file could be reviewed (code $rc): check the provider, the model and the token."
+[[ "$status" == failed ]] && skipped "No file could be reviewed (code $rc): check the provider, the model and the token." "No se pudo revisar ningún archivo (código $rc): revisa el proveedor, el modelo y el token."
 (( rc == 0 )) || echo "::warning::Second review (OCR) ended with code $rc (status $status): part of the diff may not have been reviewed."
 
 dir=$(dirname "$0")
-out=$(node "$dir/ocr-report.mjs" "$work/review.json" "$work/summary.md") || skipped "The OCR result could not be read."
+out=$(node "$dir/ocr-report.mjs" "$work/review.json" "$work/summary.md") || skipped "The OCR result could not be read." "No se pudo leer el resultado de OCR."
 printf '%s\n' "$out"
 [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && cat "$work/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
