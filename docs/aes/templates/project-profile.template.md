@@ -1,6 +1,6 @@
 # Project profile — [Project name]
 
-- **AES version:** 2.5.0
+- **AES version:** 2.6.1
 - **Project language (`AES_LANG`):** en / es — language of the project's artifacts (stories, plans, reports, backlog, board)
 - **Product owner / human approver:** [role/person]
 - **Repository:** [URL]
@@ -79,6 +79,7 @@ Control gaps of the roles in another harness (06 §12, point 3):
 - Tools (`TOOLS`) and where CI installs them (`.github/actions/aes-stack`):
 - Exemptions (`ci/stack.exempt`) and their reasons:
 - Recipes used (the `aes-stack` skill) and any deviation:
+- Property-based test tool per language (05 §3.1):
 
 ## Code review (05 §7.1)
 - Review scaffolding (files, checklist per file, coverage): [tool and version; e.g. Open Code Review in delegation mode]
@@ -89,7 +90,8 @@ Control gaps of the roles in another harness (06 §12, point 3):
 ## Design (10)
 - Design catalogue: `docs/design-catalog.md`
 - Structural outline tool (files and public signatures):
-- Level-1 rules covered by linters in CI (tool and rule):
+- Level-1 rules covered by linters in CI (tool and rule; boundaries between modules and banned APIs, 10 §7):
+- Feature map: `docs/feature-map.md` (03 §6)
 - Documented exceptions to level 1:
 
 ## Defects and stabilization gate (02 §9)
@@ -98,6 +100,10 @@ Control gaps of the roles in another harness (06 §12, point 3):
 - Where the gate is implemented (CI, L3):
 - Standing rule for findings after a verifier PASS (02 §9.3), e.g. "what the task adds is fixed before integrating; the rest goes to the backlog with a severity":
 - Failure-free runs required to consider a fixed test stable (05 §6):
+
+## Earned autonomy (00 §8)
+- Automatic merge of T0 (`AES_AUTOMERGE_T0` repository variable): off / on since [date], with [N] merges in a row without a revert or an escaped defect (`node .claude/scripts/aes-trust.mjs`)
+- Threshold (`AES_AUTOMERGE_T0_MIN` in `.claude/aes.env`, 20 by default):
 
 ## Quality and tests
 - Unit tests (command):

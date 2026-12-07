@@ -34,3 +34,22 @@ If there is honestly nothing to check (a handful of SQL migrations that the serv
 - With Expo's managed workflow (no native folders in the repository), only the JavaScript side.
 
 **OSV-Scanner** (`google/osv-scanner`) reads most lockfiles, so it is the fallback auditor for an ecosystem without its own: `osv-scanner --lockfile <file>` (pinned version, installed in the action).
+
+
+## Rules that make mistakes impossible, and property-based tests (2.6)
+
+The level-1 principles that can be a rule (AES 10 §7) go to the linter, with a message that names the root fix. The property tool covers 05 §3.1.
+
+| Ecosystem / language | Boundaries between layers (forbidden imports) | APIs the project bans | Property-based tests |
+|---|---|---|---|
+| TypeScript / JavaScript | `dependency-cruiser` (`forbidden` rules), or ESLint `import/no-restricted-paths` | ESLint `no-restricted-syntax` / `no-restricted-imports` / `no-restricted-globals` with a `message` (e.g. React's `useEffect` outside the framework's hooks, raw `setTimeout` in components) | `fast-check` (with Vitest or Jest) |
+| Rust | the crate's module visibility (`pub(crate)`), or split into crates; a check of `use` paths in `stack_validate` | `clippy.toml` `disallowed-methods` / `disallowed-types` with a `reason` (e.g. `std::time::SystemTime::now` in domain code), `#![deny(clippy::unwrap_used)]` | `proptest` |
+| .NET | `NetArchTest` / `ArchUnitNET` in the tests | `BannedApiAnalyzers` (`BannedSymbols.txt`) | `FsCheck` (`CsCheck`) |
+| Python | `import-linter` contracts | `ruff` `flake8-tidy-imports` `banned-api` with a message | `hypothesis` |
+| Ruby | `packwerk` | `rubocop` custom cops / `Style/…` disables with a reason | `rantly`, `prop_check` |
+| Go | `go-arch-lint`, or `depguard` (golangci-lint) | `forbidigo` (golangci-lint) | `testing/quick`, `rapid` |
+| Java / Kotlin | `ArchUnit` | `forbiddenapis`, Detekt `ForbiddenMethodCall` | `jqwik`, `kotest` property |
+| PHP | `deptrac` | PHPStan `disallowed-calls` | `eris` |
+| Elixir | `boundary` | Credo custom checks | `stream_data` |
+| Dart / Flutter | `import_lint` / custom lints | `custom_lint` | `glados` |
+| C / C++ | the build's targets and visibility | `clang-tidy` checks, `-Werror` | `rapidcheck` |
