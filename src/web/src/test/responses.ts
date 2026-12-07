@@ -21,3 +21,15 @@ export function stubResponses(responses: Array<Response | (() => Promise<Respons
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
+
+export type ResponseHandler = () => Promise<Response>;
+
+export function createdTask(id: number, text: string): ResponseHandler {
+  return () => Promise.resolve(jsonResponse({ id, text }, 201));
+}
+
+export const serverError: ResponseHandler = () =>
+  Promise.resolve(jsonResponse({ error: { code: 'internal' } }, 500));
+
+export const unauthorized: ResponseHandler = () =>
+  Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));

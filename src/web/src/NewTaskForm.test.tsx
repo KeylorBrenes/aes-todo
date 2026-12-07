@@ -4,18 +4,14 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewTaskForm } from './NewTaskForm';
 import { texts } from './i18n/es';
-import { jsonResponse, stubResponses } from './test/responses';
+import { createdTask, jsonResponse, serverError, stubResponses, unauthorized } from './test/responses';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-const created = (id: number, text: string) => () => Promise.resolve(jsonResponse({ id, text }, 201));
-const failed = () => Promise.resolve(jsonResponse({ error: { code: 'internal' } }, 500));
-const unauthorized = () => Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
-
-function renderForm(initialDraft = '') {
+function renderTaskForm(initialDraft = '') {
   const onAdded = vi.fn();
   const onSessionLost = vi.fn();
   const onDraftChange = vi.fn();
@@ -50,7 +46,7 @@ function renderForm(initialDraft = '') {
 
 describe('NewTaskForm', () => {
   it('muestra el campo vacío, sin límite de escritura y sin avisos', () => {
-    const { field, button } = renderForm();
+    const { field, button } = renderTaskForm();
 
     expect(field).toHaveValue('');
     expect(field).not.toHaveAttribute('maxlength');
@@ -61,9 +57,9 @@ describe('NewTaskForm', () => {
   });
 
   it('al agregar envía el texto, avisa con la tarea, vacía el campo, lo enfoca y lo anuncia', async () => {
-    const fetchMock = stubResponses([created(3, 'comprar pan')]);
+    const fetchMock = stubResponses([createdTask(3, 'comprar pan')]);
     const user = userEvent.setup();
-    const { field, button, onAdded } = renderForm();
+    const { field, button, onAdded } = renderTaskForm();
 
     await user.type(field, 'comprar pan');
     await user.click(button);
@@ -78,9 +74,9 @@ describe('NewTaskForm', () => {
   });
 
   it('el anuncio está montado siempre, vacío, y se vacía al volver a enviar', async () => {
-    stubResponses([created(1, 'a')]);
+    stubResponses([createdTask(1, 'a')]);
     const user = userEvent.setup();
-    const { field, button, container } = renderForm();
+    const { field, button, container } = renderTaskForm();
 
     expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('');
     await user.type(field, 'a');
@@ -95,7 +91,7 @@ describe('NewTaskForm', () => {
   it('Enter escribe una línea nueva y no envía', async () => {
     const fetchMock = stubResponses([]);
     const user = userEvent.setup();
-    const { field } = renderForm();
+    const { field } = renderTaskForm();
 
     await user.type(field, 'uno{Enter}dos');
 
@@ -106,7 +102,7 @@ describe('NewTaskForm', () => {
   it('con el campo vacío o de blancos muestra el error como descripción y enfoca el campo', async () => {
     const fetchMock = stubResponses([]);
     const user = userEvent.setup();
-    const { field, button } = renderForm('  \n ');
+    const { field, button } = renderTaskForm('  \n ');
 
     await user.click(button);
 
@@ -121,7 +117,7 @@ describe('NewTaskForm', () => {
     const fetchMock = stubResponses([]);
     const user = userEvent.setup();
     const long = 'a'.repeat(501);
-    const { field, button } = renderForm(long);
+    const { field, button } = renderTaskForm(long);
 
     await user.click(button);
 
@@ -132,9 +128,9 @@ describe('NewTaskForm', () => {
   });
 
   it('con 500 caracteres envía el texto completo', async () => {
-    const fetchMock = stubResponses([created(1, 'a'.repeat(500))]);
+    const fetchMock = stubResponses([createdTask(1, 'a'.repeat(500))]);
     const user = userEvent.setup();
-    const { button, onAdded } = renderForm('a'.repeat(500));
+    const { button, onAdded } = renderTaskForm('a'.repeat(500));
 
     await user.click(button);
 
@@ -143,9 +139,9 @@ describe('NewTaskForm', () => {
   });
 
   it('el error del campo se quita al volver a pulsar y un texto válido lo deja quitado', async () => {
-    stubResponses([created(1, 'a')]);
+    stubResponses([createdTask(1, 'a')]);
     const user = userEvent.setup();
-    const { field, button } = renderForm();
+    const { field, button } = renderTaskForm();
 
     await user.click(button);
     expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -158,9 +154,9 @@ describe('NewTaskForm', () => {
   });
 
   it('con un fallo muestra el aviso después del botón, conserva el texto y deja el foco en el botón', async () => {
-    stubResponses([failed]);
+    stubResponses([serverError]);
     const user = userEvent.setup();
-    const { field, button, onAdded } = renderForm();
+    const { field, button, onAdded } = renderTaskForm();
 
     await user.type(field, 'pendiente');
     await user.click(button);
@@ -177,7 +173,7 @@ describe('NewTaskForm', () => {
   it('con la red caída muestra el aviso', async () => {
     stubResponses([() => Promise.reject(new TypeError('Failed to fetch'))]);
     const user = userEvent.setup();
-    const { field, button } = renderForm();
+    const { field, button } = renderTaskForm();
 
     await user.type(field, 'pendiente');
     await user.click(button);
@@ -186,9 +182,9 @@ describe('NewTaskForm', () => {
   });
 
   it('al reintentar quita el aviso y, con éxito, agrega una vez y no deja aviso', async () => {
-    stubResponses([failed, created(4, 'pendiente')]);
+    stubResponses([serverError, createdTask(4, 'pendiente')]);
     const user = userEvent.setup();
-    const { field, button, onAdded } = renderForm();
+    const { field, button, onAdded } = renderTaskForm();
 
     await user.type(field, 'pendiente');
     await user.click(button);
@@ -201,9 +197,9 @@ describe('NewTaskForm', () => {
   });
 
   it('un segundo fallo vuelve a montar el aviso', async () => {
-    stubResponses([failed, failed]);
+    stubResponses([serverError, serverError]);
     const user = userEvent.setup();
-    const { field, button } = renderForm();
+    const { field, button } = renderTaskForm();
 
     await user.type(field, 'pendiente');
     await user.click(button);
@@ -217,7 +213,7 @@ describe('NewTaskForm', () => {
   it('un 401 avisa de la sesión perdida, sin borrar el texto ni mostrar aviso', async () => {
     stubResponses([unauthorized]);
     const user = userEvent.setup();
-    const { field, button, onSessionLost, onAdded, onDraftChange } = renderForm();
+    const { field, button, onSessionLost, onAdded, onDraftChange } = renderTaskForm();
 
     await user.type(field, 'pendiente');
     onDraftChange.mockClear();
@@ -237,7 +233,7 @@ describe('NewTaskForm', () => {
     });
     const fetchMock = stubResponses([() => pending]);
     const user = userEvent.setup();
-    const { field, button, onAdded } = renderForm('una vez');
+    const { field, button, onAdded } = renderTaskForm('una vez');
 
     await user.dblClick(button);
 
@@ -250,9 +246,9 @@ describe('NewTaskForm', () => {
   });
 
   it('el campo vuelve a ser editable tras un fallo', async () => {
-    stubResponses([failed]);
+    stubResponses([serverError]);
     const user = userEvent.setup();
-    const { field, button } = renderForm('a');
+    const { field, button } = renderTaskForm('a');
 
     await user.click(button);
     await screen.findByRole('alert');

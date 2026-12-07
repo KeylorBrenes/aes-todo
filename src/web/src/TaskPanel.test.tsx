@@ -4,20 +4,13 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskPanel } from './TaskPanel';
 import { texts } from './i18n/es';
-import { jsonResponse } from './test/responses';
+import { createdTask, jsonResponse, serverError, unauthorized, type ResponseHandler } from './test/responses';
 
-type Handler = () => Promise<Response>;
-type Routes = { get: Handler[]; post?: Handler[] };
+type Routes = { get: ResponseHandler[]; post?: ResponseHandler[] };
 
-const listed = (...tasks: Array<{ id: number; text: string }>): Handler => {
+const listed = (...tasks: Array<{ id: number; text: string }>): ResponseHandler => {
   return () => Promise.resolve(jsonResponse({ tasks }));
 };
-const created = (id: number, text: string): Handler => {
-  return () => Promise.resolve(jsonResponse({ id, text }, 201));
-};
-const serverError: Handler = () => Promise.resolve(jsonResponse({ error: { code: 'internal' } }, 500));
-const unauthorized: Handler = () =>
-  Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
 
 /** Servidor simulado: cada método de `/api/tasks` consume su propia cola de respuestas. */
 function stubTasksApi(routes: Routes) {
@@ -101,7 +94,7 @@ describe('TaskPanel', () => {
   it('al agregar, la tarea queda primera y el campo vacío', async () => {
     stubTasksApi({
       get: [listed({ id: 1, text: 'vieja' })],
-      post: [created(2, 'nueva')],
+      post: [createdTask(2, 'nueva')],
     });
     const user = userEvent.setup();
     renderPanel();
@@ -165,7 +158,7 @@ describe('TaskPanel', () => {
 
   describe('fallo al cargar', () => {
     it('muestra el aviso, «Reintentar» fuera del aviso, y deja agregar', async () => {
-      stubTasksApi({ get: [serverError], post: [created(1, 'a')] });
+      stubTasksApi({ get: [serverError], post: [createdTask(1, 'a')] });
       const user = userEvent.setup();
       renderPanel('a');
 
@@ -255,7 +248,7 @@ describe('TaskPanel', () => {
   });
 
   describe('tareas agregadas mientras carga', () => {
-    function stubSlowLoad(post: Handler[]) {
+    function stubSlowLoad(post: ResponseHandler[]) {
       let finish: (response: Response) => void = () => undefined;
       const pending = new Promise<Response>((resolve) => {
         finish = resolve;
@@ -265,7 +258,7 @@ describe('TaskPanel', () => {
     }
 
     it('no se pierde: queda antes de las de la respuesta', async () => {
-      const finish = stubSlowLoad([created(3, 'local')]);
+      const finish = stubSlowLoad([createdTask(3, 'local')]);
       const user = userEvent.setup();
       renderPanel('local');
 
@@ -277,7 +270,7 @@ describe('TaskPanel', () => {
     });
 
     it('no se duplica si la respuesta ya la trae', async () => {
-      const finish = stubSlowLoad([created(2, 'dos')]);
+      const finish = stubSlowLoad([createdTask(2, 'dos')]);
       const user = userEvent.setup();
       renderPanel('dos');
 
@@ -291,7 +284,7 @@ describe('TaskPanel', () => {
     it('si la carga falla, la tarea agregada se ve y el aviso sigue hasta «Reintentar»', async () => {
       stubTasksApi({
         get: [serverError, listed({ id: 5, text: 'cinco' }, { id: 1, text: 'uno' })],
-        post: [created(5, 'cinco')],
+        post: [createdTask(5, 'cinco')],
       });
       const user = userEvent.setup();
       renderPanel('cinco');
