@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CreateAccountForm } from './CreateAccountForm';
 import { texts } from './i18n/es';
+import { jsonResponse } from './test/responses';
 
 const USER_ERROR =
   'El usuario debe tener de 3 a 32 caracteres: letras sin acento, números, punto, guion bajo o guion.';
@@ -11,13 +12,6 @@ const REPEAT_ERROR = 'Las contraseñas no coinciden.';
 const FAILURE_ALERT = 'No se pudo crear la cuenta. Intentar de nuevo.';
 const SHOW_PASSWORD = 'Mostrar contraseña';
 const HIDE_PASSWORD = 'Ocultar contraseña';
-
-function jsonResponse(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
 
 afterEach(() => {
   cleanup();

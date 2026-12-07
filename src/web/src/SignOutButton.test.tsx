@@ -3,17 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SignOutButton } from './SignOutButton';
 import { texts } from './i18n/es';
+import { stubResponses } from './test/responses';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-function stubResponses(responses: Array<() => Promise<Response>>) {
-  const fetchMock = vi.fn(() => (responses.shift() as () => Promise<Response>)());
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
 
 const closed = () => Promise.resolve(new Response(null, { status: 204 }));
 const failed = () => Promise.resolve(new Response('{}', { status: 500 }));
