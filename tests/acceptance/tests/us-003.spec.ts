@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
-  request as playwrightRequest,
   type APIRequestContext,
   type BrowserContext,
   type Cookie,
@@ -9,6 +8,26 @@ import {
   type Response,
 } from '@playwright/test';
 import { test, expect, BASE_URL } from '../fixtures/app';
+import {
+  WCAG_22_AA,
+  describeViolations,
+  expectNoHorizontalScroll,
+  tabTo,
+} from '../support/screen';
+import {
+  LOWER_USERNAME,
+  PASSWORD,
+  SESSION_PATH,
+  USERNAME,
+  createAccount,
+  loginButton,
+  loginHeading,
+  passwordField,
+  usernameField,
+  newApiContext,
+  sessionText,
+  signIn,
+} from '../support/session';
 
 // Pruebas de aceptación de US-003 («Cerrar sesión»). Hablan con la app solo a través del
 // contrato de interfaz de specs/US-003/plan.md: DELETE /api/session y los roles, textos y
@@ -18,42 +37,10 @@ import { test, expect, BASE_URL } from '../fixtures/app';
 // Cada prueba arranca su propio servidor con una base vacía (fixtures/app.ts), crea su cuenta
 // y usa solo sus propios datos.
 
-// Etiquetas WCAG 2.2 AA acordadas en el contrato de EN-001 (AC-05).
-const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-
 // Textos del contrato de interfaz de US-003.
 const LOGOUT_FAILURE = 'No se pudo cerrar la sesión. Intentar de nuevo.';
 
-const USERNAME = 'Keylor';
-const LOWER_USERNAME = USERNAME.toLowerCase();
-const PASSWORD = 'Una frase larga 123';
-
-const SESSION_PATH = '/api/session';
 const COOKIE_NAME = 'aes_session';
-
-function describeViolations(violations: { id: string; help: string; nodes: unknown[] }[]): string {
-  return violations
-    .map((v) => `${v.id} (${v.nodes.length} nodo(s)): ${v.help}`)
-    .join('\n');
-}
-
-/** Cliente HTTP sin cookies de sesión: simula a quien llega sin sesión iniciada. */
-function newApiContext(extraHeaders?: Record<string, string>) {
-  return playwrightRequest.newContext({ baseURL: BASE_URL, extraHTTPHeaders: extraHeaders });
-}
-
-/** Crea la cuenta única antes de la prueba, desde un cliente aparte (contrato de US-001). */
-async function createAccount(): Promise<void> {
-  const api = await newApiContext();
-  try {
-    const created = await api.post('/api/account', {
-      data: { username: USERNAME, password: PASSWORD },
-    });
-    expect(created.status(), 'la prueba necesita la cuenta ya creada').toBe(201);
-  } finally {
-    await api.dispose();
-  }
-}
 
 /** Inicia sesión por la API (contrato de US-002) y devuelve el cliente con su cookie. */
 async function apiLogin(): Promise<APIRequestContext> {
@@ -71,42 +58,21 @@ async function sessionCookieOf(api: APIRequestContext): Promise<Cookie> {
   return cookie as Cookie;
 }
 
-function loginHeading(page: Page): Locator {
-  return page.getByRole('heading', { name: 'Iniciar sesión' });
-}
-function usernameField(page: Page): Locator {
-  return page.getByLabel('Usuario', { exact: true });
-}
-function passwordField(page: Page): Locator {
-  return page.getByLabel('Contraseña', { exact: true });
-}
-function loginButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Iniciar sesión', exact: true });
-}
 function logoutButton(page: Page): Locator {
   return page.getByRole('button', { name: 'Cerrar sesión', exact: true });
-}
-function sessionText(page: Page): Locator {
-  return page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true });
 }
 function connectionLine(page: Page): Locator {
   return page.getByRole('status');
 }
 
-/** Entra por la pantalla «Iniciar sesión» (US-002) y espera a ver la sesión iniciada. */
+/**
+ * Entra por la pantalla «Iniciar sesión» (US-002) y espera a ver la sesión iniciada. A
+ * diferencia de US-002, abre la pantalla y comprueba que quedó el botón de cerrar sesión.
+ */
 async function login(page: Page): Promise<void> {
   await page.goto('/');
   await expect(loginHeading(page)).toBeVisible();
-  await usernameField(page).fill(USERNAME);
-  await passwordField(page).fill(PASSWORD);
-  const response = page.waitForResponse(
-    (candidate) =>
-      new URL(candidate.url()).pathname === SESSION_PATH &&
-      candidate.request().method() === 'POST',
-  );
-  await loginButton(page).click();
-  expect((await response).status()).toBe(200);
-  await expect(sessionText(page)).toBeVisible();
+  await signIn(page, USERNAME, PASSWORD);
   await expect(logoutButton(page)).toBeVisible();
 }
 
@@ -131,30 +97,6 @@ async function failLogoutWith500(page: Page): Promise<void> {
       body: JSON.stringify({ error: { code: 'internal', message: 'Fallo del servidor.' } }),
     });
   });
-}
-
-async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const widths = await page.evaluate(() => ({
-    viewport: document.documentElement.clientWidth,
-    document: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth,
-  }));
-  expect(widths.document, `scrollWidth ${widths.document} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-    widths.viewport,
-  );
-  expect(widths.body, `body.scrollWidth ${widths.body} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-    widths.viewport,
-  );
-}
-
-/** Lleva el foco al control con Tab, como el dueño que navega solo con el teclado. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let press = 0; press < 15; press += 1) {
-    const focused = await target.evaluate((el) => el === document.activeElement);
-    if (focused) return;
-    await page.keyboard.press('Tab');
-  }
-  await expect(target).toBeFocused();
 }
 
 /** La cookie que borra `aes_session`, tal como la fija el contrato de DELETE /api/session. */

@@ -1,9 +1,19 @@
-import { request as playwrightRequest, type Locator, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, BASE_URL } from '../fixtures/app';
-
-// Etiquetas WCAG 2.2 AA acordadas en el contrato de EN-001 (AC-05).
-const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+import { test, expect } from '../fixtures/app';
+import {
+  WCAG_22_AA,
+  describeViolations,
+  escapeRegExp,
+  expectNoHorizontalScroll,
+  tabTo,
+} from '../support/screen';
+import {
+  newApiContext,
+  passwordField,
+  showPasswordButton,
+  usernameField,
+} from '../support/session';
 
 // Textos del contrato de interfaz de US-001 (specs/US-001/plan.md).
 const USER_ERROR =
@@ -15,35 +25,6 @@ const FAILURE_ALERT = 'No se pudo crear la cuenta. Intentar de nuevo.';
 const VALID_USERNAME = 'Keylor';
 const VALID_PASSWORD = 'Una frase larga 123';
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function describeViolations(violations: { id: string; help: string; nodes: unknown[] }[]): string {
-  return violations
-    .map((v) => `${v.id} (${v.nodes.length} nodo(s)): ${v.help}`)
-    .join('\n');
-}
-
-/** Cliente HTTP sin cookies de sesión: simula a quien llega sin sesión iniciada. */
-function newApiContext() {
-  return playwrightRequest.newContext({ baseURL: BASE_URL });
-}
-
-async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const widths = await page.evaluate(() => ({
-    viewport: document.documentElement.clientWidth,
-    document: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth,
-  }));
-  expect(widths.document, `scrollWidth ${widths.document} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-    widths.viewport,
-  );
-  expect(widths.body, `body.scrollWidth ${widths.body} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-    widths.viewport,
-  );
-}
-
 /**
  * Espera a que la app haya cargado la sesión antes de comprobar una ausencia: si la pantalla
  * aún no se pintó, la ausencia se cumpliría sin demostrar nada. «Conectado con el servidor»
@@ -54,30 +35,11 @@ async function expectConnected(page: Page): Promise<void> {
   await expect(page.getByRole('status')).toHaveText('Conectado con el servidor');
 }
 
-/** Lleva el foco al control con Tab, como el dueño que navega solo con el teclado. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let press = 0; press < 15; press += 1) {
-    const focused = await target.evaluate((el) => el === document.activeElement);
-    if (focused) return;
-    await page.keyboard.press('Tab');
-  }
-  await expect(target).toBeFocused();
-}
-
-function usernameField(page: Page) {
-  return page.getByLabel('Usuario', { exact: true });
-}
-function passwordField(page: Page) {
-  return page.getByLabel('Contraseña', { exact: true });
-}
 function repeatField(page: Page) {
   return page.getByLabel('Repetir la contraseña', { exact: true });
 }
 function createButton(page: Page) {
   return page.getByRole('button', { name: 'Crear cuenta', exact: true });
-}
-function showPasswordButton(page: Page) {
-  return page.getByRole('button', { name: 'Mostrar contraseña', exact: true });
 }
 function hidePasswordButton(page: Page) {
   return page.getByRole('button', { name: 'Ocultar contraseña', exact: true });

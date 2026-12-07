@@ -62,6 +62,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-006 | Chore | — | Para que ninguna parte del stack pase en verde sin revisarse, necesitamos actualizar AES a 2.5.0 y pasar las revisiones y la auditoría de Rust y Node a su adaptador del stack (`ci/stack.sh` y `.github/actions/aes-stack`) | EN-001 | 1 | P1 | REL-001 | — | Accepted |
 | CH-007 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.6.1 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-008 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.6.2 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
+| CH-009 | Chore | — | Para que los PR de pruebas sean cortos y se puedan leer, necesitamos mover los helpers repetidos de las pruebas a un módulo compartido por conjunto y que `playwright.config.ts` lea `AES_EXPECT_TIMEOUT` | US-003 | 1 | P1 | REL-001 | — | Ready |
 
 ## Epics
 | Epic | Lo que el usuario hace |
