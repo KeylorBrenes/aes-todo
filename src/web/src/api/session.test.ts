@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { jsonResponse } from '../test/responses';
 import { getSession } from './session';
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();

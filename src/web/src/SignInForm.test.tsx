@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SignInForm } from './SignInForm';
 import { texts } from './i18n/es';
+import { jsonResponse, stubResponses } from './test/responses';
 
 const USER_ERROR = 'Escribir el usuario.';
 const PASSWORD_ERROR = 'Escribir la contraseña.';
@@ -12,13 +13,6 @@ const LOCKOUT_ONE = 'Demasiados intentos fallidos. Se puede intentar de nuevo en
 const LOCKOUT_45 = 'Demasiados intentos fallidos. Se puede intentar de nuevo en 45 segundos.';
 const SHOW_PASSWORD = 'Mostrar contraseña';
 const HIDE_PASSWORD = 'Ocultar contraseña';
-
-function jsonResponse(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
 
 afterEach(() => {
   cleanup();
@@ -40,12 +34,6 @@ function fields() {
 
 function loginButton() {
   return screen.getByRole('button', { name: texts.signInButton });
-}
-
-function stubResponses(responses: Response[]) {
-  const fetchMock = vi.fn(() => Promise.resolve(responses.shift() as Response));
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
 }
 
 describe('SignInForm: la pantalla', () => {

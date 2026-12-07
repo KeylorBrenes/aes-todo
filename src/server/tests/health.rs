@@ -1,78 +1,18 @@
 use std::error::Error;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use aes_todo_server::http::login::LoginPolicy;
-use aes_todo_server::http::{AppState, app};
-use aes_todo_server::store;
 use axum::Router;
-use axum::body::Body;
-use axum::http::{Method, Request, StatusCode};
-use http_body_util::BodyExt;
+use axum::http::{Method, StatusCode};
 use serde_json::Value;
 use sqlx::SqlitePool;
-use tempfile::TempDir;
-use tower::ServiceExt;
 
-/// App recién arrancada sobre una base temporal que todavía no existía.
-struct TestApp {
-    router: Router,
-    pool: SqlitePool,
-    db_path: PathBuf,
-    _dir: TempDir,
-}
-
-async fn start() -> Result<TestApp, Box<dyn Error>> {
-    let dir = TempDir::new()?;
-    let db_path = dir.path().join("aes-todo.db");
-    let web_dist = dir.path().join("web");
-    std::fs::create_dir(&web_dist)?;
-    std::fs::write(
-        web_dist.join("index.html"),
-        "<!doctype html><html lang=\"es\"><title>aes-todo</title></html>",
-    )?;
-    let url = format!("sqlite:{}", db_path.display());
-    let pool = store::open(&url).await?;
-    let router = app(AppState {
-        pool: pool.clone(),
-        web_dist,
-        login: LoginPolicy::new(60),
-    });
-
-    Ok(TestApp {
-        router,
-        pool,
-        db_path,
-        _dir: dir,
-    })
-}
+mod common;
+use common::{send, start};
 
 async fn get(router: Router, uri: &str) -> Result<(StatusCode, Value), Box<dyn Error>> {
-    let response = router
-        .oneshot(Request::builder().uri(uri).body(Body::empty())?)
-        .await?;
-    let status = response.status();
-    let bytes = response.into_body().collect().await?.to_bytes();
+    let reply = send(&router, Method::GET, uri, None, None, String::new()).await?;
 
-    Ok((status, serde_json::from_slice(&bytes)?))
-}
-
-async fn send(
-    router: Router,
-    method: Method,
-    uri: &str,
-) -> Result<(StatusCode, String), Box<dyn Error>> {
-    let response = router
-        .oneshot(
-            Request::builder()
-                .method(method)
-                .uri(uri)
-                .body(Body::empty())?,
-        )
-        .await?;
-    let status = response.status();
-    let bytes = response.into_body().collect().await?.to_bytes();
-
-    Ok((status, String::from_utf8(bytes.to_vec())?))
+    Ok((reply.status, serde_json::from_str(&reply.text)?))
 }
 
 async fn applied_migrations(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
@@ -135,7 +75,9 @@ async fn api_root_with_trailing_slash_returns_the_uniform_not_found_body()
 -> Result<(), Box<dyn Error>> {
     let app = start().await?;
 
-    let (status, text) = send(app.router, Method::GET, "/api/").await?;
+    let (status, text) = send(&app.router, Method::GET, "/api/", None, None, String::new())
+        .await
+        .map(|reply| (reply.status, reply.text))?;
 
     assert_eq!(status, StatusCode::NOT_FOUND, "cuerpo: {text}");
     let body: Value = serde_json::from_str(&text)?;
@@ -147,7 +89,16 @@ async fn api_root_with_trailing_slash_returns_the_uniform_not_found_body()
 async fn health_rejects_other_methods_with_the_uniform_error_body() -> Result<(), Box<dyn Error>> {
     let app = start().await?;
 
-    let (status, text) = send(app.router, Method::POST, "/api/health").await?;
+    let (status, text) = send(
+        &app.router,
+        Method::POST,
+        "/api/health",
+        None,
+        None,
+        String::new(),
+    )
+    .await
+    .map(|reply| (reply.status, reply.text))?;
 
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "cuerpo: {text}");
     let body: Value = serde_json::from_str(&text)?;
