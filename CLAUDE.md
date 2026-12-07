@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.5.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.6.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -22,7 +22,7 @@ Proyecto gestionado con **AES 2.5.0** (https://github.com/KeylorBrenes/AES---Age
 - `tests/acceptance/`: pruebas de aceptación (**solo QA**).
 - `specs/<ID>/<ID>.md`: la historia, en lenguaje de cliente; se conserva. `specs/<ID>/plan.md`, `TASK-*`, `acceptance-test-plan.md`: el plan técnico, que se elimina en el cierre. `*.verify`: comandos de verificación, se conservan (**orquestador, QA y humano**).
 - `docs/backlog.md`: única fuente del backlog; el tablero `.aes/board.html` se genera desde ahí, solo, tras cada `git pull` (hook local; a mano: `node .claude/scripts/aes-board.mjs`).
-- `docs/`: brief, arquitectura, ADRs, catálogo de diseño, perfil, backlog (con severidad de defectos), hallazgos, `docs/aes/` (DoR/DoD).
+- `docs/`: brief, arquitectura, ADRs, catálogo de diseño, perfil, backlog (con severidad de defectos), mapa de funcionalidades (`docs/feature-map.md`), hallazgos, `docs/aes/` (DoR/DoD).
 
 ## Comandos
 - Validaciones: `bash ci/validate.sh` (el adaptador del stack, `ci/stack.sh`: servidor `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web lint, typecheck, test, build). Su contrato: `bash ci/stack-check.sh --tools`. Un ecosistema o lenguaje nuevo cambia primero el adaptador, en un PR `spec/` (skill `aes-stack`)
@@ -33,6 +33,8 @@ Proyecto gestionado con **AES 2.5.0** (https://github.com/KeylorBrenes/AES---Age
 - Auditoría de dependencias: `bash ci/audit.sh` (una por ecosistema declarado en `ci/stack.sh`: npm y cargo; bloquea un PR solo si cambia dependencias; se corrige con un PR `chore/` T0, AES 04 §10)
 - Compuerta de estabilización: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
 - Servidores para pruebas manuales: `bash .claude/scripts/with-servers.sh [--web] -- <comando>`
+- Fallos observados y sus controles: `bash .claude/scripts/aes-note.sh stats` · historial para la autonomía ganada: `node .claude/scripts/aes-trust.mjs`
+- Actualizar AES: `bash .claude/scripts/aes-update.sh` (primero `--check` para ver qué haría; abre un PR T0, no toca este checkout)
 
 ## Rutas protegidas
 `tests/acceptance/`, `specs/`, `ci/`, `.github/`, `.claude/`, `.opencode/`, `.opencodereview/`, `docs/ci/`, `opencode.json`, `CLAUDE.md`.
