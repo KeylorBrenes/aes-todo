@@ -15,10 +15,10 @@ async fn post_text(
     cookie: Option<&str>,
     text: &str,
 ) -> Result<Reply, Box<dyn Error>> {
-    post_raw(router, JSON, cookie, json!({ "text": text }).to_string()).await
+    post_task_body(router, JSON, cookie, json!({ "text": text }).to_string()).await
 }
 
-async fn post_raw(
+async fn post_task_body(
     router: &Router,
     content_type: Option<&str>,
     cookie: Option<&str>,
@@ -140,7 +140,7 @@ async fn without_a_valid_session_both_routes_return_401_and_save_nothing()
     for cookie in cookies {
         let listed = get_tasks(&app.router, cookie).await?;
         let created = post_text(&app.router, cookie, "no debe guardarse").await?;
-        let invalid = post_raw(&app.router, JSON, cookie, "no es json".to_string()).await?;
+        let invalid = post_task_body(&app.router, JSON, cookie, "no es json".to_string()).await?;
 
         for reply in [listed, created, invalid] {
             assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{cookie:?}");
@@ -210,7 +210,7 @@ async fn bodies_that_are_not_json_with_a_text_return_invalid_body() -> Result<()
     ];
 
     for (content_type, body) in cases {
-        let reply = post_raw(&app.router, content_type, Some(&cookie), body.clone()).await?;
+        let reply = post_task_body(&app.router, content_type, Some(&cookie), body.clone()).await?;
 
         assert_eq!(
             reply.status,
