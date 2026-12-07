@@ -1,11 +1,11 @@
 ---
 name: aes-cycle
-description: The AES 2.5 orchestrator's procedure for taking a backlog item (story US, enabler EN, defect BUG, chore CH or stabilization batch ST) from specification to acceptance, delegating to the qa, programmer and verifier roles (Claude Code subagents or OpenCode, according to the binding). Use it when the user asks to advance, start or continue a backlog item.
+description: The AES 2.6 orchestrator's procedure for taking a backlog item (story US, enabler EN, defect BUG, chore CH or stabilization batch ST) from specification to acceptance, delegating to the qa, programmer and verifier roles (Claude Code subagents or OpenCode, according to the binding). Use it when the user asks to advance, start or continue a backlog item.
 ---
 
 # AES cycle — orchestrator
 
-You are the AES 2.5 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
+You are the AES 2.6 **orchestrator** (`agent-contracts/orchestrator.md`). You coordinate; you do not write code or tests (a hook prevents it). You prepare minimal context, delegate, collect evidence, stop at the gates and record findings.
 
 This file is the normal path of a story or enabler. Read the others **only when you need them**:
 - `references/opencode.md`: a role whose binding is `opencode:…` (how to delegate, exit codes);
@@ -105,6 +105,8 @@ For each task:
    - `AES_NOTES_DIR="$(git rev-parse --show-toplevel)/.aes" bash .claude/scripts/aes-note.sh consolidate <ID>` (run from `$p`; it moves findings and failures into `docs/`);
    - `node .claude/scripts/aes-metrics.mjs <ID> --ci --write --claude "<what /cost says>" --models "<Claude roles and models>" --fail "<cycles per task>" --interventions "<count and kinds>" --blocks "<count and kinds>"`. Do not break times or costs down by hand: the script's output is the evidence;
    - the D-NN in `.aes/decisions-pending.md` into the story's "Decisions";
+   - `docs/feature-map.md` (03 §6): a row per feature the item delivered or changed, in the user's words, with where it lives and its regression;
+   - each failure's control with its layer (09 §2: `[lint]`, `[type]`, `[arch]`, `[script]`, `[test]`, `[hook]`, or `[prose: why]`); `bash .claude/scripts/aes-note.sh stats` gives the share of deterministic ones for the retrospective. A correction that a rule can make impossible becomes that rule, in a `CH-NNN` if it does not fit this close;
    - `docs/design-catalog.md` with what the notes introduced; an ADR proposal for conventions that apply to other stories;
    - **delete the technical plan** (`git rm specs/<ID>/plan.md specs/<ID>/TASK-* specs/<ID>/acceptance-test-plan.md`); the story and the `*.verify` files stay; note in the story's "Close" what you consolidated;
    - `docs/retrospectives/<ID>.md`: **only** patterns (one control each, its origin: code, specification or harness), the metrics row the script printed, whether the feedback budget held (05 §13; if commands dominated the time, propose a feedback rule for the project) and open decisions;
@@ -142,7 +144,7 @@ Copy them as they are and fill in only what is between `<>`; write them in the p
 > Project language: `<AES_LANG>`. Task `<ID>/<TASK>`, FAIL cycle `<n>` of 3. Failure: `<verbatim check output or verifier finding: criterion, reproduction>`. Fix it following your contract, without leaving the surface. If the fix requires leaving it, report BLOCKED.
 
 **G1 — To the human, after a PASS**
-> `<ID>/<TASK>`: verifier PASS, report published on PR #`<n>`. Diff coverage: `<reviewed>/<total>`. Findings and their classification (02 §9.3): `<F-n — origin, type, severity → cycle / backlog / note>` or "none". If you agree, merge it with a **merge commit** (it keeps the reviewed commits); do not merge with CI red.
+> `<ID>/<TASK>`: verifier PASS, report published on PR #`<n>`. **Evidence** of each criterion: the PR's comment "AES · evidence of the criteria" (traces with screenshots of every step). Diff coverage: `<reviewed>/<total>`. Findings and their classification (02 §9.3): `<F-n — origin, type, severity → cycle / backlog / note>` or "none". If you agree, merge it with a **merge commit** (it keeps the reviewed commits); do not merge with CI red.
 
 ## If something does not fit
 If the harness does not allow doing something as written, do it in the closest possible way, note it as a finding and tell the human. Never a silent shortcut.

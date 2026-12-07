@@ -3,7 +3,10 @@
 #
 # Usage:
 #   bash .claude/scripts/aes-note.sh finding "<phase / role>" "<finding>" "<type>" "<impact on AES>"
-#   bash .claude/scripts/aes-note.sh failure "<agent / model>" "<symptom>" "<detected by>" "<proposed control>"   (all four)
+#   bash .claude/scripts/aes-note.sh failure "<agent / model>" "<symptom>" "<detected by>" "<[layer] proposed control>"   (all four)
+#        The control starts with its layer (2.6, 00 §7): [lint] [type] [arch] [script] [test] [hook] — deterministic —
+#        or [prose: <why it cannot be deterministic>]. A correction becomes code before it becomes a rule.
+#   bash .claude/scripts/aes-note.sh stats       how many controls of docs/agent-failure-log.md are deterministic
 #   bash .claude/scripts/aes-note.sh decision "<item ID>" "<question>" "<decision>" "<impact>"
 #   bash .claude/scripts/aes-note.sh consolidate <ID>  (at close, on the close branch: moves the findings
 #        into docs/harness-findings.md and the failures into docs/agent-failure-log.md, as FL-NNN entries;
@@ -45,7 +48,25 @@ case "$kind" in
     (( $# == 4 )) || { echo "Usage: aes-note.sh failure <agent/model> <symptom> <detected by> <proposed control>  (four fields; \"—\" if there is no control yet)" >&2; exit 1; }
     header "$file" "Agent failures pending consolidation|Date and time;Agent / model;Symptom;Detected by;Proposed control" \
                    "Fallos de agentes pendientes de consolidar|Fecha y hora;Agente / modelo;Síntoma;Detectado por;Control propuesto"
+    layer_re='^\[(lint|type|arch|script|test|hook|prose: [^]]{8,})\]'
+    if [[ "$4" != "—" && ! "$4" =~ $layer_re ]]; then
+      echo "aes-note: the control starts with its layer: [lint] [type] [arch] [script] [test] [hook], or [prose: <why it cannot be deterministic>] (AES 00 §7). Prefer the deterministic ones: prose is copied and forgotten, a check is not." >&2
+      exit 1
+    fi
     row "$@" ;;
+  stats)
+    log="$root/docs/agent-failure-log.md"
+    [[ -f "$log" ]] || { echo "No docs/agent-failure-log.md yet."; exit 0; }
+    # Each entry is a "## FL-NNN" heading with a "Proposed control" (or "Control propuesto") line.
+    total=$(grep -cE '^## FL-[0-9]+' "$log" || true)
+    controls=$(grep -E '^- \*\*(Proposed control|Control propuesto|Control added|Control añadido):\*\*' "$log" || true)
+    det=$(grep -cE '\[(lint|type|arch|script|test|hook)\]' <<< "$controls" || true)
+    prose=$(grep -cE '\[prose' <<< "$controls" || true)
+    untagged=$(( total - det - prose ))
+    pct=0; (( total > 0 )) && pct=$(( det * 100 / total ))
+    echo "Failure controls: $total — deterministic $det ($pct %), prose $prose, without a layer (before 2.6) $untagged."
+    exit 0
+    ;;
   decision)
     file="$dir/decisions-pending.md"
     (( $# >= 3 )) || { echo "Usage: aes-note.sh decision <ID> <question> <decision> [impact]" >&2; exit 1; }
@@ -110,6 +131,6 @@ case "$kind" in
     echo "Notes in .aes/ cleared ($now)."
     exit 0 ;;
   *)
-    echo "Usage: aes-note.sh finding|failure|decision|consolidate|clear ..." >&2; exit 1 ;;
+    echo "Usage: aes-note.sh finding|failure|decision|consolidate|stats|clear ..." >&2; exit 1 ;;
 esac
 echo "Noted in ${file#"$root"/} ($now)"
