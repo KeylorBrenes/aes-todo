@@ -40,20 +40,31 @@ const rows = [...comments]
   .map((c, i) => `| R-${i + 1} | ${sev(c)} | ${c.category || ''} | \`${c.path || ''}${c.start_line ? `:${c.start_line}` : ''}\` | ${firstLine(c.content).replace(/\|/g, '\\|')} |`);
 
 const s = run.summary || {};
+// In the project's language (AES_LANG, set by the workflow from .claude/aes.env), like everything the human reads.
+const es = process.env.AES_LANG === 'es';
+const T = es
+  ? { title: '### AES · segunda revisión (Open Code Review)', model: 'Modelo', status: 'estado', files: 'archivos revisados', time: 'tiempo',
+      sev: ['Crítica', 'Alta', 'Media', 'Baja', 'sin severidad'],
+      note: 'Cada hallazgo es lo que afirma el modelo revisor. El orquestador lo confirma con evidencia o lo descarta con un motivo, y lo clasifica según AES 02 §9.3. Uno **crítico** nuevo hace fallar la CI hasta que se corrige o el humano lo descarta con `aes:review-dismissed`.',
+      head: '| ID | Severidad | Categoría | Dónde | Hallazgo |', none: 'Sin hallazgos.', warn: 'aviso(s)', partial: 'puede que parte del diff no se haya revisado.', st: 'Estado' }
+  : { title: '### AES · second review (Open Code Review)', model: 'Model', status: 'status', files: 'files reviewed', time: 'time',
+      sev: ['Critical', 'High', 'Medium', 'Low', 'no severity'],
+      note: 'Each finding is the reviewer model\'s claim. The orchestrator confirms it with evidence or discards it with a reason, and classifies it by AES 02 §9.3. A new **critical** one fails CI until it is fixed or the human dismisses it with `aes:review-dismissed`.',
+      head: '| ID | Severity | Category | Where | Finding |', none: 'No findings.', warn: 'warning(s)', partial: 'part of the diff may not have been reviewed.', st: 'Status' };
 const lines = [
   marker,
-  '### AES · second review (Open Code Review)',
+  T.title,
   '',
-  `Model: \`${run.llm?.provider ? `${run.llm.provider}/` : ''}${run.llm?.model || '?'}\` · status: \`${run.status || '?'}\` · files reviewed: ${s.files_reviewed ?? 0} · tokens: ${s.total_tokens ?? '?'} · time: ${s.elapsed ?? '?'}`,
+  `${T.model}: \`${run.llm?.provider ? `${run.llm.provider}/` : ''}${run.llm?.model || '?'}\` · ${T.status}: \`${run.status || '?'}\` · ${T.files}: ${s.files_reviewed ?? 0} · tokens: ${s.total_tokens ?? '?'} · ${T.time}: ${s.elapsed ?? '?'}`,
   '',
-  `**Critical ${count.critical} · High ${count.high} · Medium ${count.medium} · Low ${count.low}**${count.unknown ? ` · no severity ${count.unknown}` : ''}`,
+  `**${T.sev[0]} ${count.critical} · ${T.sev[1]} ${count.high} · ${T.sev[2]} ${count.medium} · ${T.sev[3]} ${count.low}**${count.unknown ? ` · ${T.sev[4]} ${count.unknown}` : ''}`,
   '',
-  'Each finding is the reviewer model\'s claim. The orchestrator confirms it with evidence or discards it with a reason, and classifies it by AES 02 §9.3. A new **critical** one fails CI until it is fixed or the human dismisses it with `aes:review-dismissed`.',
+  T.note,
 ];
-if (rows.length) lines.push('', '| ID | Severity | Category | Where | Finding |', '|---|---|---|---|---|', ...rows);
-else lines.push('', run.message || 'No findings.');
+if (rows.length) lines.push('', T.head, '|---|---|---|---|---|', ...rows);
+else lines.push('', run.message || T.none);
 if (['partial', 'completed_with_errors', 'completed_with_warnings'].includes(run.status) || (Array.isArray(run.warnings) && run.warnings.length)) {
-  lines.push('', `Status \`${run.status}\`${run.warnings?.length ? `, ${run.warnings.length} warning(s)` : ''}: part of the diff may not have been reviewed.`);
+  lines.push('', `${T.st} \`${run.status}\`${run.warnings?.length ? `, ${run.warnings.length} ${T.warn}` : ''}: ${T.partial}`);
 }
 writeFileSync(output, lines.join('\n') + '\n');
 console.log(`critical=${count.critical} high=${count.high} medium=${count.medium} low=${count.low}`);

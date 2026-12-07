@@ -39,7 +39,7 @@ This file is the normal path of a story or enabler. Read the others **only when 
 5. Read `docs/project-profile.md`, `docs/backlog.md`, `specs/<ID>/<ID>.md` if it exists, `docs/aes/08-definition-of-ready-and-done.md` and the latest retrospective.
 6. **Model:** you run on the most capable model available (06 §11). If not, tell the human (`/model opus`).
 7. **Environment:** `bash .claude/scripts/aes-doctor.sh`. It is a **gate**: with any `✗` (a missing tool, a mandatory section of the profile such as "Feedback speed" or "Code review"), the item does not start. Give the human the **complete** list in one message; a missing profile section is a `CH-NNN` before the item.
-8. Start note: `bash .claude/scripts/aes-note.sh finding "<ID> start / orchestrator" "Start; model <model>" "Confirmation"`.
+8. Start note: `bash .claude/scripts/aes-note.sh start <ID> <model>` (in the project's language, like every note: write their text in it).
 9. **Gate:** `BASE=origin/dev bash ci/defect-gate.sh start <ID>`. A story or enabler does not start with it closed: propose an `ST-NNN` batch instead.
 10. **Track:** T2/T3 (US, EN) → sections 1 to 4. T1 or T0 → `references/short-path.md`. A change with no behaviour (updating dependencies for an advisory, configuration, documentation) is **T0**: one `chore/` PR, minutes, not a story's cycle (04 §10).
 
@@ -109,7 +109,7 @@ For each task:
    - each failure's control with its layer (09 §2: `[lint]`, `[type]`, `[arch]`, `[script]`, `[test]`, `[hook]`, or `[prose: why]`); `bash .claude/scripts/aes-note.sh stats` gives the share of deterministic ones for the retrospective. A correction that a rule can make impossible becomes that rule, in a `CH-NNN` if it does not fit this close;
    - `docs/design-catalog.md` with what the notes introduced; an ADR proposal for conventions that apply to other stories;
    - **delete the technical plan** (`git rm specs/<ID>/plan.md specs/<ID>/TASK-* specs/<ID>/acceptance-test-plan.md`); the story and the `*.verify` files stay; note in the story's "Close" what you consolidated;
-   - `docs/retrospectives/<ID>.md`: **only** patterns (one control each, its origin: code, specification or harness), the metrics row the script printed, whether the feedback budget held (05 §13; if commands dominated the time, propose a feedback rule for the project) and open decisions;
+   - `docs/retrospectives/<ID>.md`: **only** patterns (one control each, **with its layer** like the failures', and its origin: code, specification or harness), the line of `aes-note.sh stats`, the metrics row the script printed, whether the feedback budget held (05 §13; if commands dominated the time, propose a feedback rule for the project) and open decisions;
    - deferred defects as `BUG-NNN` rows (Severity, Status `Draft`) with their note (AES's `templates/defect.md`); the item's status; `<ID>` in `specs/active-stories.txt`.
    One commit (`docs(<ID>): close`), push, `aes-wt.sh close spec/<ID>-close`.
 4. PR into `dev`. Confirm `kind=close`, `item=<ID>`, and that the item's tests and verification commands ran and passed. **GATE.** With `AES_PARALLEL_ITEMS=1`, bring `dev` into the close branch before asking for the merge (another item may have closed), and after the merge free the item: `node .claude/scripts/aes-items.mjs release <ID>`.

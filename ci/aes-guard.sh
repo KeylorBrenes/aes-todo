@@ -19,10 +19,12 @@
 #                       added lines from that line on count as tests. Rust's #[cfg(test)] by default
 #   AES_REVIEW_LIMIT    added lines of the whole PR (production + tests) above which it warns (800)
 #   AES_BUDGET_KEEP     % of the budget that new commits may add and keep aes:budget-approved (10)
+#   AES_HELPER_RE       declarations that count as test helpers (2.6.2; JS/TS, Rust and Python by default)
 #
 # Helper modes for the workflow:
 #   aes-guard.sh --deps-changed <from> <to>   dependency files changed between two commits
 #   aes-guard.sh --count <from> <to>          "<production> <tests>" lines added between two commits
+#   aes-guard.sh --helpers                   only the repeated test helpers (qa/ branches)
 #   aes-guard.sh --keep-budget <from> <to>    prints "keep" if the production added between the two
 #                                             commits is within AES_BUDGET_KEEP % of the budget
 #
@@ -59,6 +61,52 @@ MARKERS_RE='\.skip\(|\bxit\(|\bxdescribe\(|@Disabled|@Ignore|#\[ignore\]|pytest\
 # human approves them (aes:markers-approved). AES_JUSTIFY_RE extends the list with the project's words.
 JUSTIFY_RE='(//|/\*|^\+[[:space:]]*\*|^\+[[:space:]]*#|--|<!--).*\b([Ww]orkaround|[Hh]acky?|[Kk]ludge|[Qq]uick[ -]fix|[Bb]and-?aid|[Ff]or now|[Tt]emporar(y|ily)|[Uu]ntil we|[Nn]ot ideal|[Pp]or ahora|[Tt]emporal(mente)?|[Pp]rovisional|[Pp]arche|[Mm]ientras tanto|[Ss]oluci(o|ó)n r(a|á)pida)\b'
 [[ -n "${AES_JUSTIFY_RE:-}" ]] && JUSTIFY_RE="$JUSTIFY_RE|$AES_JUSTIFY_RE"
+
+# Repeated test helpers (2.6.2): each new test file copied the previous one's helpers (login, the
+#    accessibility report, the test server), so every qa/ PR grew by hundreds of lines nobody needs to
+#    read (aes-todo US-003: 7 helpers in 2 to 4 files). A helper declared at the top level of a test file
+#    must not exist at the top level of another test file of the same suite (its first two folders): it goes to a shared module (for Playwright,
+#    tests/acceptance/support/) and is imported. JS/TS, Rust and Python; AES_HELPER_RE replaces the pattern.
+report() { printf '%s\n' "$*"; }
+check_helpers() {  # check_helpers <changed files>: 1 if a new helper repeats one of another test file
+  local HELPER_RE all_tests repeated rc file suite decl name others o
+  HELPER_RE="${AES_HELPER_RE:-^(export[[:space:]]+)?(async[[:space:]]+)?function[[:space:]]+[A-Za-z_][A-Za-z0-9_]*|^(export[[:space:]]+)?const[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*(async[[:space:]]*)?(\(|function)|^(pub[[:space:]]+)?(async[[:space:]]+)?fn[[:space:]]+[a-z_][a-z0-9_]*|^(pub[[:space:]]+)?struct[[:space:]]+[A-Z][A-Za-z0-9_]*|^(async[[:space:]]+)?def[[:space:]]+[a-z_][a-z0-9_]*}"
+  helper_name() { sed -E 's/^(export|pub|async|function|const|fn|struct|def|[[:space:]])+//; s/[^A-Za-z0-9_].*//'; }
+  all_tests=$(git ls-tree -r --name-only HEAD | grep -E "$TESTS_RE" || true)
+  repeated=""; rc=0
+  while IFS= read -r file; do
+    [[ -z "$file" || ! -f "$file" ]] && continue
+    grep -qE "$TESTS_RE" <<< "$file" || continue
+    suite=$(cut -d/ -f1-2 <<< "$file")  # the same suite (tests/acceptance, src/server…): it can share a module
+    while IFS= read -r decl; do
+      name=$(helper_name <<< "$decl")
+      if [[ -z "$name" || "$name" == main ]]; then continue; fi
+      others=""
+      while IFS= read -r o; do
+        if [[ -f "$o" ]] && grep -qE "^(export[[:space:]]+|pub[[:space:]]+)?(async[[:space:]]+)?(function|const|fn|struct|def)[[:space:]]+$name([^A-Za-z0-9_]|$)" "$o"; then
+          others+="${others:+ }$o"
+        fi
+      done < <(grep -vxF "$file" <<< "$all_tests" | grep -F "$suite/" || true)
+      if [[ -n "$others" ]]; then repeated+="$file: $name (also in $others)"$'\n'; fi
+    done < <(git diff "$BASE"...HEAD -U0 -- "$file" | sed -n 's/^+\([^+]\)/\1/p' | grep -E "$HELPER_RE" || true)
+  done <<< "$1"
+  if [[ -n "$repeated" ]]; then
+    if [[ "$ALLOW_MARKERS" == "1" ]]; then
+      report "WARN [helpers] Test helpers repeated in other test files, approved by the human:"
+    else
+      report "FAIL [helpers] Test helpers repeated in other test files: move them to a shared module (Playwright: tests/acceptance/support/) and import them, in a struct: commit (AES 05 §3.2):"
+      rc=1
+    fi
+    report "${repeated%$'\n'}"
+  fi
+  return $rc
+}
+
+# CI helper mode (2.6.2): only the repeated helpers, for the branches the full guard does not run on (qa/<ID>).
+if [[ "${1:-}" == --helpers ]]; then
+  check_helpers "$(git diff --name-only "$BASE"...HEAD)" && report "AES guard (helpers): OK"
+  exit $?
+fi
 
 # CI helper mode (1.4.1): did any dependency file change between two commits? It prints the ones
 # that changed (empty = none). The workflow uses it to keep aes:deps-approved on a new commit
@@ -122,7 +170,6 @@ if [[ "${1:-}" == --keep-budget ]]; then
 fi
 
 fail=0
-report() { printf '%s\n' "$*"; }
 
 changed=$(git diff --name-only "$BASE"...HEAD)
 if [[ -z "$changed" ]]; then
@@ -279,6 +326,9 @@ while IFS= read -r file; do
     fail=1
   fi
 done < <(git diff --name-only --diff-filter=A "$BASE"...HEAD)
+
+# 8. Repeated test helpers (2.6.2, see check_helpers above).
+check_helpers "$changed" || fail=1
 
 if [[ $fail -eq 0 ]]; then
   report "AES guard: OK"
