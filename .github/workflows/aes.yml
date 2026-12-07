@@ -75,6 +75,9 @@ jobs:
           done
           echo "AES_CI=$RUNNER_TEMP/aes" >> "$GITHUB_ENV"
           echo "AES_BASE=$BASE" >> "$GITHUB_ENV"
+          # The project's language (2.6.2): the PR comments the human reads go in it; the CI log stays in English.
+          lang=$(git show "$BASE:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_LANG="?([a-z]+)"?.*/\1/p' | head -n1)
+          echo "AES_LANG=${lang:-en}" >> "$GITHUB_ENV"
 
       - name: AES context (what runs on this branch)
         id: ctx
@@ -185,6 +188,15 @@ jobs:
           AES_ALLOW_DEPS: ${{ steps.approvals.outputs.deps }}
           AES_ALLOW_BUDGET: ${{ steps.approvals.outputs.budget }}
         run: bash "$AES_CI/aes-guard.sh"
+
+      # The acceptance tests (qa/<ID>) do not go through the full guard; repeated helpers do (2.6.2):
+      # each new suite copied the previous one's, and the qa/ PRs grew by lines nobody needs to read.
+      - name: Repeated test helpers (branch qa/<ID>)
+        if: ${{ steps.ctx.outputs.kind == 'qa' }}
+        env:
+          BASE_REF: ${{ env.AES_BASE }}
+          AES_ALLOW_MARKERS: ${{ steps.approvals.outputs.markers }}
+        run: bash "$AES_CI/aes-guard.sh" --helpers
 
       # ---------- Static security analysis (05 §7) ----------
       # Careful: an undefined variable is null, and null != '0' is FALSE in Actions expressions
@@ -349,6 +361,10 @@ jobs:
           ITEM: ${{ steps.ctx.outputs.item }}
           VERIFY_RED: ${{ steps.ctx.outputs.verify_red }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/red-report.json
+          # In RED the element a test waits for does not exist yet: a long wait only delays the failure
+          # (aes-todo US-003: 3 of 6 minutes). playwright.config.ts reads it (05 §2.2); red-check warns if not.
+          AES_RED: '1'
+          AES_EXPECT_TIMEOUT: ${{ vars.AES_RED_EXPECT_TIMEOUT || '3000' }}
         run: |
           echo "The tests of @$ITEM must RUN and FAIL against the current code (AES 05 §2.2)."
           # "Bootstrap RED" only if the base has no application code yet (adjust the path to your stack).
@@ -461,13 +477,23 @@ jobs:
           mark='<!-- aes-evidence -->'
           {
             echo "$mark"
-            echo "### AES · evidence of the criteria (commit \`${SHA:0:7}\`)"
-            echo
-            echo "Each criterion's tests ran with a full trace: screenshots of every step, network and console. Download [the report]($URL), unzip it and open it with \`npx playwright show-report <folder>\`; each test's **Trace** shows it step by step."
-            echo
-            cat tests/acceptance/aes-evidence-list.md
-            echo
-            echo "_It complements reading the diff, it does not replace it (AES 05 §9)._"
+            if [[ "$AES_LANG" == es ]]; then
+              echo "### AES · evidencia de los criterios (commit \`${SHA:0:7}\`)"
+              echo
+              echo "Las pruebas de cada criterio corrieron con la traza completa: capturas de cada paso, red y consola. Descarga [el reporte]($URL), descomprímelo y ábrelo con \`npx playwright show-report <carpeta>\`; el **Trace** de cada prueba la muestra paso a paso."
+              echo
+              cat tests/acceptance/aes-evidence-list.md
+              echo
+              echo "_Complementa la lectura del diff, no la reemplaza (AES 05 §9)._"
+            else
+              echo "### AES · evidence of the criteria (commit \`${SHA:0:7}\`)"
+              echo
+              echo "Each criterion's tests ran with a full trace: screenshots of every step, network and console. Download [the report]($URL), unzip it and open it with \`npx playwright show-report <folder>\`; each test's **Trace** shows it step by step."
+              echo
+              cat tests/acceptance/aes-evidence-list.md
+              echo
+              echo "_It complements reading the diff, it does not replace it (AES 05 §9)._"
+            fi
           } > evidence.md
           id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$mark\")) | .id" | tail -n1)
           if [[ -n "$id" ]]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@evidence.md --silent
