@@ -1,6 +1,6 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignInForm } from './SignInForm';
 import { texts } from './i18n/es';
 import { jsonResponse, stubResponses } from './test/responses';
@@ -34,6 +34,22 @@ function fields() {
 
 function loginButton() {
   return screen.getByRole('button', { name: texts.signInButton });
+}
+
+function lockout(seconds: number): string {
+  return `Demasiados intentos fallidos. Se puede intentar de nuevo en ${seconds} ${
+    seconds === 1 ? 'segundo' : 'segundos'
+  }.`;
+}
+
+function advance(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+async function flush(): Promise<void> {
+  await act(async () => {});
 }
 
 describe('SignInForm: la pantalla', () => {
@@ -345,5 +361,57 @@ describe('SignInForm: resultados del servidor', () => {
       expect(onSignedIn).toHaveBeenCalledWith('ana');
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('SignInForm: cuenta regresiva', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function sendCredentials(usernameValue = 'Ana', passwordValue = 'secreta') {
+    fireEvent.change(fields().username, { target: { value: usernameValue } });
+    fireEvent.change(fields().password, { target: { value: passwordValue } });
+    fireEvent.click(loginButton());
+  }
+
+  it('el número baja cada segundo y el aviso desaparece al llegar a 0', async () => {
+    stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 2 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(2));
+
+    advance(1000);
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(1));
+
+    advance(1000);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('escribir mientras corre la cuenta no reinicia el intervalo', async () => {
+    stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 3 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(3));
+
+    for (let step = 0; step < 10; step += 1) {
+      advance(100);
+      fireEvent.change(fields().username, { target: { value: `Ana${'x'.repeat(step + 1)}` } });
+    }
+
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(2));
   });
 });

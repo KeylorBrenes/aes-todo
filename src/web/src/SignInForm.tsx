@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { signIn } from './api/signIn';
+import { LockoutNotice } from './LockoutNotice';
 import { texts } from './i18n/es';
 
 type Props = {
@@ -12,16 +13,14 @@ type FieldErrors = { username?: boolean; password?: boolean };
 type Notice =
   | null
   | { kind: 'rejected' }
-  | { kind: 'locked'; retryAfter: number }
+  | { kind: 'locked'; retryAfter: number; id: number }
   | { kind: 'failed' };
 
-function noticeText(notice: Exclude<Notice, null>): string {
+type NoticeText = Exclude<Notice, null | { kind: 'locked' }>;
+
+function noticeText(notice: NoticeText): string {
   if (notice.kind === 'rejected') {
     return texts.signInRejected;
-  }
-
-  if (notice.kind === 'locked') {
-    return texts.signInLocked(notice.retryAfter);
   }
 
   return texts.signInFailed;
@@ -36,6 +35,11 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
+  const lockouts = useRef(0);
+
+  const finishLockout = useCallback(() => {
+    setNotice(null);
+  }, []);
 
   useEffect(() => {
     if (focusOnMount) {
@@ -88,7 +92,8 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
       passwordRef.current?.focus();
     } else if (result.kind === 'locked') {
       setPassword('');
-      setNotice({ kind: 'locked', retryAfter: result.retryAfter });
+      lockouts.current += 1;
+      setNotice({ kind: 'locked', retryAfter: result.retryAfter, id: lockouts.current });
     } else {
       setNotice({ kind: 'failed' });
     }
@@ -151,10 +156,14 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
           {texts.signInButton}
         </button>
 
-        {notice && (
-          <p role="alert" className="notice-text">
-            {noticeText(notice)}
-          </p>
+        {notice?.kind === 'locked' ? (
+          <LockoutNotice key={notice.id} seconds={notice.retryAfter} onElapsed={finishLockout} />
+        ) : (
+          notice && (
+            <p role="alert" className="notice-text">
+              {noticeText(notice)}
+            </p>
+          )
         )}
       </form>
     </>

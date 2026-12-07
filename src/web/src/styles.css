@@ -137,7 +137,8 @@ body {
   line-height: 1.5;
 }
 
-.status-empty {
+.status-empty,
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -160,6 +161,10 @@ body {
   color: var(--ink);
   font-size: 1rem;
   line-height: 1.5;
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
 }
 
 .action-button {
