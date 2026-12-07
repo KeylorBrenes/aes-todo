@@ -8,6 +8,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { test, expect, BASE_URL } from '../fixtures/app';
+import { breakSessionTable } from '../support/database';
 import {
   WCAG_22_AA,
   describeViolations,
@@ -461,6 +462,31 @@ test(
       await anonymous.dispose();
       await unknown.dispose();
       await closed.dispose();
+    }
+  },
+);
+
+// Prueba de caracterización de ST-002 (BUG-006): lo que ya hace el código y debe seguir igual
+// tras el arreglo. Es de US-003 porque la consulta de la sesión nació allí; no tiene la etiqueta
+// del lote porque pasa antes del arreglo.
+test(
+  'BUG-006 si la base falla al consultar la sesión, el registro sigue diciendo «no se pudo consultar la sesión» y la respuesta es 503 database_unavailable',
+  { tag: ['@US-003'] },
+  async ({ app }) => {
+    await createAccount();
+    const api = await apiLogin();
+    try {
+      breakSessionTable(app.dbPath);
+
+      const response = await api.get(SESSION_PATH);
+      expect(response.status()).toBe(503);
+      expect((await response.json()).error.code).toBe('database_unavailable');
+
+      await expect.poll(() => app.logs()).toContain('no se pudo consultar la sesión');
+      // Ausencia, después del ancla positiva.
+      expect(app.logs()).not.toContain('no se pudo cerrar la sesión');
+    } finally {
+      await api.dispose();
     }
   },
 );

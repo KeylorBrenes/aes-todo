@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# BUG-005 — Ningún comentario de src/server/src/ pasa de 100 columnas (caracteres, no bytes).
+# Cuenta las líneas de comentario (`//`, `///`, `//!` y bloques `/* */`), también los comentarios
+# al final de una línea de código. El código y las firmas largas no cuentan: los reparte cargo fmt.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
+node --input-type=module - <<'NODE'
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const MAX = 100;
+const files = [];
+const walk = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path);
+    else if (name.endsWith('.rs')) files.push(path);
+  }
+};
+walk('src/server/src');
+
+// Dónde empieza el comentario de una línea (fuera de cadenas de texto), o -1.
+const commentStart = (line, inBlock) => {
+  if (inBlock) return 0;
+  let quote = false;
+  const chars = [...line];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] === '\\' && quote) { i++; continue; }
+    if (chars[i] === '"') quote = !quote;
+    if (!quote && chars[i] === '/' && (chars[i + 1] === '/' || chars[i + 1] === '*')) return i;
+  }
+  return -1;
+};
+
+const offenders = [];
+for (const file of files.sort()) {
+  let inBlock = false;
+  readFileSync(file, 'utf8').split(/\r?\n/).forEach((line, index) => {
+    const start = commentStart(line, inBlock);
+    if (start >= 0) {
+      const columns = [...line].length;
+      if (columns > MAX) offenders.push(`${file}:${index + 1}: comentario de ${columns} columnas`);
+    }
+    if (!inBlock && start >= 0 && line.includes('/*', start) && !line.includes('*/', start)) inBlock = true;
+    else if (inBlock && line.includes('*/')) inBlock = false;
+  });
+}
+
+if (offenders.length) {
+  console.log(`BUG-005 NO se cumple: hay comentarios de más de ${MAX} columnas:`);
+  for (const offender of offenders) console.log(`  - ${offender}`);
+  process.exit(1);
+}
+console.log(`BUG-005 OK: ningún comentario de ${files.length} archivos de src/server/src/ pasa de ${MAX} columnas.`);
+NODE

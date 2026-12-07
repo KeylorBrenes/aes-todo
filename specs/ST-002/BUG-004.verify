@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# aes: no-red el arreglo (specs/CH-001/CH-001.verify) es de QA y va en este mismo PR; lo aprueba el humano (D-04).
+# BUG-004 — Con el candado «servers» ocupado por otro proceso, CH-001.verify espera su turno ANTES de
+# empezar a comprobar y medir: no empieza ningún trabajo hasta tener el candado, y lo empieza cuando se libera.
+#
+# No corre la suite de US-001. Usa un repositorio de juguete sin `tests/acceptance/fixtures/app.ts`:
+# ahí CH-001.verify termina en seguida con «no existe». Si espera el candado, no termina mientras
+# otro proceso lo tiene, y termina así cuando lo suelta.
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)" || exit 2
+tmp="$(mktemp -d)"
+holder=""
+runner=""
+cleanup() {
+  [[ -n "$runner" ]] && kill "$runner" 2>/dev/null
+  [[ -n "$holder" ]] && kill "$holder" 2>/dev/null
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+mkdir -p "$tmp/repo/.claude/scripts" "$tmp/repo/specs/CH-001"
+cp "$root/.claude/scripts/aes-lock.sh" "$tmp/repo/.claude/scripts/"
+cp "$root/specs/CH-001/CH-001.verify" "$tmp/repo/specs/CH-001/"
+git -C "$tmp/repo" init -q || exit 2
+
+# Otro proceso (vivo) tiene el candado de ese repositorio.
+sleep 600 &
+holder=$!
+mkdir -p "$tmp/repo/.aes/locks/servers"
+printf 'pid=%s branch=otro since=%s\n' "$holder" "$(date +%s)" > "$tmp/repo/.aes/locks/servers/owner"
+
+out="$tmp/out.txt"
+(
+  cd "$tmp/repo" || exit 2
+  unset AES_LOCK_HELD_servers
+  exec bash specs/CH-001/CH-001.verify
+) > "$out" 2>&1 &
+runner=$!
+
+sleep 6
+if ! kill -0 "$runner" 2>/dev/null || grep -q 'no existe' "$out"; then
+  echo "BUG-004 NO se cumple: CH-001.verify empezó a comprobar con el candado «servers» ocupado por otro proceso."
+  sed 's/^/   │ /' "$out"
+  exit 1
+fi
+
+# Se libera el candado: ahora sí empieza, y termina como termina en ese repositorio.
+kill "$holder" 2>/dev/null; holder=""
+for _ in $(seq 1 20); do
+  kill -0 "$runner" 2>/dev/null || break
+  sleep 1
+done
+if kill -0 "$runner" 2>/dev/null || ! grep -q 'no existe' "$out"; then
+  echo "BUG-004 NO se cumple: al liberarse el candado, CH-001.verify no empezó a comprobar."
+  sed 's/^/   │ /' "$out"
+  exit 1
+fi
+
+echo "BUG-004 OK: CH-001.verify espera el candado «servers» antes de empezar y comprueba cuando lo tiene."

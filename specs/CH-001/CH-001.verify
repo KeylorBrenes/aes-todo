@@ -14,7 +14,15 @@
 #      «Iniciar sesión» se toleran mientras US-002 no esté implementado: CH-001 se integra antes
 #      de sus tareas. Cuando US-002 esté, esas pruebas pasan y la lista queda sin uso.
 set -uo pipefail
+self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(git rev-parse --show-toplevel)" || exit 2
+
+# La espera del candado «servers» ocurre antes de medir (BUG-004): otro rol puede estar usando los
+# servidores y esa espera no cuenta en los 2 minutos. Con el candado ya en mano (lo pone también
+# `ci/run-verify.sh`), el `npm test` de más abajo no espera y las dos corridas no comparten el puerto.
+if [[ "${AES_LOCK_HELD_servers:-}" != 1 && -f .claude/scripts/aes-lock.sh ]]; then
+  exec bash .claude/scripts/aes-lock.sh servers -- bash "$self" "$@"
+fi
 
 budget=120
 fail=0
