@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
@@ -7,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::session_cookie;
-use crate::domain::account::{self, hash_password};
+use crate::domain::account::{self, FieldErrors, hash_password};
 use crate::domain::session::SessionToken;
 use crate::store::account::{CreateAccountError, create_with_session};
 
@@ -35,7 +37,7 @@ pub(crate) async fn create_account(
 ) -> Result<Created, ApiError> {
     let Json(body) = body.map_err(|_| ApiError::invalid_body())?;
     let (username, password) = account::validate(&body.username, &body.password)
-        .map_err(|errors| ApiError::validation_failed(&errors))?;
+        .map_err(|errors| ApiError::validation_failed(field_codes(&errors)))?;
 
     let password_hash = tokio::task::spawn_blocking(move || hash_password(&password))
         .await
@@ -70,4 +72,11 @@ pub(crate) async fn create_account(
             username: username.as_str().to_string(),
         }),
     ))
+}
+
+fn field_codes(errors: &FieldErrors) -> BTreeMap<&'static str, &'static str> {
+    [("username", errors.username), ("password", errors.password)]
+        .into_iter()
+        .filter_map(|(field, code)| code.map(|code| (field, code)))
+        .collect()
 }

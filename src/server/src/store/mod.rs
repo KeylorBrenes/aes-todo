@@ -1,5 +1,6 @@
 pub mod account;
 pub mod login_attempts;
+pub mod task;
 
 use std::str::FromStr;
 
