@@ -79,6 +79,16 @@ pub async fn credentials(pool: &SqlitePool) -> Result<Option<(String, String)>, 
         .await
 }
 
+/// Borra la sesión con ese hash; que no exista no es un error.
+pub async fn delete_session(pool: &SqlitePool, token_hash: &[u8; 32]) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM session WHERE token_hash = ?")
+        .bind(token_hash.as_slice())
+        .execute(pool)
+        .await?;
+
+    Ok(())
+}
+
 /// Guarda el hash de una sesión nueva; las que ya existían siguen valiendo.
 pub async fn create_session(pool: &SqlitePool, token_hash: &[u8; 32]) -> Result<(), sqlx::Error> {
     sqlx::query("INSERT INTO session (token_hash) VALUES (?)")

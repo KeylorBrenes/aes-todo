@@ -19,10 +19,15 @@ pub(crate) fn read(headers: &HeaderMap) -> Option<SessionToken> {
         .map(SessionToken::from_cookie_value)
 }
 
-/// Valor de `Set-Cookie` de la sesión: sin `Max-Age` ni `Expires` (dura hasta US-003).
+/// Valor de `Set-Cookie` de la sesión: sin `Max-Age` ni `Expires` (dura hasta cerrarla).
 pub(crate) fn set_cookie(token: &SessionToken) -> String {
     format!(
         "{COOKIE_NAME}={}; HttpOnly; SameSite=Strict; Path=/",
         token.value()
     )
+}
+
+/// Valor de `Set-Cookie` que borra la cookie de la sesión: mismos atributos, valor vacío y `Max-Age=0`.
+pub(crate) fn clear_cookie() -> String {
+    format!("{COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
 }

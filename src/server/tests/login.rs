@@ -505,7 +505,7 @@ async fn the_session_route_rejects_other_methods_and_the_trailing_slash_does_not
 -> Result<(), Box<dyn Error>> {
     let (app, _) = start_with_account(LOCKOUT_SECONDS).await?;
 
-    for method in [Method::PUT, Method::DELETE, Method::PATCH] {
+    for method in [Method::PUT, Method::PATCH] {
         let reply = send(
             &app.router,
             method.clone(),
