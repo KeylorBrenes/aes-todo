@@ -1,0 +1,6 @@
+src/web/src/LockoutNotice.tsx
+src/web/src/LockoutNotice.test.tsx
+src/web/src/SignInForm.tsx
+src/web/src/SignInForm.test.tsx
+src/web/src/i18n/es.ts
+src/web/src/styles.css
