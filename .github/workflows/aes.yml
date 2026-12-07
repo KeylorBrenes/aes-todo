@@ -290,6 +290,21 @@ jobs:
           echo "::warning::The dependency audit fails, but this PR does not change dependencies: it does not block it. Fix it as a T0 maintenance item (chore/<ID>-…, AES 04 §10)."
 
       # ---------- Maintenance (T0, chore/<ID>-…; 04 §10) ----------
+      # ---------- Autonomy earned with evidence (00 §8, 2.6; off by default) ----------
+      # Only for T0, only if the human turned it on (AES_AUTOMERGE_T0=1) after aes-trust.mjs showed the
+      # track's threshold met. It asks GitHub to merge when every required check is green; the rulesets still
+      # apply (if dev requires an approval, the human removes it for chore/ or the merge waits for it).
+      - name: Automatic merge of T0 (earned)
+        if: ${{ steps.ctx.outputs.kind == 'maintenance' && vars.AES_AUTOMERGE_T0 == '1' && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr merge "$PR" -R "$REPO" --auto --merge \
+            && echo "::notice::T0 with automatic merging (AES_AUTOMERGE_T0=1): it merges when CI is green. A revert or an escaped defect turns it off (aes-trust.mjs)." \
+            || echo "::warning::Automatic merge could not be enabled (the repository must allow auto-merge)."
+
       - name: Maintenance has no behaviour
         if: ${{ steps.ctx.outputs.kind == 'maintenance' }}
         run: |
@@ -402,6 +417,61 @@ jobs:
           fi
           echo "Running acceptance for: $tags"
           npx playwright test --grep "$tags" --pass-with-no-tests --reporter=list
+
+      # ---------- Evidence to look at (05 §9, 2.6) ----------
+      # The tests of the item's criteria, once more, with a full trace (screenshots of every step, network,
+      # console): the owner looks at what each criterion does, besides reading the (short) diff.
+      - name: Evidence of the item's criteria
+        id: evidence
+        if: ${{ success() && steps.pw.outputs.ready == 'true' && steps.ctx.outputs.wanted != '' && (steps.ctx.outputs.kind == 'task' || steps.ctx.outputs.kind == 'close') }}
+        working-directory: tests/acceptance
+        env:
+          WANTED: ${{ steps.ctx.outputs.wanted }}
+          PLAYWRIGHT_HTML_REPORT: aes-evidence
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          tags=$(tr '|' '\n' <<< "$WANTED" | { grep -v '^$' || true; } | sed 's/.*/@&(?![\\w-])/' | paste -sd'|')
+          npx playwright test --grep "$tags" --pass-with-no-tests --trace on --reporter=html,list
+          {
+            for tag in $(tr '|' ' ' <<< "$WANTED"); do
+              echo "- **$tag**:"
+              npx playwright test --list --grep "@$tag(?![\w-])" 2>/dev/null | grep -E '›|>' | sed 's/^ *\[[^]]*\] *› */  - /' | head -n 20
+            done
+          } > aes-evidence-list.md
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the evidence
+        id: evidence_upload
+        if: ${{ steps.evidence.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: aes-evidence-${{ steps.ctx.outputs.item }}
+          path: tests/acceptance/aes-evidence
+          retention-days: 30
+
+      - name: Evidence comment on the PR
+        if: ${{ steps.evidence.outputs.ready == 'true' && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          URL: ${{ steps.evidence_upload.outputs.artifact-url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mark='<!-- aes-evidence -->'
+          {
+            echo "$mark"
+            echo "### AES · evidence of the criteria (commit \`${SHA:0:7}\`)"
+            echo
+            echo "Each criterion's tests ran with a full trace: screenshots of every step, network and console. Download [the report]($URL), unzip it and open it with \`npx playwright show-report <folder>\`; each test's **Trace** shows it step by step."
+            echo
+            cat tests/acceptance/aes-evidence-list.md
+            echo
+            echo "_It complements reading the diff, it does not replace it (AES 05 §9)._"
+          } > evidence.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$mark\")) | .id" | tail -n1)
+          if [[ -n "$id" ]]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@evidence.md --silent
+          else gh api "repos/$REPO/issues/$PR/comments" -F body=@evidence.md --silent; fi
 
       - name: Publish the Playwright report
         if: ${{ always() && steps.pw.outputs.ready == 'true' }}
