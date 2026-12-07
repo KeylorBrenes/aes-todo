@@ -285,22 +285,6 @@ jobs:
         run: bash ci/stack.sh validate
       # ---------- end of STACK ----------
 
-      # ---------- Dependency audit (07 §5; ci/audit.sh, the project's) ----------
-      # It blocks only when the PR changes dependency files, in a release and on pushes. On any other
-      # PR a failure is a warning: the advisory is not this PR's (aes-todo CH-002, 2.4). The weekly
-      # audit (aes-audit.yml) finds it on dev and opens an issue.
-      - name: Dependency audit
-        if: ${{ hashFiles('ci/audit.sh') != '' }}
-        env:
-          BLOCKS: ${{ steps.ctx.outputs.audit_blocks }}
-        run: |
-          if bash ci/audit.sh; then exit 0; fi
-          if [[ "$BLOCKS" == true ]]; then
-            echo "::error::The dependency audit fails and this PR changes dependencies (or it is a release): fix them in this PR."
-            exit 1
-          fi
-          echo "::warning::The dependency audit fails, but this PR does not change dependencies: it does not block it. Fix it as a T0 maintenance item (chore/<ID>-…, AES 04 §10)."
-
       # ---------- Maintenance (T0, chore/<ID>-…; 04 §10) ----------
       # ---------- Autonomy earned with evidence (00 §8, 2.6; off by default) ----------
       # Only for T0, only if the human turned it on (AES_AUTOMERGE_T0=1) after aes-trust.mjs showed the
@@ -443,9 +427,14 @@ jobs:
         working-directory: tests/acceptance
         env:
           WANTED: ${{ steps.ctx.outputs.wanted }}
+          ITEM: ${{ steps.ctx.outputs.item }}
           PLAYWRIGHT_HTML_REPORT: aes-evidence
           PLAYWRIGHT_HTML_OPEN: never
         run: |
+          # An item without acceptance tests of its own (a chore checked by .verify) has nothing to look at:
+          # no report and no comment (2.6.3; aes-todo CH-009 got an empty one).
+          own=$(npx playwright test --list --grep "@$ITEM(?![\w-])" 2>/dev/null | grep -cE '›|>' || true)
+          if [[ "${own:-0}" -eq 0 ]]; then echo "@$ITEM has no acceptance tests of its own: no evidence to publish."; exit 0; fi
           tags=$(tr '|' '\n' <<< "$WANTED" | { grep -v '^$' || true; } | sed 's/.*/@&(?![\\w-])/' | paste -sd'|')
           npx playwright test --grep "$tags" --pass-with-no-tests --trace on --reporter=html,list
           {
@@ -509,6 +498,28 @@ jobs:
           retention-days: 14
 
       # ---------- Independent verification before merging (06 §8) ----------
+      # ---------- Dependency audit (07 §5; ci/audit.sh, the project's) ----------
+      # Last, so it never hides a regression (2.6.3: before the acceptance tests, a new advisory stopped dev's
+      # CI before them for five merges; aes-todo CH-009). It blocks the PR that changes dependency files, the
+      # release and main. Anywhere else a failure is a warning: the advisory is not this change's, it is fixed
+      # as a T0 (chore/<ID>-…, 04 §10), and the weekly audit (aes-audit.yml) opens an issue for it.
+      - name: Dependency audit
+        if: ${{ always() && hashFiles('ci/audit.sh') != '' && steps.ctx.outcome == 'success' }}
+        env:
+          BLOCKS: ${{ steps.ctx.outputs.audit_blocks }}
+          WHY: ${{ steps.ctx.outputs.audit_why }}
+        run: |
+          if bash ci/audit.sh; then exit 0; fi
+          if [[ "$BLOCKS" == true ]]; then
+            case "$WHY" in
+              deps) echo "::error::The dependency audit fails and this PR changes dependency files: fix the advisories in this PR." ;;
+              release) echo "::error::The dependency audit fails and this is a release: fix the advisories first, as a T0 on dev (chore/<ID>-…, AES 04 §10)." ;;
+              *) echo "::error::The dependency audit fails on main: fix the advisories as a hotfix or a T0 on dev, then release it." ;;
+            esac
+            exit 1
+          fi
+          echo "::warning::The dependency audit fails, but this change does not touch dependencies and is not a release: it does not block it. Fix it as a T0 maintenance item (chore/<ID>-…, AES 04 §10)."
+
       - name: Verifier PASS approved (aes:verified label)
         if: ${{ steps.ctx.outputs.kind == 'task' && env.AES_REQUIRE_VERIFIED == '1' }}
         env:
