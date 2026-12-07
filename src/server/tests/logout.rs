@@ -15,7 +15,7 @@ use tower::ServiceExt;
 const PASSWORD: &str = "una frase larga y secreta";
 const CLEARING_COOKIE: &str = "aes_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";
 
-/// App recién arrancada sobre una base temporal con la cuenta `ana` ya creada.
+/// App recién arrancada sobre una base de prueba con la cuenta `ana` ya creada.
 struct TestApp {
     router: Router,
     pool: SqlitePool,
