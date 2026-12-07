@@ -28,7 +28,11 @@ fi
 to=${to:-$(git ls-remote --tags --refs "$repo_url" 'v*' 2>/dev/null | sed 's#.*refs/tags/v##' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)}
 [[ -n "$to" ]] || { echo "✗ the latest version of AES could not be read from $repo_url (network, or --repo)." >&2; exit 1; }
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/aes/v$to
-if [[ ! -f "$cache/scripts/aes-update.sh" ]]; then
+# Reused only while the tag points to the same commit (2.6.4: a tag moved after a mistake left a stale copy).
+want=$(git ls-remote "$repo_url" "refs/tags/v$to^{}" 2>/dev/null | cut -f1)
+[[ -n "$want" ]] || want=$(git ls-remote "$repo_url" "refs/tags/v$to" 2>/dev/null | cut -f1)
+have=$(git -C "$cache" rev-parse HEAD 2>/dev/null || true)
+if [[ ! -f "$cache/scripts/aes-update.sh" || ( -n "$want" && "$want" != "$have" ) ]]; then
   rm -rf "$cache"; mkdir -p "$(dirname "$cache")"
   git clone -q --depth 1 --branch "v$to" "$repo_url" "$cache" 2>/dev/null \
     || { echo "✗ AES v$to could not be downloaded from $repo_url." >&2; exit 1; }

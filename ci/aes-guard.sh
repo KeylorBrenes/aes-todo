@@ -59,7 +59,9 @@ MARKERS_RE='\.skip\(|\bxit\(|\bxdescribe\(|@Disabled|@Ignore|#\[ignore\]|pytest\
 # Comments that justify a shortcut (2.6): an agent writes why the workaround is fine, the next agent copies
 # the workaround as the project's pattern. They are markers like any other: the root cause is fixed, or the
 # human approves them (aes:markers-approved). AES_JUSTIFY_RE extends the list with the project's words.
-JUSTIFY_RE='(//|/\*|^\+[[:space:]]*\*|^\+[[:space:]]*#|--|<!--).*\b([Ww]orkaround|[Hh]acky?|[Kk]ludge|[Qq]uick[ -]fix|[Bb]and-?aid|[Ff]or now|[Tt]emporar(y|ily)|[Uu]ntil we|[Nn]ot ideal|[Pp]or ahora|[Tt]emporal(mente)?|[Pp]rovisional|[Pp]arche|[Mm]ientras tanto|[Ss]oluci(o|ó)n r(a|á)pida)\b'
+# "temporary" and "temporal" count only as qualifiers of a fix (2.6.3): a temporary base, folder or password
+# is not a shortcut (aes-todo CH-009).
+JUSTIFY_RE='(//|/\*|^\+[[:space:]]*\*|^\+[[:space:]]*#|--|<!--).*\b([Ww]orkaround|[Hh]acky?|[Kk]ludge|[Qq]uick[ -]fix|[Bb]and-?aid|[Ff]or now|[Tt]emporary[[:space:]]+(fix|workaround|hack|solution|patch|measure)|[Tt]emporarily[[:space:]]+(disabl(e|ed|ing)|skip(ped|ping)?|bypass(ed|ing)?|ignor(e|ed|ing))|[Uu]ntil we|[Nn]ot ideal|[Pp]or ahora|(soluci(o|ó)n|arreglo|parche|medida|c(o|ó)digo)[[:space:]]+(temporal|provisional)|[Tt]emporalmente|[Pp]rovisionalmente|de forma (temporal|provisional)|[Pp]arche|[Mm]ientras tanto|[Ss]oluci(o|ó)n r(a|á)pida)\b'
 [[ -n "${AES_JUSTIFY_RE:-}" ]] && JUSTIFY_RE="$JUSTIFY_RE|$AES_JUSTIFY_RE"
 
 # Repeated test helpers (2.6.2): each new test file copied the previous one's helpers (login, the
@@ -90,6 +92,51 @@ check_helpers() {  # check_helpers <changed files>: 1 if a new helper repeats on
       if [[ -n "$others" ]]; then repeated+="$file: $name (also in $others)"$'\n'; fi
     done < <(git diff "$BASE"...HEAD -U0 -- "$file" | sed -n 's/^+\([^+]\)/\1/p' | grep -E "$HELPER_RE" || true)
   done <<< "$1"
+  # The same helper under another name (2.6.3): renaming a copy satisfied the check above (aes-todo
+  # CH-009, QA). A new top-level block whose text, with its own name blanked and the spacing ignored, is
+  # another test file's block of the same suite is a copy too. Blocks under 3 lines are left alone.
+  if command -v node >/dev/null; then
+    repeated+=$(CHANGED="$1" ALL="$all_tests" BASE="$BASE" node - <<'JS' || true
+const { execFileSync } = require('node:child_process');
+const { readFileSync, existsSync } = require('node:fs');
+const decl = /^(?:export\s+|pub\s+)?(?:async\s+)?(?:function|const|fn|struct|def)\s+([A-Za-z_][A-Za-z0-9_]*)/;
+const blocks = (file) => {
+  if (!existsSync(file)) return [];
+  const lines = readFileSync(file, 'utf8').replace(/\r/g, '').split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = decl.exec(lines[i]); if (!m) continue;
+    let j = i + 1;
+    while (j < lines.length && !(/^\S/.test(lines[j]) && !/^[}\])]/.test(lines[j]))) j++;
+    const body = lines.slice(i, j).filter((l) => l.trim() && !/^\s*(\/\/|#)/.test(l));
+    if (body.length < 3) continue;
+    const norm = body.join('\n').replace(/^(export|pub)\s+/, '').replace(new RegExp(`\\b${m[1]}\\b`, 'g'), '_').replace(/\s+/g, ' ').trim();
+    out.push({ name: m[1], line: i + 1, norm });
+  }
+  return out;
+};
+const all = (process.env.ALL || '').split('\n').filter(Boolean);
+const found = [];
+for (const file of (process.env.CHANGED || '').split('\n').filter(Boolean)) {
+  if (!all.includes(file)) continue;
+  const suite = file.split('/').slice(0, 2).join('/') + '/';
+  let diff = '';
+  try { diff = execFileSync('git', ['diff', `${process.env.BASE}...HEAD`, '-U0', '--', file], { encoding: 'utf8' }); } catch { continue; }
+  const added = new Set();
+  for (const h of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(h[1]), n = h[2] === undefined ? 1 : Number(h[2]);
+    for (let k = 0; k < n; k++) added.add(start + k);
+  }
+  const others = all.filter((o) => o !== file && o.startsWith(suite)).flatMap((o) => blocks(o).map((b) => ({ ...b, file: o })));
+  for (const b of blocks(file).filter((x) => added.has(x.line))) {
+    const twin = others.find((o) => o.norm === b.norm && o.name !== b.name);
+    if (twin) found.push(`${file}: ${b.name} is a copy of ${twin.name} (${twin.file})`);
+  }
+}
+if (found.length) process.stdout.write(found.join('\n') + '\n');
+JS
+)
+  fi
   if [[ -n "$repeated" ]]; then
     if [[ "$ALLOW_MARKERS" == "1" ]]; then
       report "WARN [helpers] Test helpers repeated in other test files, approved by the human:"

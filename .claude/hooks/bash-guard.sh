@@ -64,4 +64,12 @@ fi
 if [[ -n "$paths" ]] && [[ "$cmd" =~ $redirect_re || "$cmd" =~ $ops_re ]]; then
   aes_block "the command seems to write to a path this role cannot touch. If it is a read, rephrase it without redirections. Command: $cmd"
 fi
+
+# An inline script (node -e, python -c, perl -e, ruby -e, deno eval, pwsh -Command) can write any file the
+# hook cannot see (aes-todo CH-009, 2.6.3). One that names a path this role cannot touch is blocked: files
+# are written with Edit/Write, which the hooks check, and read with Read or cat.
+inline_re='(\bnode(\.exe)?[[:space:]]+(-e|--eval|-p|--print)\b|\bpython3?(\.exe)?[[:space:]]+-c\b|\bperl[[:space:]]+-[A-Za-z]*e\b|\bruby[[:space:]]+-e\b|\bdeno[[:space:]]+eval\b|\b(pwsh|powershell)(\.exe)?[[:space:]]+(-c|-Command)\b)'
+if [[ -n "$paths" && "$cmd" =~ $inline_re ]] && [[ "$cmd" =~ [[:space:]\"\'=\(\`,](\./)?${paths} ]]; then
+  aes_block "an inline script (node -e, python -c…) that names a path this role cannot touch: the hooks cannot see what it writes. Use Edit/Write to change files, Read or cat to read them. Command: $cmd"
+fi
 exit 0

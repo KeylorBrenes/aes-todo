@@ -166,10 +166,15 @@ case "$cmd" in
   run)
     [[ -n "$branch" && "${3:-}" == "--" ]] || { echo "Usage: aes-wt.sh run <branch> -- <cmd…>" >&2; exit 2; }
     shift 3
+    # It closes the worktree only if it opened it (2.6.3): one the orchestrator had open, with its work in
+    # progress, stays open (aes-todo CH-009).
+    was_open=0
+    clean_leftover "$(wt_path "$branch")"
+    [[ -d "$(wt_path "$branch")" ]] && was_open=1
     path=$("$0" open "$branch")
     status=0
     (cd "$path" && "$@") || status=$?
-    "$0" close "$branch" || status=1
+    if (( ! was_open )); then "$0" close "$branch" || status=1; fi
     exit $status
     ;;
   delegate)

@@ -25,7 +25,10 @@ const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? (ar
 const flag = (name) => args.includes(`--${name}`);
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-const read = (p) => { try { return fs.readFileSync(path.join(root, p), 'utf8'); } catch { return ''; } };
+// The run data (.aes/, not in git) lives in the main checkout, also when this runs in a worktree such as
+// the close's (2.6.3, aes-todo CH-009); docs/ is written where it runs.
+const main = path.resolve(execFileSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim(), '..');
+const read = (p) => { try { return fs.readFileSync(path.join(p.startsWith('.aes/') ? main : root, p), 'utf8'); } catch { return ''; } };
 const env = read('.claude/aes.env');
 const lang = env.match(/^AES_LANG="?(es|en)/m)?.[1] ?? 'en';
 const T = {
@@ -41,7 +44,7 @@ const hm = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.
 const stamp = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 // --- OpenCode runs ---------------------------------------------------------------------------------
-const runsDir = path.join(root, '.aes/runs');
+const runsDir = path.join(main, '.aes/runs');
 const runs = [];
 if (fs.existsSync(runsDir)) {
   for (const dir of fs.readdirSync(runsDir)) {
@@ -85,8 +88,8 @@ for (const line of read('.aes/costs.csv').split('\n').slice(1)) {
 const ci = [];
 if (flag('ci')) {
   try {
-    const gh = fs.existsSync(path.join(root, '.claude/scripts/agent-gh.sh')) ? ['bash', ['.claude/scripts/agent-gh.sh']] : ['gh', []];
-    const outJson = execFileSync(gh[0], [...gh[1], 'run', 'list', '--limit', '200', '--json', 'headBranch,createdAt,updatedAt,conclusion,event'], { cwd: root, encoding: 'utf8' });
+    const gh = fs.existsSync(path.join(main, '.claude/scripts/agent-gh.sh')) ? ['bash', ['.claude/scripts/agent-gh.sh']] : ['gh', []];
+    const outJson = execFileSync(gh[0], [...gh[1], 'run', 'list', '--limit', '200', '--json', 'headBranch,createdAt,updatedAt,conclusion,event'], { cwd: main, encoding: 'utf8' });
     for (const r of JSON.parse(outJson)) {
       if (!new RegExp(`(^|/)${id}(/|-|$)`).test(r.headBranch ?? '')) continue;
       ci.push({ branch: r.headBranch, ms: new Date(r.updatedAt) - new Date(r.createdAt), conclusion: r.conclusion });
