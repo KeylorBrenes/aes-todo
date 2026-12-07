@@ -504,6 +504,25 @@ describe('SignInForm: cuenta regresiva', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(lockout(29));
   });
 
+  it('el envío con un campo vacío también vacía el anuncio del final', async () => {
+    const fetchMock = stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 1 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    advance(1000);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(finishRegion().textContent).toBe(WAIT_OVER);
+
+    fireEvent.change(fields().password, { target: { value: '' } });
+    fireEvent.click(loginButton());
+
+    expect(finishRegion().textContent).toBe('');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('un fallo del servidor reemplaza la cuenta, conserva lo escrito y no anuncia un final', async () => {
     stubResponses([
       jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 2 } }, 429),
