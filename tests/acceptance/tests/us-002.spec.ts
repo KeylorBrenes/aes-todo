@@ -8,6 +8,7 @@ import {
   expectNoHorizontalScroll,
   tabTo,
 } from '../support/screen';
+import { LOCKOUT_TEXT, lockoutText, parseLockoutSeconds } from '../support/lockout';
 import {
   LOWER_USERNAME,
   PASSWORD,
@@ -46,20 +47,6 @@ async function postSession(
   password: string,
 ): Promise<Response> {
   return api.post(SESSION_PATH, { data: { username, password } });
-}
-
-const LOCKOUT_TEXT = /^Demasiados intentos fallidos\. Se puede intentar de nuevo en (\d+) segundos?\.$/;
-
-function parseLockoutSeconds(text: string): number {
-  const match = text.match(LOCKOUT_TEXT);
-  expect(match, `el aviso de bloqueo no sigue el contrato: «${text}»`).not.toBeNull();
-  return Number(match![1]);
-}
-
-function lockoutText(seconds: number): string {
-  return `Demasiados intentos fallidos. Se puede intentar de nuevo en ${seconds} segundo${
-    seconds === 1 ? '' : 's'
-  }.`;
 }
 
 test(
@@ -372,8 +359,13 @@ test(
   { tag: ['@US-002', '@US-002-AC-05'] },
   async ({ page }) => {
     await createAccount();
+    // Con el reloj detenido (install no lo detiene: se usa pauseAt), el número que se
+    // muestra es exactamente el que responde el servidor: la comprobación no depende de
+    // mirar antes de que pase un segundo (US-025).
+    await page.clock.install({ time: new Date('2026-12-07T12:00:00.000Z') });
     await page.goto('/');
     await expect(loginHeading(page)).toBeVisible();
+    await page.clock.pauseAt(new Date('2026-12-07T12:00:01.000Z'));
     await usernameField(page).fill(USERNAME);
 
     let retryAfter = 1;
@@ -410,7 +402,7 @@ test.describe('AC-05 con LOGIN_LOCKOUT_SECONDS=4', () => {
   test.use({ loginLockoutSeconds: 4 });
 
   test(
-    'AC-05 el aviso dice cuánto falta, no se actualiza solo y, pasado el tiempo, se entra con la contraseña correcta',
+    'AC-05 el aviso dice cuánto falta y, pasado el tiempo, se entra con la contraseña correcta',
     { tag: ['@US-002', '@US-002-AC-05'] },
     async ({ page }) => {
       await createAccount();
@@ -430,9 +422,9 @@ test.describe('AC-05 con LOGIN_LOCKOUT_SECONDS=4', () => {
       expect(first).toBeGreaterThanOrEqual(1);
       expect(first).toBeLessThanOrEqual(4);
 
-      // El número no se actualiza solo.
+      // Deja pasar algo más de un segundo antes de reintentar, para que el servidor devuelva
+      // menos tiempo del que mostró al principio.
       await page.waitForTimeout(1_200);
-      expect(parseLockoutSeconds((await alert.textContent()) ?? '')).toBe(first);
 
       // Otro intento antes de tiempo, con la contraseña correcta, vuelve a mostrar el tiempo restante.
       expect((await submitLogin(page, PASSWORD)).status()).toBe(429);
