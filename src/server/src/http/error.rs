@@ -5,8 +5,6 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
-use crate::domain::account::FieldErrors;
-
 /// Error uniforme de la API: `{"error":{"code","message"}}`, con `fields` solo en
 /// `validation_failed`.
 pub struct ApiError {
@@ -63,13 +61,8 @@ impl ApiError {
         )
     }
 
-    /// 400 con `fields` solo para los campos que fallaron.
-    pub fn validation_failed(errors: &FieldErrors) -> Self {
-        let fields = [("username", errors.username), ("password", errors.password)]
-            .into_iter()
-            .filter_map(|(field, code)| code.map(|code| (field, code)))
-            .collect();
-
+    /// 400 con `fields` (campo → código) solo para los campos que fallaron.
+    pub fn validation_failed(fields: BTreeMap<&'static str, &'static str>) -> Self {
         Self {
             fields: Some(fields),
             ..Self::new(
