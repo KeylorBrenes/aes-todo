@@ -1,4 +1,5 @@
 import {
+  type APIRequestContext,
   expect,
   request as playwrightRequest,
   type Locator,
@@ -34,6 +35,16 @@ export async function createAccount(
   } finally {
     await api.dispose();
   }
+}
+
+/** Inicia sesión por la API (contrato de US-002) y devuelve el cliente con su cookie. */
+export async function apiLogin(): Promise<APIRequestContext> {
+  const api = await newApiContext();
+  const response: Response = await api.post(SESSION_PATH, {
+    data: { username: USERNAME, password: PASSWORD },
+  });
+  expect(response.status(), 'la prueba necesita la sesión iniciada').toBe(200);
+  return api;
 }
 
 export function loginHeading(page: Page): Locator {

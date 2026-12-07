@@ -31,6 +31,8 @@ export type AppHandle = {
   dbPath: string;
   /** Carpeta de la web compilada que entrega el servidor. */
   webDist: string;
+  /** Registro del servidor (salida estándar y de error) escrito hasta ahora en esta prueba. */
+  logs: () => string;
 };
 
 type Server = {
@@ -232,7 +234,7 @@ export const test = base.extend<AppOptions & { app: AppHandle }>({
       const server: Server = { child, tempDir };
       try {
         await waitForHealth(child, getLogs, STARTUP_TIMEOUT_MS);
-        await use({ dbPath, webDist });
+        await use({ dbPath, webDist, logs: getLogs });
       } finally {
         await stopServer(server.child);
         try {
