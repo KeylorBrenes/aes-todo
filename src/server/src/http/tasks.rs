@@ -1,0 +1,76 @@
+use std::collections::BTreeMap;
+
+use axum::Json;
+use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+
+use super::AppState;
+use super::error::ApiError;
+use super::signed_in::SignedIn;
+use crate::domain::task::{Task, TaskText, TaskTextError};
+use crate::store::task;
+
+#[derive(Deserialize)]
+pub(crate) struct CreateTaskBody {
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct TaskBody {
+    id: i64,
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct TaskListBody {
+    tasks: Vec<TaskBody>,
+}
+
+impl From<Task> for TaskBody {
+    fn from(task: Task) -> Self {
+        Self {
+            id: task.id,
+            text: task.text,
+        }
+    }
+}
+
+/// `GET /api/tasks`: las tareas, la más reciente primero.
+pub(crate) async fn list_tasks(
+    _: SignedIn,
+    State(state): State<AppState>,
+) -> Result<Json<TaskListBody>, ApiError> {
+    let tasks = task::list(&state.pool).await.map_err(|error| {
+        tracing::error!(%error, "no se pudieron consultar las tareas");
+        ApiError::database_unavailable("La base de datos no responde")
+    })?;
+
+    Ok(Json(TaskListBody {
+        tasks: tasks.into_iter().map(TaskBody::from).collect(),
+    }))
+}
+
+/// `POST /api/tasks`: guarda una tarea con el texto normalizado.
+pub(crate) async fn create_task(
+    _: SignedIn,
+    State(state): State<AppState>,
+    body: Result<Json<CreateTaskBody>, JsonRejection>,
+) -> Result<(StatusCode, Json<TaskBody>), ApiError> {
+    let Json(body) = body.map_err(|_| ApiError::invalid_body())?;
+    let text = TaskText::parse(&body.text).map_err(|error| {
+        let code = match error {
+            TaskTextError::Required => "required",
+            TaskTextError::TooLong => "length",
+        };
+        ApiError::validation_failed(BTreeMap::from([("text", code)]))
+    })?;
+
+    let created = task::create(&state.pool, &text).await.map_err(|error| {
+        tracing::error!(%error, "no se pudo guardar la tarea");
+        ApiError::database_unavailable("La base de datos no responde")
+    })?;
+
+    Ok((StatusCode::CREATED, Json(TaskBody::from(created))))
+}

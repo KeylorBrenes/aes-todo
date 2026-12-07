@@ -4,6 +4,8 @@ mod health;
 pub mod login;
 mod session;
 mod session_cookie;
+mod signed_in;
+mod tasks;
 
 use std::path::PathBuf;
 
@@ -23,8 +25,8 @@ pub struct AppState {
     pub login: LoginPolicy,
 }
 
-/// Construye el router: `/api/health`, `/api/session`, `/api/account`, el 404 uniforme de
-/// `/api/*` y la web compilada.
+/// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`, el 404
+/// uniforme de `/api/*` y la web compilada.
 pub fn app(state: AppState) -> Router {
     let index = state.web_dist.join("index.html");
     let assets = ServeDir::new(&state.web_dist).fallback(ServeFile::new(index));
@@ -37,6 +39,7 @@ pub fn app(state: AppState) -> Router {
                 .delete(session::sign_out),
         )
         .route("/account", post(account::create_account))
+        .route("/tasks", get(tasks::list_tasks).post(tasks::create_task))
         .fallback(api_not_found)
         .method_not_allowed_fallback(api_method_not_allowed);
 

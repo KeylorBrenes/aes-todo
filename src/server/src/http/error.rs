@@ -89,6 +89,15 @@ impl ApiError {
         )
     }
 
+    /// 401 para quien pide un recurso que exige sesión sin traer una válida.
+    pub fn unauthorized() -> Self {
+        Self::new(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "Hay que iniciar sesión",
+        )
+    }
+
     /// 401 igual para usuario incorrecto, contraseña incorrecta y cuenta inexistente.
     pub fn invalid_credentials() -> Self {
         Self::new(
