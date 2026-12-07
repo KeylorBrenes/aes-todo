@@ -16,6 +16,9 @@
 #   dev → main        release: gate (no exemptions) + main contained in dev + full regression
 #   main → dev        back-merge: full regression
 #   push to dev/main  build/test + regression + gate report (and on dev, a warning if main is not contained)
+#   merge queue       the same as a push to its target (only in repositories with a queue, 2.7)
+#   every PR          its "Depends on: #N" PRs merged first; its approvals kept only while its own changes
+#                     are the same (2.7, ci/aes-own-diff.sh)
 #
 # The ci/ scripts are ALWAYS taken from the target branch (dev or main), never from the PR's branch.
 # The section marked "STACK" is the project's: its stack lives in ci/stack.sh and .github/actions/aes-stack (Rust + React).
@@ -24,9 +27,12 @@ name: aes
 on:
   pull_request:
     branches: [main, dev]
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]   # edited: its "Depends on" line
   push:
     branches: [main, dev]
+  # GitHub's merge queue, when the repository has one (an organization's, 2.7): the queue runs this check on
+  # each group before merging it. Without a queue this event never comes (aes-flow.yml does its work).
+  merge_group:
 
 permissions:
   contents: read
@@ -65,7 +71,7 @@ jobs:
           if [[ "$HEAD_BRANCH" == dev && "$TARGET" == main ]]; then SCRIPTS=origin/dev; fi
           echo "AES scripts from $SCRIPTS."
           mkdir -p "$RUNNER_TEMP/aes"
-          for f in aes-ctx.sh aes-guard.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs stack-check.sh ecosystems.tsv; do
+          for f in aes-ctx.sh aes-own-diff.sh aes-guard.sh defect-gate.sh run-verify.sh label-approver.sh red-check.mjs ocr-review.sh ocr-report.mjs stack-check.sh ecosystems.tsv; do
             if git cat-file -e "$SCRIPTS:ci/$f" 2>/dev/null; then
               git show "$SCRIPTS:ci/$f" > "$RUNNER_TEMP/aes/$f"
             elif [[ -f "ci/$f" ]]; then
@@ -84,7 +90,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_BRANCH: ${{ github.head_ref }}
-          TARGET: ${{ github.base_ref || github.ref_name }}
+          TARGET: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
         run: |
           BASE="$AES_BASE" bash "$AES_CI/aes-ctx.sh" | tee -a "$GITHUB_OUTPUT"
 
@@ -111,6 +117,46 @@ jobs:
             echo "::warning::main has commits dev does not have. A back-merge main → dev is missing (AES 07 §9); the next release will fail until it is done."
           fi
 
+      # The human's review approval is the acceptance and turns on the automatic merge (2.7, aes-flow.yml).
+      # It holds while the PR's own changes are the same: bringing dev in keeps it, a new change of the
+      # PR's drops it. AES does this instead of GitHub's "dismiss stale approvals", which would also drop it
+      # on every update of the branch (setup-repo turns that one off).
+      - name: Approvals hold only for the changes they saw
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          if bash "$AES_CI/aes-own-diff.sh" "$BEFORE" "$AFTER" "$AES_BASE"; then echo "Only the target moved: the approvals hold."; exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --jq '.[] | select(.state == "APPROVED") | .id' | while read -r id; do
+            msg="New changes of the PR since this approval (AES 2.7)."; [[ "$AES_LANG" == es ]] && msg="Hay cambios nuevos del PR desde esta aprobación (AES 2.7)."
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews/$id/dismissals" -f message="$msg" -f event=DISMISS --silent \
+              && echo "Approval $id dismissed: the PR's own changes are new."
+          done
+
+      # A PR that needs another one merged first says so in its description ("Depends on: #12" or
+      # "Depende de: #12, #13"): it does not merge before them even if it is approved (2.7).
+      - name: Dependencies merged first
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          deps=$(grep -iE '^[[:space:]]*[-*]?[[:space:]]*\**(depends on|depende de)\**:' <<< "$BODY" | grep -oE '#[0-9]+' | tr -d '#' | sort -u || true)
+          [[ -z "$deps" ]] && { echo "No dependencies."; exit 0; }
+          waiting=""
+          for n in $deps; do
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '.merged' 2>/dev/null)" == true ]] || waiting+=" #$n"
+          done
+          if [[ -n "$waiting" ]]; then
+            if [[ "$AES_LANG" == es ]]; then echo "::error::Este PR depende de${waiting}, que todavía no está integrado: se combina después (AES 2.7)."
+            else echo "::error::This PR depends on${waiting}, not merged yet: it merges after it (AES 2.7)."; fi
+            exit 1
+          fi
+          echo "Dependencies merged:$(printf ' #%s' $deps)."
+
       # ---------- Human approvals ----------
       - name: Invalidate approvals after new commits
         if: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
@@ -124,6 +170,11 @@ jobs:
           BASE_REF: ${{ env.AES_BASE }}
           AES_INLINE_TESTS_RE: ${{ vars.AES_INLINE_TESTS_RE }}
         run: |
+          # 2.7: when the new commits only bring the target in (aes-flow.yml keeps open PRs up to date), the
+          # PR's own changes are the same and every approval holds.
+          if [[ -f "$AES_CI/aes-own-diff.sh" ]] && bash "$AES_CI/aes-own-diff.sh" "$BEFORE" "$AFTER" "$BASE_REF"; then
+            echo "Only the target moved: the approvals hold."; exit 0
+          fi
           # An approval holds for the commits its giver saw. Exceptions: aes:deps-approved is
           # kept if the new commits do not change manifests or lockfiles (the approval covers the
           # same dependencies), and aes:budget-approved if they add little production (AES_BUDGET_KEEP,
