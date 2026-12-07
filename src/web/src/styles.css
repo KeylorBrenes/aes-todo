@@ -105,7 +105,8 @@ body {
   font-weight: 600;
 }
 
-.field input {
+.field input,
+.field textarea {
   width: 100%;
   min-height: 44px;
   padding: 0 16px;
@@ -116,7 +117,13 @@ body {
   font: inherit;
 }
 
-.field input[aria-invalid='true'] {
+.field textarea {
+  padding: 12px 16px;
+  resize: vertical;
+}
+
+.field input[aria-invalid='true'],
+.field textarea[aria-invalid='true'] {
   border-width: 2px;
   border-color: var(--ink);
 }
@@ -137,7 +144,8 @@ body {
   line-height: 1.5;
 }
 
-.status-empty {
+.status-empty,
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
