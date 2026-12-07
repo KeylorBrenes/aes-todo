@@ -1,110 +1,16 @@
 use std::error::Error;
 
-use aes_todo_server::http::login::LoginPolicy;
-use aes_todo_server::http::{AppState, app};
-use aes_todo_server::store;
 use axum::Router;
 use axum::body::Body;
-use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use axum::http::{Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
-use tempfile::TempDir;
 use tower::ServiceExt;
 
-const PASSWORD: &str = "una frase larga y secreta";
-
-/// App recién arrancada sobre una base temporal sin cuenta.
-struct TestApp {
-    router: Router,
-    pool: SqlitePool,
-    _dir: TempDir,
-}
-
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    text: String,
-}
-
-impl Reply {
-    fn json(&self) -> Result<Value, Box<dyn Error>> {
-        Ok(serde_json::from_str(&self.text)?)
-    }
-
-    fn set_cookie(&self) -> Option<&str> {
-        self.headers
-            .get(header::SET_COOKIE)
-            .and_then(|value| value.to_str().ok())
-    }
-}
-
-async fn start() -> Result<TestApp, Box<dyn Error>> {
-    let dir = TempDir::new()?;
-    let db_path = dir.path().join("aes-todo.db");
-    let web_dist = dir.path().join("web");
-    std::fs::create_dir(&web_dist)?;
-    std::fs::write(
-        web_dist.join("index.html"),
-        "<!doctype html><html lang=\"es\"><title>aes-todo</title></html>",
-    )?;
-    let url = format!("sqlite:{}", db_path.display());
-    let pool = store::open(&url).await?;
-    let router = app(AppState {
-        pool: pool.clone(),
-        web_dist,
-        login: LoginPolicy::new(60),
-    });
-
-    Ok(TestApp {
-        router,
-        pool,
-        _dir: dir,
-    })
-}
-
-async fn request(
-    router: &Router,
-    method: Method,
-    uri: &str,
-    content_type: Option<&str>,
-    cookie: Option<&str>,
-    body: String,
-) -> Result<Reply, Box<dyn Error>> {
-    let mut builder = Request::builder().method(method).uri(uri);
-    if let Some(content_type) = content_type {
-        builder = builder.header(header::CONTENT_TYPE, content_type);
-    }
-    if let Some(cookie) = cookie {
-        builder = builder.header(header::COOKIE, cookie);
-    }
-    let response = router
-        .clone()
-        .oneshot(builder.body(Body::from(body))?)
-        .await?;
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = response.into_body().collect().await?.to_bytes();
-
-    Ok(Reply {
-        status,
-        headers,
-        text: String::from_utf8(bytes.to_vec())?,
-    })
-}
-
-async fn get_session(router: &Router, cookie: Option<&str>) -> Result<Reply, Box<dyn Error>> {
-    request(
-        router,
-        Method::GET,
-        "/api/session",
-        None,
-        cookie,
-        String::new(),
-    )
-    .await
-}
+mod common;
+use common::{PASSWORD, Reply, credentials, get_session, send, session_rows, start};
 
 async fn post_account(router: &Router, body: Value) -> Result<Reply, Box<dyn Error>> {
     post_raw(router, Some("application/json"), body.to_string()).await
@@ -115,7 +21,7 @@ async fn post_raw(
     content_type: Option<&str>,
     body: String,
 ) -> Result<Reply, Box<dyn Error>> {
-    request(
+    send(
         router,
         Method::POST,
         "/api/account",
@@ -126,27 +32,8 @@ async fn post_raw(
     .await
 }
 
-fn credentials(username: &str, password: &str) -> Value {
-    json!({ "username": username, "password": password })
-}
-
-fn session_cookie_pair(reply: &Reply) -> Result<String, Box<dyn Error>> {
-    let set_cookie = reply.set_cookie().ok_or("falta Set-Cookie")?;
-    let pair = set_cookie.split(';').next().ok_or("Set-Cookie vacío")?;
-
-    Ok(pair.to_string())
-}
-
 async fn account_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
     let total = sqlx::query_scalar("SELECT COUNT(*) FROM account")
-        .fetch_one(pool)
-        .await?;
-
-    Ok(total)
-}
-
-async fn session_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
-    let total = sqlx::query_scalar("SELECT COUNT(*) FROM session")
         .fetch_one(pool)
         .await?;
 
@@ -186,7 +73,7 @@ async fn session_with_account_and_no_cookie_has_no_user() -> Result<(), Box<dyn 
 async fn session_with_a_valid_cookie_returns_the_username() -> Result<(), Box<dyn Error>> {
     let app = start().await?;
     let created = post_account(&app.router, credentials("Ana", PASSWORD)).await?;
-    let cookie = session_cookie_pair(&created)?;
+    let cookie = created.cookie_pair()?;
 
     let reply = get_session(&app.router, Some(&cookie)).await?;
 
@@ -203,7 +90,7 @@ async fn session_finds_the_cookie_among_others_and_in_several_headers() -> Resul
 {
     let app = start().await?;
     let created = post_account(&app.router, credentials("ana", PASSWORD)).await?;
-    let pair = session_cookie_pair(&created)?;
+    let pair = created.cookie_pair()?;
 
     let among_others = format!("tema=oscuro; {pair} ;otra=1");
     let reply = get_session(&app.router, Some(&among_others)).await?;
@@ -273,7 +160,7 @@ async fn creating_the_account_returns_201_the_lowercase_username_and_the_session
 
     assert_eq!(reply.status, StatusCode::CREATED, "cuerpo: {}", reply.text);
     assert_eq!(reply.json()?, json!({ "username": "ana.perez" }));
-    let set_cookie = reply.set_cookie().ok_or("falta Set-Cookie")?;
+    let set_cookie = reply.header(header::SET_COOKIE).ok_or("falta Set-Cookie")?;
     assert!(set_cookie.starts_with("aes_session="), "{set_cookie}");
     assert!(
         set_cookie.ends_with("; HttpOnly; SameSite=Strict; Path=/"),
@@ -299,7 +186,7 @@ async fn the_account_stores_an_argon2id_hash_and_the_session_stores_only_the_tok
     assert!(password_hash.starts_with("$argon2id$"), "{password_hash}");
     assert!(!password_hash.contains(PASSWORD));
 
-    let pair = session_cookie_pair(&reply)?;
+    let pair = reply.cookie_pair()?;
     let token = pair
         .strip_prefix("aes_session=")
         .ok_or("cookie sin nombre")?;
@@ -325,7 +212,7 @@ async fn invalid_username_returns_400_with_only_that_field() -> Result<(), Box<d
     assert_eq!(body["error"]["fields"], json!({ "username": "invalid" }));
     assert_eq!(account_rows(&app.pool).await?, 0);
     assert_eq!(session_rows(&app.pool).await?, 0);
-    assert_eq!(reply.set_cookie(), None);
+    assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
 
@@ -403,7 +290,7 @@ async fn a_second_account_gets_409_and_the_existing_one_does_not_change()
 
     assert_eq!(reply.status, StatusCode::CONFLICT);
     assert_eq!(reply.json()?["error"]["code"], "account_exists");
-    assert_eq!(reply.set_cookie(), None);
+    assert_eq!(reply.header(header::SET_COOKIE), None);
     let after: (String, String) =
         sqlx::query_as("SELECT username, password_hash FROM account WHERE id = 1")
             .fetch_one(&app.pool)
@@ -520,7 +407,7 @@ async fn the_two_routes_reject_other_methods_with_the_uniform_error() -> Result<
     ];
 
     for (method, uri) in cases {
-        let reply = request(&app.router, method.clone(), uri, None, None, String::new()).await?;
+        let reply = send(&app.router, method.clone(), uri, None, None, String::new()).await?;
 
         assert_eq!(
             reply.status,
@@ -538,7 +425,7 @@ async fn the_two_routes_with_a_trailing_slash_return_the_uniform_not_found()
     let app = start().await?;
 
     for uri in ["/api/session/", "/api/account/"] {
-        let reply = request(&app.router, Method::GET, uri, None, None, String::new()).await?;
+        let reply = send(&app.router, Method::GET, uri, None, None, String::new()).await?;
 
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{uri}");
         assert_eq!(reply.json()?["error"]["code"], "not_found");

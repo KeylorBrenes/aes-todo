@@ -1,136 +1,17 @@
 use std::error::Error;
 use std::time::Duration;
 
-use aes_todo_server::http::login::LoginPolicy;
-use aes_todo_server::http::{AppState, app};
-use aes_todo_server::store;
 use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use http_body_util::BodyExt;
+use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
-use tempfile::TempDir;
-use tower::ServiceExt;
 
-const PASSWORD: &str = "una frase larga y secreta";
+mod common;
+use common::{
+    LOCKOUT_SECONDS, PASSWORD, Reply, credentials, get_session, send, sign_in, start,
+    start_with_account,
+};
+
 const WRONG_PASSWORD: &str = "otra frase larga y distinta";
-const LOCKOUT_SECONDS: u64 = 60;
-
-/// App recién arrancada sobre una base temporal sin cuenta.
-struct TestApp {
-    router: Router,
-    pool: SqlitePool,
-    _dir: TempDir,
-}
-
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    text: String,
-}
-
-impl Reply {
-    fn json(&self) -> Result<Value, Box<dyn Error>> {
-        Ok(serde_json::from_str(&self.text)?)
-    }
-
-    fn header(&self, name: header::HeaderName) -> Option<&str> {
-        self.headers.get(name).and_then(|value| value.to_str().ok())
-    }
-
-    fn cookie_pair(&self) -> Result<String, Box<dyn Error>> {
-        let set_cookie = self.header(header::SET_COOKIE).ok_or("falta Set-Cookie")?;
-        let pair = set_cookie.split(';').next().ok_or("Set-Cookie vacío")?;
-
-        Ok(pair.to_string())
-    }
-}
-
-async fn start(lockout_seconds: u64) -> Result<TestApp, Box<dyn Error>> {
-    let dir = TempDir::new()?;
-    let db_path = dir.path().join("aes-todo.db");
-    let web_dist = dir.path().join("web");
-    std::fs::create_dir(&web_dist)?;
-    std::fs::write(
-        web_dist.join("index.html"),
-        "<!doctype html><html lang=\"es\"><title>aes-todo</title></html>",
-    )?;
-    let url = format!("sqlite:{}", db_path.display());
-    let pool = store::open(&url).await?;
-    let router = app(AppState {
-        pool: pool.clone(),
-        web_dist,
-        login: LoginPolicy::new(lockout_seconds),
-    });
-
-    Ok(TestApp {
-        router,
-        pool,
-        _dir: dir,
-    })
-}
-
-/// App con la cuenta `ana` ya creada; devuelve también la cookie de la creación.
-async fn start_with_account(lockout_seconds: u64) -> Result<(TestApp, String), Box<dyn Error>> {
-    let app = start(lockout_seconds).await?;
-    let created = send(
-        &app.router,
-        Method::POST,
-        "/api/account",
-        Some("application/json"),
-        None,
-        credentials("ana", PASSWORD).to_string(),
-    )
-    .await?;
-    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
-    let cookie = created.cookie_pair()?;
-
-    Ok((app, cookie))
-}
-
-async fn send(
-    router: &Router,
-    method: Method,
-    uri: &str,
-    content_type: Option<&str>,
-    cookie: Option<&str>,
-    body: String,
-) -> Result<Reply, Box<dyn Error>> {
-    let mut builder = Request::builder().method(method).uri(uri);
-    if let Some(content_type) = content_type {
-        builder = builder.header(header::CONTENT_TYPE, content_type);
-    }
-    if let Some(cookie) = cookie {
-        builder = builder.header(header::COOKIE, cookie);
-    }
-    let response = router
-        .clone()
-        .oneshot(builder.body(Body::from(body))?)
-        .await?;
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = response.into_body().collect().await?.to_bytes();
-
-    Ok(Reply {
-        status,
-        headers,
-        text: String::from_utf8(bytes.to_vec())?,
-    })
-}
-
-fn credentials(username: &str, password: &str) -> Value {
-    json!({ "username": username, "password": password })
-}
-
-async fn sign_in(router: &Router, username: &str, password: &str) -> Result<Reply, Box<dyn Error>> {
-    sign_in_raw(
-        router,
-        Some("application/json"),
-        credentials(username, password).to_string(),
-    )
-    .await
-}
 
 async fn sign_in_raw(
     router: &Router,
@@ -149,15 +30,7 @@ async fn sign_in_raw(
 }
 
 async fn session_username(router: &Router, cookie: &str) -> Result<Value, Box<dyn Error>> {
-    let reply = send(
-        router,
-        Method::GET,
-        "/api/session",
-        None,
-        Some(cookie),
-        String::new(),
-    )
-    .await?;
+    let reply = get_session(router, Some(cookie)).await?;
 
     Ok(reply.json()?["username"].clone())
 }
@@ -187,7 +60,7 @@ async fn correct_credentials_with_an_uppercase_username_return_200_and_a_session
 
 #[tokio::test]
 async fn a_non_ascii_lookalike_of_the_username_gets_401() -> Result<(), Box<dyn Error>> {
-    let app = start(LOCKOUT_SECONDS).await?;
+    let app = start().await?;
     let created = send(
         &app.router,
         Method::POST,
@@ -266,7 +139,7 @@ async fn wrong_username_wrong_password_empty_fields_and_no_account_get_the_same_
         let app = if has_account {
             start_with_account(LOCKOUT_SECONDS).await?.0
         } else {
-            start(LOCKOUT_SECONDS).await?
+            start().await?
         };
         let reply = sign_in(&app.router, username, password).await?;
 
@@ -295,7 +168,7 @@ async fn wrong_username_wrong_password_empty_fields_and_no_account_get_the_same_
 
 #[tokio::test]
 async fn attempts_without_an_account_never_lock() -> Result<(), Box<dyn Error>> {
-    let app = start(LOCKOUT_SECONDS).await?;
+    let app = start().await?;
 
     for _ in 0..6 {
         let reply = sign_in(&app.router, "ana", PASSWORD).await?;
