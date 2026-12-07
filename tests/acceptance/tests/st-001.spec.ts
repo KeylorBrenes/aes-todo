@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/app';
+import { tabTo } from '../support/screen';
 
 // Pruebas del lote de estabilización ST-001. Solo usan el contrato de la pantalla
 // (roles, textos y DESIGN.md): el aviso es role=alert, el estado es role=status y el
@@ -75,16 +76,6 @@ async function titleGap(page: Page, target: 'alert' | 'status'): Promise<number>
   return result!.gap;
 }
 
-/** Lleva el foco al control con Tab, como el dueño que navega con el teclado. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let press = 0; press < 10; press += 1) {
-    const focused = await target.evaluate((el) => el === document.activeElement);
-    if (focused) return;
-    await page.keyboard.press('Tab');
-  }
-  await expect(target).toBeFocused();
-}
-
 test(
   'BUG-001 el anillo de foco del estado, al navegar con teclado, es el de DESIGN.md (3 px de --action)',
   { tag: ['@ST-001', '@BUG-001'] },
@@ -96,7 +87,7 @@ test(
     // El servidor vuelve: llegar a «Reintentar» con Tab y activarlo con Enter.
     await page.unroute('**/api/health');
     const retry = page.getByRole('button', { name: 'Reintentar', exact: true });
-    await tabTo(page, retry);
+    await tabTo(page, retry, 10);
     await page.keyboard.press('Enter');
 
     const status = page.getByRole('status');
@@ -194,7 +185,7 @@ test(
 
     holding = true;
     const retry = page.getByRole('button', { name: 'Reintentar', exact: true });
-    await tabTo(page, retry);
+    await tabTo(page, retry, 10);
     await page.keyboard.press('Enter');
 
     const status = page.getByRole('status');
@@ -226,7 +217,7 @@ test(
 
     holding = true;
     const retry = page.getByRole('button', { name: 'Reintentar', exact: true });
-    await tabTo(page, retry);
+    await tabTo(page, retry, 10);
     await page.keyboard.press('Enter');
 
     const status = page.getByRole('status');

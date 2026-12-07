@@ -1,15 +1,7 @@
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../fixtures/app';
-
-// Etiquetas WCAG 2.2 AA acordadas en el contrato de EN-001 (AC-05).
-const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-
-function describeViolations(violations: { id: string; help: string; nodes: unknown[] }[]): string {
-  return violations
-    .map((v) => `${v.id} (${v.nodes.length} nodo(s)): ${v.help}`)
-    .join('\n');
-}
+import { WCAG_22_AA, describeViolations, expectNoHorizontalScroll } from '../support/screen';
 
 test(
   'AC-01 la app muestra el nombre y «Conectado con el servidor» al abrirla',
@@ -102,17 +94,6 @@ test(
     await expect(page.getByRole('heading', { level: 1, name: 'aes-todo', exact: true })).toBeVisible();
     await expect(page.getByRole('status')).toHaveText('Conectado con el servidor');
 
-    const widths = await page.evaluate(() => ({
-      viewport: document.documentElement.clientWidth,
-      document: document.documentElement.scrollWidth,
-      body: document.body.scrollWidth,
-    }));
-
-    expect(widths.document, `scrollWidth ${widths.document} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-      widths.viewport,
-    );
-    expect(widths.body, `body.scrollWidth ${widths.body} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-      widths.viewport,
-    );
+    await expectNoHorizontalScroll(page);
   },
 );

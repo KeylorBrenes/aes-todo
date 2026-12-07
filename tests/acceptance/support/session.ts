@@ -1,0 +1,80 @@
+import {
+  expect,
+  request as playwrightRequest,
+  type Locator,
+  type Page,
+  type Response,
+} from '@playwright/test';
+import { BASE_URL } from '../fixtures/app';
+
+// Helpers de cuenta y sesión compartidos por las suites de aceptación. Mismos
+// comportamientos que las copias que había en cada archivo (CH-009, AC-01).
+
+/** Credenciales de la cuenta que usan US-002 y US-003. */
+export const USERNAME = 'Keylor';
+export const LOWER_USERNAME = USERNAME.toLowerCase();
+export const PASSWORD = 'Una frase larga 123';
+
+export const SESSION_PATH = '/api/session';
+
+/** Cliente HTTP sin cookies de sesión: simula a quien llega sin sesión iniciada. */
+export function newApiContext(extraHeaders?: Record<string, string>) {
+  return playwrightRequest.newContext({ baseURL: BASE_URL, extraHTTPHeaders: extraHeaders });
+}
+
+/** Crea la cuenta única antes de la prueba, desde un cliente aparte (contrato de US-001). */
+export async function createAccount(
+  username: string = USERNAME,
+  password: string = PASSWORD,
+): Promise<void> {
+  const api = await newApiContext();
+  try {
+    const created = await api.post('/api/account', { data: { username, password } });
+    expect(created.status(), 'la prueba necesita la cuenta ya creada').toBe(201);
+  } finally {
+    await api.dispose();
+  }
+}
+
+export function loginHeading(page: Page): Locator {
+  return page.getByRole('heading', { name: 'Iniciar sesión' });
+}
+export function usernameField(page: Page): Locator {
+  return page.getByLabel('Usuario', { exact: true });
+}
+export function passwordField(page: Page): Locator {
+  return page.getByLabel('Contraseña', { exact: true });
+}
+export function showPasswordButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Mostrar contraseña', exact: true });
+}
+export function loginButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Iniciar sesión', exact: true });
+}
+export function sessionText(page: Page): Locator {
+  return page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true });
+}
+
+/** Pulsa «Iniciar sesión» con la contraseña indicada y devuelve la respuesta del POST. */
+export async function submitLogin(page: Page, password: string): Promise<Response> {
+  await passwordField(page).fill(password);
+  const response = page.waitForResponse(
+    (candidate) =>
+      new URL(candidate.url()).pathname === SESSION_PATH &&
+      candidate.request().method() === 'POST',
+  );
+  await loginButton(page).click();
+  return response;
+}
+
+/** Entra con las credenciales indicadas y espera a ver la sesión iniciada. */
+export async function signIn(
+  page: Page,
+  username: string = USERNAME,
+  password: string = PASSWORD,
+): Promise<void> {
+  await usernameField(page).fill(username);
+  const response = await submitLogin(page, password);
+  expect(response.status()).toBe(200);
+  await expect(sessionText(page)).toBeVisible();
+}

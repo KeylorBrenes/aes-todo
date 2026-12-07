@@ -1,12 +1,29 @@
 import AxeBuilder from '@axe-core/playwright';
-import {
-  request as playwrightRequest,
-  type APIRequestContext,
-  type Locator,
-  type Page,
-  type Response,
-} from '@playwright/test';
+import { type APIRequestContext, type Response } from '@playwright/test';
 import { test, expect, BASE_URL } from '../fixtures/app';
+import {
+  WCAG_22_AA,
+  describeViolations,
+  escapeRegExp,
+  expectNoHorizontalScroll,
+  tabTo,
+} from '../support/screen';
+import {
+  LOWER_USERNAME,
+  PASSWORD,
+  SESSION_PATH,
+  USERNAME,
+  createAccount,
+  loginButton,
+  loginHeading,
+  newApiContext,
+  passwordField,
+  sessionText,
+  showPasswordButton,
+  signIn as login,
+  submitLogin,
+  usernameField,
+} from '../support/session';
 
 // Pruebas de aceptación de US-002. Hablan con la app solo a través del contrato de
 // interfaz de specs/US-002/plan.md: los códigos y cuerpos de POST /api/session y los
@@ -15,47 +32,13 @@ import { test, expect, BASE_URL } from '../fixtures/app';
 // Cada prueba parte de una cuenta ya creada por la API desde un cliente aparte, sin
 // sesión en el navegador de la prueba, y usa solo sus propios datos.
 
-// Etiquetas WCAG 2.2 AA acordadas en el contrato de EN-001 (AC-05).
-const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-
 // Textos del contrato de interfaz de US-002 (specs/US-002/plan.md).
 const USER_ERROR = 'Escribir el usuario.';
 const PASSWORD_ERROR = 'Escribir la contraseña.';
 const CREDENTIALS_ERROR = 'Usuario o contraseña incorrectos.';
 const FAILURE_ALERT = 'No se pudo iniciar sesión. Intentar de nuevo.';
 
-const USERNAME = 'Keylor';
-const LOWER_USERNAME = USERNAME.toLowerCase();
-const PASSWORD = 'Una frase larga 123';
 const WRONG_PASSWORD = 'otra frase larga 456';
-
-const SESSION_PATH = '/api/session';
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function describeViolations(violations: { id: string; help: string; nodes: unknown[] }[]): string {
-  return violations
-    .map((v) => `${v.id} (${v.nodes.length} nodo(s)): ${v.help}`)
-    .join('\n');
-}
-
-/** Cliente HTTP sin cookies de sesión: simula a quien llega sin sesión iniciada. */
-function newApiContext() {
-  return playwrightRequest.newContext({ baseURL: BASE_URL });
-}
-
-/** Crea la cuenta única antes de la prueba, desde un cliente aparte (contrato de US-001). */
-async function createAccount(username = USERNAME, password = PASSWORD): Promise<void> {
-  const api = await newApiContext();
-  try {
-    const created = await api.post('/api/account', { data: { username, password } });
-    expect(created.status(), 'la prueba necesita la cuenta ya creada').toBe(201);
-  } finally {
-    await api.dispose();
-  }
-}
 
 async function postSession(
   api: APIRequestContext,
@@ -63,45 +46,6 @@ async function postSession(
   password: string,
 ): Promise<Response> {
   return api.post(SESSION_PATH, { data: { username, password } });
-}
-
-function loginHeading(page: Page): Locator {
-  return page.getByRole('heading', { name: 'Iniciar sesión' });
-}
-function usernameField(page: Page): Locator {
-  return page.getByLabel('Usuario', { exact: true });
-}
-function passwordField(page: Page): Locator {
-  return page.getByLabel('Contraseña', { exact: true });
-}
-function showPasswordButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Mostrar contraseña', exact: true });
-}
-function loginButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Iniciar sesión', exact: true });
-}
-function sessionText(page: Page): Locator {
-  return page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true });
-}
-
-/** Pulsa «Iniciar sesión» con la contraseña indicada y devuelve la respuesta del POST. */
-async function submitLogin(page: Page, password: string): Promise<Response> {
-  await passwordField(page).fill(password);
-  const response = page.waitForResponse(
-    (candidate) =>
-      new URL(candidate.url()).pathname === SESSION_PATH &&
-      candidate.request().method() === 'POST',
-  );
-  await loginButton(page).click();
-  return response;
-}
-
-/** Entra con las credenciales indicadas y espera a ver la sesión iniciada. */
-async function login(page: Page, username = USERNAME, password = PASSWORD): Promise<void> {
-  await usernameField(page).fill(username);
-  const response = await submitLogin(page, password);
-  expect(response.status()).toBe(200);
-  await expect(sessionText(page)).toBeVisible();
 }
 
 const LOCKOUT_TEXT = /^Demasiados intentos fallidos\. Se puede intentar de nuevo en (\d+) segundos?\.$/;
@@ -116,30 +60,6 @@ function lockoutText(seconds: number): string {
   return `Demasiados intentos fallidos. Se puede intentar de nuevo en ${seconds} segundo${
     seconds === 1 ? '' : 's'
   }.`;
-}
-
-async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const widths = await page.evaluate(() => ({
-    viewport: document.documentElement.clientWidth,
-    document: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth,
-  }));
-  expect(widths.document, `scrollWidth ${widths.document} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-    widths.viewport,
-  );
-  expect(widths.body, `body.scrollWidth ${widths.body} > viewport ${widths.viewport}`).toBeLessThanOrEqual(
-    widths.viewport,
-  );
-}
-
-/** Lleva el foco al control con Tab, como el dueño que navega solo con el teclado. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let press = 0; press < 15; press += 1) {
-    const focused = await target.evaluate((el) => el === document.activeElement);
-    if (focused) return;
-    await page.keyboard.press('Tab');
-  }
-  await expect(target).toBeFocused();
 }
 
 test(
