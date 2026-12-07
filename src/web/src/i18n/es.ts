@@ -28,5 +28,7 @@ export const texts = {
       seconds === 1 ? 'segundo' : 'segundos'
     }.`,
   signInFailed: 'No se pudo iniciar sesión. Intentar de nuevo.',
+  signOutButton: 'Cerrar sesión',
+  signOutFailed: 'No se pudo cerrar la sesión. Intentar de nuevo.',
   signedInAs: (username: string) => `Sesión iniciada como ${username}`,
 } as const;

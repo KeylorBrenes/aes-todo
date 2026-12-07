@@ -3,6 +3,7 @@ import { checkHealth } from './api/health';
 import { getSession } from './api/session';
 import { CreateAccountForm } from './CreateAccountForm';
 import { SignInForm } from './SignInForm';
+import { SignOutButton } from './SignOutButton';
 import { texts } from './i18n/es';
 
 type ConnectionState = 'checking' | 'ok' | 'error';
@@ -130,9 +131,12 @@ export function App() {
         )}
 
         {state === 'ok' && session.accountExists && session.username !== null && (
-          <p className="screen-text" tabIndex={-1} ref={resultRef}>
-            {texts.signedInAs(session.username)}
-          </p>
+          <>
+            <p className="screen-text" tabIndex={-1} ref={resultRef}>
+              {texts.signedInAs(session.username)}
+            </p>
+            <SignOutButton onSignedOut={showSignIn} />
+          </>
         )}
       </section>
     </main>

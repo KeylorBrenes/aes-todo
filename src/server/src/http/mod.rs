@@ -30,7 +30,12 @@ pub fn app(state: AppState) -> Router {
     let assets = ServeDir::new(&state.web_dist).fallback(ServeFile::new(index));
     let api = Router::new()
         .route("/health", get(health::health))
-        .route("/session", get(session::get_session).post(login::sign_in))
+        .route(
+            "/session",
+            get(session::get_session)
+                .post(login::sign_in)
+                .delete(session::sign_out),
+        )
         .route("/account", post(account::create_account))
         .fallback(api_not_found)
         .method_not_allowed_fallback(api_method_not_allowed);

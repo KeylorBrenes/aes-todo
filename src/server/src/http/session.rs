@@ -1,6 +1,6 @@
 use axum::Json;
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode, header};
 use serde::Serialize;
 
 use super::AppState;
@@ -35,6 +35,23 @@ pub(crate) async fn get_session(
         account_exists: exists,
         username,
     }))
+}
+
+/// `DELETE /api/session`: borra la sesión de la cookie, si viene, y la cookie. Es idempotente.
+pub(crate) async fn sign_out(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<(StatusCode, [(header::HeaderName, String); 1]), ApiError> {
+    if let Some(token) = session_cookie::read(&headers) {
+        account::delete_session(&state.pool, &token.hash())
+            .await
+            .map_err(database_unavailable)?;
+    }
+
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, session_cookie::clear_cookie())],
+    ))
 }
 
 fn database_unavailable(error: sqlx::Error) -> ApiError {

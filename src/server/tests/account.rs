@@ -514,7 +514,6 @@ async fn the_two_routes_reject_other_methods_with_the_uniform_error() -> Result<
     let app = start().await?;
     let cases = [
         (Method::PUT, "/api/session"),
-        (Method::DELETE, "/api/session"),
         (Method::GET, "/api/account"),
         (Method::PUT, "/api/account"),
         (Method::DELETE, "/api/account"),

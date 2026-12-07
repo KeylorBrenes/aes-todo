@@ -15,6 +15,7 @@ type Routes = {
   health?: () => Promise<Response>;
   session?: () => Promise<Response>;
   signIn?: () => Promise<Response>;
+  signOut?: () => Promise<Response>;
   account?: () => Promise<Response>;
 };
 
@@ -33,6 +34,9 @@ function stubServer(routes: Routes = {}) {
     if (url === '/api/session') {
       if (init?.method === 'POST') {
         return (routes.signIn ?? (() => Promise.reject(new Error('POST no simulado'))))();
+      }
+      if (init?.method === 'DELETE') {
+        return (routes.signOut ?? (() => Promise.reject(new Error('DELETE no simulado'))))();
       }
       return (routes.session ?? noAccountResponse)();
     }
@@ -391,5 +395,94 @@ describe('App con la cuenta y la sesión', () => {
       expect(screen.getByLabelText(texts.usernameLabel)).toHaveFocus();
     });
     expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
+  });
+});
+
+describe('App, cerrar la sesión', () => {
+  const signedInSession = () =>
+    Promise.resolve(jsonResponse({ accountExists: true, username: 'ana' }));
+  const signedOutSession = () =>
+    Promise.resolve(jsonResponse({ accountExists: true, username: null }));
+
+  it('con sesión muestra «Cerrar sesión» después de «Sesión iniciada como …»', async () => {
+    stubServer({ session: signedInSession });
+
+    render(<App />);
+
+    const result = await screen.findByText('Sesión iniciada como ana');
+    const button = screen.getByRole('button', { name: texts.signOutButton });
+    expect(result.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button).not.toHaveFocus();
+  });
+
+  it('sin sesión no hay botón «Cerrar sesión»', async () => {
+    stubServer({ session: signedOutSession });
+
+    render(<App />);
+
+    await screen.findByRole('heading', { name: texts.signInHeading });
+    expect(screen.queryByRole('button', { name: texts.signOutButton })).not.toBeInTheDocument();
+  });
+
+  it('al cerrar la sesión muestra «Iniciar sesión» vacío con el foco en «Usuario»', async () => {
+    const fetchMock = stubServer({
+      session: signedInSession,
+      signOut: () => Promise.resolve(new Response(null, { status: 204 })),
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: texts.signOutButton }));
+
+    expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByLabelText(texts.usernameLabel)).toHaveFocus();
+    });
+    expect(screen.getByLabelText(texts.usernameLabel)).toHaveValue('');
+    expect(screen.getByLabelText(texts.passwordLabel)).toHaveValue('');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: texts.signOutButton })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(texts.connected);
+    expect(fetchMock).toHaveBeenCalledWith('/api/session', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+  });
+
+  it('después de cerrar la sesión se puede volver a entrar', async () => {
+    stubServer({
+      session: signedInSession,
+      signOut: () => Promise.resolve(new Response(null, { status: 204 })),
+      signIn: () => Promise.resolve(jsonResponse({ username: 'ana' })),
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: texts.signOutButton }));
+    await user.type(await screen.findByLabelText(texts.usernameLabel), 'ana');
+    await user.type(screen.getByLabelText(texts.passwordLabel), 'una frase larga 123');
+    await user.click(screen.getByRole('button', { name: texts.signInButton }));
+
+    expect(await screen.findByText('Sesión iniciada como ana')).toHaveFocus();
+    expect(screen.getByRole('button', { name: texts.signOutButton })).toBeVisible();
+  });
+
+  it('si no se pudo cerrar sigue con la sesión, muestra el aviso y deja el foco en el botón', async () => {
+    stubServer({
+      session: signedInSession,
+      signOut: () => Promise.resolve(jsonResponse({}, 500)),
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    const button = await screen.findByRole('button', { name: texts.signOutButton });
+    await user.click(button);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(texts.signOutFailed);
+    expect(screen.getByText('Sesión iniciada como ana')).toBeVisible();
+    expect(button).toHaveFocus();
   });
 });
