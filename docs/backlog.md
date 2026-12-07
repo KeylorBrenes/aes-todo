@@ -51,10 +51,10 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-002 | Defecto | — | Tras reintentar con el ratón, el texto «Conectado con el servidor» queda con recuadro de foco | EN-001 | 1 | P2 | REL-001 | Menor | Accepted |
 | BUG-003 | Defecto | — | Con el aviso visible la tarjeta deja un hueco, y mientras dice «Conectando…» el foco queda fuera de los controles | EN-001 | 1 | P2 | REL-001 | Menor | Accepted |
 | ST-001 | Lote | — | Lote de estabilización tras EN-001: BUG-001, BUG-002 y BUG-003 | EN-001 | 2 | P1 | REL-001 | — | Accepted |
-| BUG-004 | Defecto | — | La comprobación de tiempo de la suite de US-001 (`CH-001.verify`) falla a veces en local cuando varios roles corren pruebas a la vez | CH-001 | 1 | P2 | REL-001 | Menor | Ready |
-| BUG-005 | Defecto | — | Un comentario de documentación de `credentials_match` mide 118 columnas, contra las 100 del resto del código | US-002 | 1 | P3 | REL-001 | Menor | Ready |
-| BUG-006 | Defecto | — | Si la base falla al cerrar la sesión, el registro del servidor dice «no se pudo consultar la sesión» | US-003 | 1 | P3 | REL-001 | Menor | Ready |
-| ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Ready |
+| BUG-004 | Defecto | — | La comprobación de tiempo de la suite de US-001 (`CH-001.verify`) falla a veces en local cuando varios roles corren pruebas a la vez | CH-001 | 1 | P2 | REL-001 | Menor | Accepted |
+| BUG-005 | Defecto | — | Un comentario de documentación de `credentials_match` mide 118 columnas, contra las 100 del resto del código | US-002 | 1 | P3 | REL-001 | Menor | Accepted |
+| BUG-006 | Defecto | — | Si la base falla al cerrar la sesión, el registro del servidor dice «no se pudo consultar la sesión» | US-003 | 1 | P3 | REL-001 | Menor | Accepted |
+| ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Accepted |
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
 | CH-002 | Chore | — | Para que la CI vuelva a aceptar PR hacia `dev`, necesitamos actualizar `cross-spawn` y `minimatch` en el lockfile de la web a versiones sin avisos de seguridad | — | 1 | P0 | REL-001 | — | Accepted |
 | CH-003 | Chore | — | Para que un aviso nuevo de seguridad no bloquee PR que no cambian dependencias, necesitamos actualizar AES a 2.4.0 y mover `npm audit` a `ci/audit.sh` | — | 1 | P1 | REL-001 | — | Accepted |
