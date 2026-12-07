@@ -1,6 +1,6 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignInForm } from './SignInForm';
 import { texts } from './i18n/es';
 import { jsonResponse, stubResponses } from './test/responses';
@@ -11,6 +11,7 @@ const CREDENTIALS_ERROR = 'Usuario o contraseña incorrectos.';
 const FAILURE_ALERT = 'No se pudo iniciar sesión. Intentar de nuevo.';
 const LOCKOUT_ONE = 'Demasiados intentos fallidos. Se puede intentar de nuevo en 1 segundo.';
 const LOCKOUT_45 = 'Demasiados intentos fallidos. Se puede intentar de nuevo en 45 segundos.';
+const WAIT_OVER = 'Ya se puede intentar de nuevo.';
 const SHOW_PASSWORD = 'Mostrar contraseña';
 const HIDE_PASSWORD = 'Ocultar contraseña';
 
@@ -34,6 +35,28 @@ function fields() {
 
 function loginButton() {
   return screen.getByRole('button', { name: texts.signInButton });
+}
+
+function lockout(seconds: number): string {
+  return `Demasiados intentos fallidos. Se puede intentar de nuevo en ${seconds} ${
+    seconds === 1 ? 'segundo' : 'segundos'
+  }.`;
+}
+
+async function flush(): Promise<void> {
+  await act(async () => {});
+}
+
+function finishRegion(): HTMLElement {
+  const regions = document.querySelectorAll<HTMLElement>(
+    '[aria-live="polite"]:not([role="status"])',
+  );
+  expect(regions).toHaveLength(1);
+  const region = regions[0];
+  if (region === undefined) {
+    throw new Error('el formulario no tiene la región aria-live del final');
+  }
+  return region;
 }
 
 describe('SignInForm: la pantalla', () => {
@@ -345,5 +368,183 @@ describe('SignInForm: resultados del servidor', () => {
       expect(onSignedIn).toHaveBeenCalledWith('ana');
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('SignInForm: cuenta regresiva', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function advance(ms: number): void {
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  }
+
+  function sendCredentials(usernameValue = 'Ana', passwordValue = 'secreta') {
+    fireEvent.change(fields().username, { target: { value: usernameValue } });
+    fireEvent.change(fields().password, { target: { value: passwordValue } });
+    fireEvent.click(loginButton());
+  }
+
+  it('el número baja cada segundo y el aviso desaparece al llegar a 0', async () => {
+    stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 2 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(2));
+
+    advance(1000);
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(1));
+
+    advance(1000);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('escribir mientras corre la cuenta no reinicia el intervalo', async () => {
+    stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 3 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(3));
+
+    for (let step = 0; step < 10; step += 1) {
+      advance(100);
+      fireEvent.change(fields().username, { target: { value: `Ana${'x'.repeat(step + 1)}` } });
+    }
+
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(2));
+  });
+
+  it('al llegar a 0 el aviso desaparece, la región oculta anuncia el final y el siguiente envío la vacía', async () => {
+    stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 2 } }, 429),
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 45 } }, 429),
+    ]);
+    renderForm();
+    const finish = finishRegion();
+    expect(finish.textContent).toBe('');
+
+    sendCredentials();
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(2));
+
+    advance(2000);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(finish.textContent).toBe(WAIT_OVER);
+
+    fireEvent.change(fields().password, { target: { value: 'secreta' } });
+    fireEvent.click(loginButton());
+    expect(finish.textContent).toBe('');
+
+    await flush();
+    expect(screen.getByRole('alert')).toHaveTextContent(LOCKOUT_45);
+    expect(finish.textContent).toBe('');
+  });
+
+  it('con un campo vacío durante la espera no envía nada y la cuenta sigue desde donde iba', async () => {
+    const fetchMock = stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 60 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    advance(1000);
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(59));
+
+    fireEvent.change(fields().password, { target: { value: '' } });
+    fireEvent.click(loginButton());
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(PASSWORD_ERROR)).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(59));
+    expect(finishRegion().textContent).toBe('');
+
+    advance(1000);
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(58));
+  });
+
+  it('un segundo 429 inserta un aviso nuevo y reinicia la cuenta con su tiempo', async () => {
+    stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 10 } }, 429),
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 30 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    advance(2000);
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(8));
+
+    const first = screen.getByRole('alert');
+    fireEvent.change(fields().password, { target: { value: 'secreta' } });
+    fireEvent.click(loginButton());
+    await flush();
+
+    const second = screen.getByRole('alert');
+    expect(second).not.toBe(first);
+    expect(first).not.toBeInTheDocument();
+    expect(second).toHaveTextContent(lockout(30));
+
+    advance(1000);
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(29));
+  });
+
+  it('el envío con un campo vacío también vacía el anuncio del final', async () => {
+    const fetchMock = stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 1 } }, 429),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    advance(1000);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(finishRegion().textContent).toBe(WAIT_OVER);
+
+    fireEvent.change(fields().password, { target: { value: '' } });
+    fireEvent.click(loginButton());
+
+    expect(finishRegion().textContent).toBe('');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('un fallo del servidor reemplaza la cuenta, conserva lo escrito y no anuncia un final', async () => {
+    stubResponses([
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 2 } }, 429),
+      jsonResponse({ error: { code: 'database_unavailable', message: 'm' } }, 503),
+    ]);
+    renderForm();
+
+    sendCredentials();
+    await flush();
+    advance(1000);
+    expect(screen.getByRole('alert')).toHaveTextContent(lockout(1));
+
+    fireEvent.change(fields().password, { target: { value: 'secreta' } });
+    fireEvent.click(loginButton());
+    await flush();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILURE_ALERT);
+    expect(fields().username).toHaveValue('Ana');
+    expect(fields().password).toHaveValue('secreta');
+
+    advance(5000);
+    expect(screen.getByRole('alert')).toHaveTextContent(FAILURE_ALERT);
+    expect(finishRegion().textContent).toBe('');
   });
 });

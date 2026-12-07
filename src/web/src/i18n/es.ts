@@ -23,10 +23,10 @@ export const texts = {
   usernameRequired: 'Escribir el usuario.',
   passwordRequired: 'Escribir la contraseña.',
   signInRejected: 'Usuario o contraseña incorrectos.',
-  signInLocked: (seconds: number) =>
-    `Demasiados intentos fallidos. Se puede intentar de nuevo en ${seconds} ${
-      seconds === 1 ? 'segundo' : 'segundos'
-    }.`,
+  signInLockedLead: 'Demasiados intentos fallidos. Se puede intentar de nuevo en ',
+  signInLockedTime: (seconds: number) =>
+    `${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}`,
+  signInWaitOver: 'Ya se puede intentar de nuevo.',
   signInFailed: 'No se pudo iniciar sesión. Intentar de nuevo.',
   signOutButton: 'Cerrar sesión',
   signOutFailed: 'No se pudo cerrar la sesión. Intentar de nuevo.',
