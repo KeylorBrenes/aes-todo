@@ -5,7 +5,7 @@
 # the copy from the protected branch (base), like the guard.
 #
 # Input variables:
-#   EVENT        pull_request | push
+#   EVENT        pull_request | push | merge_group (a merge queue: checked like a push to its target)
 # Kinds: task, qa, spec, close, release, backmerge, maintenance (chore/<ID>-…: a T0, 04 §10), other, push.
 # deps_changed / audit_blocks / audit_why (2.4, 2.6.3): the change touches dependency files; the audit
 # blocks (then, in a release and on a push to main), and why: deps | release | main.
@@ -29,7 +29,7 @@ EVENT="${EVENT:-push}"
 HEAD_BRANCH="${HEAD_BRANCH:-}"
 BASE="${BASE:-HEAD}"
 
-TARGET="${TARGET:-dev}"
+TARGET="${TARGET:-dev}"; TARGET=${TARGET#refs/heads/}   # a merge queue gives refs/heads/<branch> (2.7)
 kind=push; item=""; task=""; route_error=""
 if [[ "$EVENT" == "pull_request" ]]; then
   case "$HEAD_BRANCH" in

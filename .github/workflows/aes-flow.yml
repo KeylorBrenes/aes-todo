@@ -1,0 +1,177 @@
+# AES — The flow of PRs into dev and main, without depending on anyone's memory (standard/07 §10, 2.7).
+#
+# 1. Your approval is the acceptance. When you approve a PR (a review "Approve"), automatic merge is turned
+#    on: GitHub merges it as soon as its "aes" check is green and the branch is up to date. A forgotten
+#    "Merge" click no longer stalls the work.
+# 2. Open PRs stay up to date. Whenever dev (or main) moves, each open PR into it gets the new commits
+#    (GitHub's "Update branch"), so its CI checks what will really be merged; ci/aes-own-diff.sh keeps
+#    the approvals, since the PR's own changes are the same. A PR that conflicts gets the aes:conflict
+#    label and a comment with the files; the orchestrator of that item resolves it in its worktree.
+#
+# With GitHub's merge queue (repositories of an organization, set up by setup-repo.sh), the queue does what
+# step 2 does: it checks each PR together with what is ahead of it. This workflow detects the queue on each
+# run (the branch's rules) and then does not update branches: never both. Approving still turns automatic
+# merge on, which with a queue means joining the queue.
+#
+# A task PR merges only with the verifier's PASS (06 §8): the commit status "aes/verifier", which the
+# orchestrator sets with .claude/scripts/aes-verified.sh when it publishes the report. Approved before the
+# PASS, a task waits, and the PASS turns its automatic merge on (the "status" event). An approval does not
+# merge a task the verifier has not passed.
+#
+# Merging and updating need the agents' app (secret AES_APP_PRIVATE_KEY, variable AES_APP_ID; setup-repo.sh
+# sets them): what GitHub Actions' own token pushes or merges does not start other workflows, so dev's CI
+# would not run after a merge. Without the app, this workflow only marks conflicts and says what to do.
+name: AES flow
+
+on:
+  pull_request_review:
+    types: [submitted]
+  push:
+    branches: [dev, main]
+  status:          # aes/verifier = success on a task's commit (aes-verified.sh)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: aes-flow-${{ github.event.pull_request.number || github.event.sha || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  flow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The agents' app token (if configured)
+        id: app
+        if: ${{ vars.AES_APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.AES_APP_ID }}
+          private-key: ${{ secrets.AES_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Merge mode (merge queue or update and auto-merge)
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.base.ref || (github.event_name == 'status' && 'dev') || github.ref_name }}
+        run: |
+          queue=false
+          if gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BRANCH" --jq '[.[].type] | index("merge_queue") != null' 2>/dev/null | grep -qx true; then queue=true; fi
+          lang=$(git show "origin/dev:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_LANG="?([a-z]+)"?.*/\1/p' | head -n1)
+          echo "queue=$queue" >> "$GITHUB_OUTPUT"; echo "lang=${lang:-en}" >> "$GITHUB_OUTPUT"
+          echo "Merge mode of $BRANCH: $([[ $queue == true ]] && echo 'merge queue' || echo 'update branches + automatic merge')."
+
+      # ---------- 1. Approval (and, for a task, the verifier's PASS) → automatic merge ----------
+      - name: Approved → automatic merge
+        if: ${{ (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') || (github.event_name == 'status' && github.event.context == 'aes/verifier' && github.event.state == 'success') }}
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          QUEUE: ${{ steps.mode.outputs.queue }}
+          LANG_: ${{ steps.mode.outputs.lang }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REVIEW_PR: ${{ github.event.pull_request.number }}
+          STATUS_SHA: ${{ github.event.sha }}
+        run: |
+          say() { if [[ $LANG_ == es ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+          git show origin/dev:ci/aes-own-diff.sh > own-diff.sh 2>/dev/null || : > own-diff.sh
+          approved() {  # the latest review of each reviewer: an approval and no "changes requested"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$1/reviews?per_page=100" \
+              --jq '[group_by(.user.login)[] | map(select(.state != "COMMENTED")) | last | select(. != null) | .state] | (index("APPROVED") != null) and (index("CHANGES_REQUESTED") == null)'
+          }
+          verified() {  # a task: aes/verifier = success on its head, or on an earlier commit with the same own changes
+            local pr=$1 head=$2 base=$3 sha st
+            git fetch -q origin "pull/$pr/head" 2>/dev/null || true
+            for sha in $(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/commits?per_page=100" --jq '.[].sha' | tac); do
+              st=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq '[.statuses[] | select(.context == "aes/verifier")][0].state // ""')
+              [[ -z "$st" ]] && continue
+              [[ $st != success ]] && return 1          # the latest verdict is a FAIL
+              [[ $sha == "$head" ]] && return 0
+              [[ -s own-diff.sh ]] && bash own-diff.sh "$sha" "$head" "origin/$base" && return 0
+              return 1
+            done
+            return 1
+          }
+          if [[ $EVENT == status ]]; then
+            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$STATUS_SHA/pulls" --jq '.[] | select(.state == "open") | .number')
+          else prs=$REVIEW_PR; fi
+          for pr in $prs; do
+            read -r head ref base < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '"\(.head.sha) \(.head.ref) \(.base.ref)"')
+            [[ "$(approved "$pr")" == true ]] || { echo "#$pr: not approved yet."; continue; }
+            if [[ $ref == task/* ]] && ! verified "$pr" "$head" "$base"; then
+              echo "#$pr: approved, waiting for the verifier's PASS (aes/verifier)."
+              [[ $EVENT == pull_request_review ]] && gh pr comment "$pr" --body "$(say "Approved. This is a task: it merges by itself once the verifier's PASS is recorded (\`aes/verifier\`, AES 06 §8)." "Aprobado. Es una tarea: se combina sola cuando quede registrado el PASS del verificador (\`aes/verifier\`, AES 06 §8).")" >/dev/null
+              continue
+            fi
+            if [[ -z "$APP_TOKEN" ]]; then
+              gh pr comment "$pr" --body "$(say "Ready to merge. Automatic merge needs the agents' app in CI (\`AES_APP_ID\` and \`AES_APP_PRIVATE_KEY\`; \`aes-flow-setup.sh\` sets them): merge it yourself once \`aes\` is green." "Listo para combinar. El merge automático necesita la app de los agentes en la CI (\`AES_APP_ID\` y \`AES_APP_PRIVATE_KEY\`; los configura \`aes-flow-setup.sh\`): combínalo tú cuando \`aes\` esté en verde.")" >/dev/null
+              continue
+            fi
+            # dev takes merge commits (07 §4); a release into main too.
+            if [[ $QUEUE == true ]]; then args=(--auto); else args=(--auto --merge); fi
+            if GH_TOKEN=$APP_TOKEN gh pr merge "$pr" "${args[@]}" 2>merge.err; then
+              echo "::notice::#$pr: automatic merge on ($([[ $QUEUE == true ]] && echo 'joins the merge queue' || echo "merges into $base when aes is green and the branch is up to date"))."
+            # Everything already green and up to date: GitHub refuses "auto" ("clean status"), so it merges now.
+            elif grep -qi 'clean status' merge.err && [[ $QUEUE != true ]] && GH_TOKEN=$APP_TOKEN gh pr merge "$pr" --merge 2>merge.err; then
+              echo "::notice::#$pr was ready: merged now."
+            else
+              echo "::warning::#$pr: automatic merge could not be turned on: $(cat merge.err)"
+              gh pr comment "$pr" --body "$(say "Ready, but automatic merge could not be turned on: \`$(head -c 300 merge.err)\`. Merge it yourself once \`aes\` is green." "Listo, pero no se pudo activar el merge automático: \`$(head -c 300 merge.err)\`. Combínalo tú cuando \`aes\` esté en verde.")" >/dev/null
+            fi
+          done
+
+      # ---------- 2. dev or main moved → open PRs up to date, conflicts marked ----------
+      - name: Open PRs up to date, conflicts marked
+        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          BRANCH: ${{ github.ref_name }}
+          QUEUE: ${{ steps.mode.outputs.queue }}
+          LANG_: ${{ steps.mode.outputs.lang }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          say() { if [[ $LANG_ == es ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+          mark='<!-- aes-conflict -->'
+          gh label create aes:conflict --color B60205 --description "The PR conflicts with its target: its orchestrator resolves it" --force >/dev/null 2>&1 || true
+          gh pr list --base "$BRANCH" --state open --json number,headRefName,labels --jq '.[] | "\(.number) \(.headRefName) \([.labels[].name] | join(","))"' \
+          | while read -r n head labels; do
+            git fetch -q origin "$head" 2>/dev/null || continue
+            # Conflicts, computed here (git merge-tree): the files, not only "it conflicts".
+            # (the runner's bash has -e: the exit code is caught, 1 means "conflicts")
+            out=$(git merge-tree --write-tree --name-only --no-messages "origin/$BRANCH" "origin/$head" 2>/dev/null) && rc=0 || rc=$?
+            (( rc > 1 )) && { echo "#$n: merge-tree could not compare it with $BRANCH."; continue; }
+            if (( rc == 1 )); then
+              files=$(tail -n +2 <<< "$out" | sed '/^$/d' | sort -u)
+              list=$(sed 's/^/- `/; s/$/`/' <<< "$files")
+              body="$mark"$'\n'"$(say "### AES · this PR conflicts with \`$BRANCH\`" "### AES · este PR choca con \`$BRANCH\`")"$'\n\n'"$list"$'\n\n'"$(say "Its orchestrator resolves it in the item's worktree: bring \`$BRANCH\` in (merge), resolve, run the checks and push. Until then it does not merge." "Lo resuelve el orquestador de su elemento, en el worktree del elemento: traer \`$BRANCH\` (merge), resolver, correr las validaciones y hacer push. Hasta entonces no se combina.")"
+              gh issue edit "$n" --add-label aes:conflict >/dev/null 2>&1 || true
+              id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" --jq ".[] | select(.body | startswith(\"$mark\")) | .id" | head -n1)
+              if [[ -n "$id" ]]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" --silent
+              else gh pr comment "$n" --body "$body" >/dev/null; fi
+              echo "#$n ($head): conflicts with $BRANCH: $(tr '\n' ' ' <<< "$files")"
+              continue
+            fi
+            if [[ ",$labels," == *",aes:conflict,"* ]]; then
+              gh issue edit "$n" --remove-label aes:conflict >/dev/null 2>&1 || true
+              echo "#$n: no conflict any more."
+            fi
+            # Up to date: with a merge queue the queue does it, never both.
+            [[ $QUEUE == true ]] && continue
+            if git merge-base --is-ancestor "origin/$BRANCH" "origin/$head"; then continue; fi
+            if [[ -z "$APP_TOKEN" ]]; then echo "#$n is behind $BRANCH (without the app's token it is not updated here)."; continue; fi
+            if GH_TOKEN=$APP_TOKEN gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$n/update-branch" --silent 2>update.err; then
+              echo "#$n ($head): brought up to date with $BRANCH."
+            else
+              # The usual cause: dev changed a workflow, and the app (rightly) cannot push workflows.
+              echo "::warning::#$n could not be updated: $(cat update.err)"
+              gh pr comment "$n" --body "$(say "AES could not bring this PR up to date with \`$BRANCH\` (\`$(head -c 200 update.err)\`; usually a workflow changed in \`$BRANCH\`): use GitHub's **Update branch** button." "AES no pudo poner este PR al día con \`$BRANCH\` (\`$(head -c 200 update.err)\`; por lo general cambió un workflow en \`$BRANCH\`): usa el botón **Update branch** de GitHub.")" >/dev/null
+            fi
+          done
