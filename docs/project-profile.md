@@ -121,7 +121,7 @@ Añadida en CH-001 (2026-11-29). Antes, la suite de US-002 tardaba 240 s en loca
 - Reglas de este proyecto:
   - Compilación: en la CI se compila una sola vez (`cargo build --locked` + `Swatinem/rust-cache`) y los pasos siguientes reutilizan ese binario.
   - Fixture de aceptación: compila el servidor y la web una sola vez por corrida y arranca en cada prueba el binario ya compilado `src/server/target/debug/aes-todo(.exe)`, nunca `cargo run`.
-  - Corridas enfocadas: un criterio con `npm --prefix tests/acceptance test -- --grep "@<ID>-AC-NN(?![\w-])"`; un archivo de pruebas del servidor con `cargo test --manifest-path src/server/Cargo.toml --test <archivo>`; uno de la web con `npx --prefix src/web vitest run <archivo>`. La suite completa (`bash ci/validate.sh` y la aceptación del elemento) corre una sola vez, al final.
+  - Corridas enfocadas: un criterio con `npm --prefix tests/acceptance test -- --grep "@<ID>-AC-NN(?![\w-])"`; un archivo de pruebas del servidor con `cargo test --manifest-path src/server/Cargo.toml --test <archivo>`; uno de la web con `npm --prefix src/web test -- --run <archivo, desde src/web>`. La suite completa (`bash ci/validate.sh` y la aceptación del elemento) corre una sola vez, al final.
   - Paralelismo: un solo worker de Playwright, porque el puerto 5080 es fijo y cada prueba necesita su propia base nueva (una sola cuenta por base).
   - Roles en paralelo (04 §5): comparten los puertos 5080 y 5173 y se turnan con el candado `bash .claude/scripts/aes-lock.sh servers -- <comando>`. Cada worktree compila en su propio `target/`.
   - Pendiente: compartir la compilación entre worktrees con un `CARGO_TARGET_DIR` común (no se hace en CH-001).
