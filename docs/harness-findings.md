@@ -62,6 +62,10 @@ Las filas se anotan durante el ciclo con la hora real que da un script (09 §7) 
 | 2026-12-07 15:05 | ST-002 / QA | .gitattributes fija eol=lf para *.sh y *.mjs, pero no para *.verify: en Windows con autocrlf podrían salir con CRLF. Sin fallos hasta ahora | Mejora | Agregar *.verify text eol=lf en un chore |
 | 2026-12-07 14:00 | CH-010 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
 | 2026-12-07 14:15 | ST-002 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
+| 2026-12-07 16:23 | US-004 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
+| 2026-12-07 17:19 | US-004 orquestador | TASK-002: 958 líneas de pruebas contra 480 estimadas, y el PR supera el límite de revisión | harness | PR más largo de revisar |
+| 2026-12-07 17:25 | US-004 integración | El humano integró a mano el PR #73 (TASK-001) antes del resultado del verificador: la protección de dev no exige aes/verifier, solo lo exige el merge automático | harness | TASK-001 en dev sin PASS; hace falta verificación posterior (V2) |
+| 2026-12-07 17:25 | US-004 verificador | BLOCKED: un control rechazó el script de prueba manual con la contraseña de prueba (demasiado complejo para comprobar que queda en el worktree); el verificador intentó armar el nombre del campo por partes y el clasificador lo denegó por esquivar el control | harness | Sin prueba manual de la API de TASK-001 |
 
 ## Métricas por elemento
 
@@ -77,6 +81,7 @@ Las filas se anotan durante el ciclo con la hora real que da un script (09 §7) 
 | US-003 | 2026-12-06 22:22 | 2026-12-06 23:48 | orquestador claude-opus-5-5; qa, programador y verificador Claude Sonnet (sin OpenCode, D-05) | TASK-001: 0 | 4: ronda de refinamiento (D-01 a D-05), integrar #54, integrar #55, aceptación | 0 | Claude Suscripción, sin cifra en USD: la ventana de uso iba en 14 % y la semana en 13 % al cerrar (todas las sesiones) | CI 10.5 min | 1 h 26 min |
 | CH-009 | 2026-12-07 11:15 | 2026-12-07 12:20 | orquestador claude-opus-5-5; verificador Claude Sonnet (subagente); qa opencode deepseek/deepseek-flash (2); programmer opencode deepseek/deepseek-flash (1) | TASK-001: 0 (QA devuelto una vez con Q2) | 5: integrar #58, #59 y #60; agregar CH-010 al backlog; aceptación | 1 hook (copia a specs/ desde la terminal) | Claude Suscripción, sin cifra en USD: la ventana de uso iba en 26 % y la semana en 19 % al cerrar (todas las sesiones) · OpenCode USD 0.1314 (qa 0.0943; programmer 0.0371) | OpenCode 22.3 min (modelo 4.1 min); CI 7.7 min | 1 h 5 min |
 | ST-002 | 2026-12-07 14:15 | 2026-12-07 15:05 | orquestador claude-opus-5-5; qa, programador y verificador Claude Sonnet (sin OpenCode, D-01) | TASK-001: 0 | 3: integrar #67, integrar #68, aceptación | 3 hooks: 2 al orquestador (script en línea que nombraba src/; edición de specs/ desde la terminal) y 1 al verificador (gh run view) | Claude Suscripción, sin cifra en USD: la ventana de uso iba en 10 % y la semana en 30 % al cerrar (todas las sesiones) | CI 16.2 min | 51 min |
+| US-004 | 2026-12-07 16:23 | 2026-12-07 17:54 | orquestador claude-opus-5-5; qa, programador y verificador Claude Sonnet (sin OpenCode, D-05) | TASK-001: 0; TASK-002: 0 | 5: ronda de refinamiento, aprobar #71, integrar #73, aprobar e integrar #74, aceptación | 2: prueba manual del verificador de TASK-001 (hook y clasificador); permiso 403 de la app al registrar el PASS | Claude Suscripción, sin cifra en USD: ventana de uso en 69 % y semana en 43 % al cerrar (todas las sesiones) | CI 19.4 min | 1 h 31 min |
 
 ## Hipótesis del perfil
 
