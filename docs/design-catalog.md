@@ -68,6 +68,7 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 - **Configuración:** `Config::from_env()` se lee una vez en `main` y se pasa por parámetro; ningún otro módulo lee variables de entorno. `AppState` lleva lo que los handlers y el router necesitan (`pool` y `web_dist`).
 - **Acceso a datos:** solo `store/` conoce `SqliteConnectOptions` y el SQL; los handlers de `http/` llaman a funciones de `store`.
 - **Pruebas del servidor:** `http::app(state)` con `tower::ServiceExt::oneshot`, sin abrir puertos, con base SQLite temporal (`tempfile`).
+- **Helpers de pruebas:** uno que usan dos archivos vive en el módulo compartido de su conjunto y se importa: `tests/acceptance/support/` (aceptación), `src/server/tests/common/` (servidor), `src/web/src/test/` (web). No se unen los archivos de `src/server/tests/` en un solo crate, para conservar `cargo test --test <archivo>` (CH-009).
 - **Web:** los componentes no llaman a `fetch`; usan el módulo de `src/web/src/api/`. Sin estilos en línea ni textos en el JSX.
 - **Foco:** un solo anillo para todo, la regla global `:focus-visible` de 3 px `--action` con `outline-offset: 2px` (`DESIGN.md`), también para el elemento de estado enfocado por programa; con ratón no se dibuja (`:focus:not(:focus-visible) { outline: none }`). Ningún elemento define su propio anillo.
 
