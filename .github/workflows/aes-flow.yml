@@ -3,10 +3,14 @@
 # 1. Your approval is the acceptance. When you approve a PR (a review "Approve"), automatic merge is turned
 #    on: GitHub merges it as soon as its "aes" check is green and the branch is up to date. A forgotten
 #    "Merge" click no longer stalls the work.
-# 2. Open PRs stay up to date. Whenever dev (or main) moves, each open PR into it gets the new commits
-#    (GitHub's "Update branch"), so its CI checks what will really be merged; ci/aes-own-diff.sh keeps
-#    the approvals, since the PR's own changes are the same. A PR that conflicts gets the aes:conflict
-#    label and a comment with the files; the orchestrator of that item resolves it in its worktree.
+# 2. Open PRs are updated only when it matters (2.7.1). Whenever dev (or main) moves, an open PR whose own
+#    files overlap the files that reached the branch since its merge base (or that both touch a shared
+#    file: migrations, lockfiles; AES_SHARED_RE) gets the new commits, and its CI runs again on them. A PR
+#    with disjoint files keeps its green CI and merges as it is: GitHub's "up to date before merging" is
+#    off, because with N PRs it restarted every other PR's CI after each merge, one after another. What two
+#    disjoint PRs could still break together, dev's own CI finds after the merge (07 §10). Updating keeps
+#    the approvals (ci/aes-own-diff.sh). A PR that conflicts gets aes:conflict and a comment with the
+#    files; the orchestrator of that item resolves it in its worktree.
 #
 # With GitHub's merge queue (repositories of an organization, set up by setup-repo.sh), the queue does what
 # step 2 does: it checks each PR together with what is ahead of it. This workflow detects the queue on each
@@ -16,7 +20,9 @@
 # A task PR merges only with the verifier's PASS (06 §8): the commit status "aes/verifier", which the
 # orchestrator sets with .claude/scripts/aes-verified.sh when it publishes the report. Approved before the
 # PASS, a task waits, and the PASS turns its automatic merge on (the "status" event). An approval does not
-# merge a task the verifier has not passed.
+# merge a task the verifier has not passed. Since 2.7.2 "aes/verifier" is a required check of dev and main
+# (aes-flow-setup.sh), so not even a merge by hand gets past it (aes-todo #73): this workflow marks it
+# "not a task" on every other PR, and carries a PASS over a commit that only brought the target in.
 #
 # Merging and updating need the agents' app (secret AES_APP_PRIVATE_KEY, variable AES_APP_ID; setup-repo.sh
 # sets them): what GitHub Actions' own token pushes or merges does not start other workflows, so dev's CI
@@ -24,6 +30,9 @@
 name: AES flow
 
 on:
+  pull_request:          # aes/verifier on every PR's head (2.7.2): "not a task", the PASS that holds, or pending
+    types: [opened, synchronize, reopened]
+  merge_group:           # with a merge queue: the group's commit carries the PASS its PRs already had
   pull_request_review:
     types: [submitted]
   push:
@@ -35,6 +44,7 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
+  statuses: write
 
 concurrency:
   group: aes-flow-${{ github.event.pull_request.number || github.event.sha || github.ref }}
@@ -61,13 +71,47 @@ jobs:
         id: mode
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.event.pull_request.base.ref || (github.event_name == 'status' && 'dev') || github.ref_name }}
+          BRANCH: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref || (github.event_name == 'status' && 'dev') || github.ref_name }}
         run: |
-          queue=false
+          queue=false; BRANCH=${BRANCH#refs/heads/}
           if gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BRANCH" --jq '[.[].type] | index("merge_queue") != null' 2>/dev/null | grep -qx true; then queue=true; fi
           lang=$(git show "origin/dev:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_LANG="?([a-z]+)"?.*/\1/p' | head -n1)
           echo "queue=$queue" >> "$GITHUB_OUTPUT"; echo "lang=${lang:-en}" >> "$GITHUB_OUTPUT"
           echo "Merge mode of $BRANCH: $([[ $queue == true ]] && echo 'merge queue' || echo 'update branches + automatic merge')."
+
+      # ---------- 0. aes/verifier on the PR's head (2.7.2) ----------
+      - name: aes/verifier on the head
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          # The workflow's own token (statuses: write above): it does not depend on the app's permissions.
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          REF: ${{ github.event.pull_request.head.ref }}
+          BASE: ${{ github.event.pull_request.base.ref || 'dev' }}
+        run: |
+          set_status() { gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f state="$1" -f context=aes/verifier -f description="$2" --silent && echo "aes/verifier = $1: $2"; }
+          if [[ $EVENT == merge_group ]]; then
+            # A PR enters the queue only with its PASS (a required check): the group's commit carries it.
+            set_status success "Checked on each PR before the merge queue"; exit 0
+          fi
+          if [[ $REF != task/* ]]; then set_status success "Not a task: no verifier (AES 06 §8)"; exit 0; fi
+          # Already decided on this commit (the orchestrator recorded the PASS or the FAIL): leave it.
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD/status" --jq '[.statuses[] | select(.context == "aes/verifier")][0].state // ""')
+          [[ -n "$now" && "$now" != pending ]] && { echo "aes/verifier on ${HEAD:0:7} is already $now."; exit 0; }
+          git show "origin/dev:ci/aes-own-diff.sh" > own-diff.sh 2>/dev/null || : > own-diff.sh
+          git fetch -q origin "pull/$PR/head" "$BASE" 2>/dev/null || true
+          for sha in $(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=100" --jq '.[].sha' | tac); do
+            [[ $sha == "$HEAD" ]] && continue
+            st=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq '[.statuses[] | select(.context == "aes/verifier")][0].state // ""')
+            [[ -z "$st" || "$st" == pending ]] && continue
+            if [[ $st == success && -s own-diff.sh ]] && bash own-diff.sh "$sha" "$HEAD" "origin/$BASE"; then
+              set_status success "The PASS of ${sha:0:7} holds: only $BASE came in"; exit 0
+            fi
+            set_status pending "New changes since the verification of ${sha:0:7}: waiting for the verifier"; exit 0
+          done
+          set_status pending "Waiting for the verifier's PASS (AES 06 §8)"
 
       # ---------- 1. Approval (and, for a task, the verifier's PASS) → automatic merge ----------
       - name: Approved → automatic merge
@@ -137,6 +181,9 @@ jobs:
           QUEUE: ${{ steps.mode.outputs.queue }}
           LANG_: ${{ steps.mode.outputs.lang }}
           GH_TOKEN: ${{ github.token }}
+          # Files two PRs can break together without touching the same line: migrations, lockfiles, the
+          # stack adapter. Both touching one of them is an overlap (AES_SHARED_RE extends it).
+          SHARED_RE: ${{ vars.AES_SHARED_RE || '(^|/)migrations?/|(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock)$|^ci/stack\.sh$' }}
         run: |
           say() { if [[ $LANG_ == es ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
           mark='<!-- aes-conflict -->'
@@ -166,6 +213,17 @@ jobs:
             # Up to date: with a merge queue the queue does it, never both.
             [[ $QUEUE == true ]] && continue
             if git merge-base --is-ancestor "origin/$BRANCH" "origin/$head"; then continue; fi
+            # Only when its own files overlap what reached the branch, or both touch a shared file (2.7.1):
+            # a disjoint PR keeps its green CI, and N open PRs do not restart N CI runs after every merge.
+            mb=$(git merge-base "origin/$BRANCH" "origin/$head")
+            mine=$(git diff --name-only "$mb" "origin/$head" | sort -u)
+            theirs=$(git diff --name-only "$mb" "origin/$BRANCH" | sort -u)
+            overlap=$(comm -12 <(echo "$mine") <(echo "$theirs") | sed '/^$/d')
+            if [[ -z "$overlap" ]] && grep -qE "$SHARED_RE" <<< "$mine" && grep -qE "$SHARED_RE" <<< "$theirs"; then
+              overlap="(shared) $(grep -E "$SHARED_RE" <<< "$theirs" | head -n3 | tr '\n' ' ')"
+            fi
+            if [[ -z "$overlap" ]]; then echo "#$n ($head): behind $BRANCH, with disjoint files: not updated, its CI holds."; continue; fi
+            echo "#$n ($head): overlaps what reached $BRANCH ($(head -n3 <<< "$overlap" | tr '\n' ' ')): updating."
             if [[ -z "$APP_TOKEN" ]]; then echo "#$n is behind $BRANCH (without the app's token it is not updated here)."; continue; fi
             if GH_TOKEN=$APP_TOKEN gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$n/update-branch" --silent 2>update.err; then
               echo "#$n ($head): brought up to date with $BRANCH."
