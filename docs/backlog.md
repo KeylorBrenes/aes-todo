@@ -71,7 +71,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-012 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.6.5 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-013 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.7.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-014 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.7.2 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
-| CH-015 | Chore | — | Para que la CI baje de 5 minutos y las pruebas de dos orquestadores corran a la vez en lugar de por turnos, necesitamos que las pruebas de aceptación corran en paralelo, con puertos propios (`AES_PORT_5080`) y sin depender del reloj real | CH-019 | 2 | P1 | REL-001 | — | Draft |
+| CH-015 | Chore | — | Para que la CI baje de 5 minutos y las pruebas de dos orquestadores corran a la vez en lugar de por turnos, necesitamos que las pruebas de aceptación corran en paralelo, con puertos propios (`AES_PORT_5080`) y sin depender del reloj real | CH-019 | 2 | P1 | REL-001 | — | Ready |
 | CH-016 | Chore | — | Para que dos historias no choquen siempre en los mismos archivos, necesitamos dividir `es.ts` y `styles.css` de la web por pantalla | — | 1 | P2 | REL-001 | — | Draft |
 | CH-017 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.7.3 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-018 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.8.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
