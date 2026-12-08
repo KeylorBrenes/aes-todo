@@ -119,7 +119,8 @@ Añadida en CH-001 (2026-11-29). Antes, la suite de US-002 tardaba 240 s en loca
 
 - Presupuesto de retroalimentación: prueba enfocada < 30 s · suite de aceptación del elemento < 2 min · CI de una tarea < 5 min
 - Reglas de este proyecto:
-  - Compilación: en la CI se compila una sola vez (`cargo build --locked` + `Swatinem/rust-cache`) y los pasos siguientes reutilizan ese binario.
+  - Compilación: en la CI se compila una sola vez (`cargo build --locked` + `Swatinem/rust-cache`) y los pasos siguientes reutilizan ese binario. Argon2 se compila optimizado también al desarrollar (`.cargo/config.toml`, CH-019); por eso `cargo` se ejecuta desde dentro del repositorio.
+  - Navegadores: en la CI, Playwright los toma de una caché y no instala paquetes del sistema con `apt` (CH-019).
   - Fixture de aceptación: compila el servidor y la web una sola vez por corrida y arranca en cada prueba el binario ya compilado `src/server/target/debug/aes-todo(.exe)`, nunca `cargo run`.
   - Corridas enfocadas: un criterio con `npm --prefix tests/acceptance test -- --grep "@<ID>-AC-NN(?![\w-])"`; un archivo de pruebas del servidor con `cargo test --manifest-path src/server/Cargo.toml --test <archivo>`; uno de la web con `npm --prefix src/web test -- --run <archivo, desde src/web>`. La suite completa (`bash ci/validate.sh` y la aceptación del elemento) corre una sola vez, al final.
   - Paralelismo: un solo worker de Playwright, porque el puerto 5080 es fijo y cada prueba necesita su propia base nueva (una sola cuenta por base).

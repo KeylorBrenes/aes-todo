@@ -1,0 +1,8 @@
+# Argon2 (el hash de las contraseñas) es lento a propósito; sin optimizar, además, ocupa casi todo el
+# tiempo de las pruebas. Solo estas dos dependencias se optimizan al desarrollar y probar; el código
+# del proyecto se compila igual que antes y la versión publicada no cambia (CH-019).
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

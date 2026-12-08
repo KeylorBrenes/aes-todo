@@ -23,4 +23,9 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 22
+    # CH-019: los navegadores de Playwright, por versión; «Prepare Playwright» (aes.yml) solo baja lo que falte.
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ms-playwright-${{ runner.os }}-${{ hashFiles('tests/acceptance/package-lock.json') }}
     # ---------- end of the project's ----------
