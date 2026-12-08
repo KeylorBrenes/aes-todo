@@ -40,6 +40,8 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 | `LOGIN_LOCKOUT_SECONDS`: entero de 1 a 31 536 000 (un año); fuera de ese rango, 60 | `src/server/src/config.rs` | Con valores enormes `strftime` devuelve NULL y el bloqueo fallaba abierto (F-1 de US-002) | US-002 |
 | `SignInForm` con `focusOnMount`: el foco va a «Usuario» al montarse solo si se llegó por un 409 al crear la cuenta; tras un rechazo, a la contraseña (vacía); tras un bloqueo o un fallo, se queda en el botón | `src/web/src/SignInForm.tsx`, `src/web/src/App.tsx` | Nota de TASK-002 de US-002 | US-002 |
 | Cuando una historia reemplaza la pantalla de otra, la regresión de la historia anterior comprueba solo el invariante que sigue valiendo (p. ej., «no aparece el formulario de crear cuenta»), tras un ancla positiva («Conectado con el servidor»), y la pantalla nueva la comprueba la suite de la historia nueva | `tests/acceptance/tests/us-001.spec.ts`, `us-002.spec.ts` | D-05 y D-08 de US-002: cambiar la regresión antes que el código dejó `dev` en rojo | US-002 |
+| Contador dentro de un aviso vivo: el `role="alert"` se anuncia al insertarse (una `key` nueva por respuesta lo vuelve a insertar) y la parte que cambia va en un `<span aria-live="off">`. El final se anuncia en una región `aria-live="polite"` oculta, montada desde el principio y sin `role="status"` | `src/web/src/LockoutNotice.tsx`, `src/web/src/SignInForm.tsx` | Un lector de pantalla no debe oír cada segundo, y el único `status` es la línea de conexión | US-025 |
+| Tiempo restante calculado desde la hora de fin (`Date.now()`), no restando 1 por vuelta: un intervalo de 250 ms y `visibilitychange` solo vuelven a calcularlo | `src/web/src/LockoutNotice.tsx` | Sigue siendo cierto tras una pestaña dormida o un equipo suspendido | US-025 |
 
 ## Decidido no usar
 | Patrón o abstracción | Motivo | Señal que haría reconsiderarlo | Desde |
@@ -59,7 +61,7 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 | Traits de «hasher» o de generador de tokens | Una sola implementación | Pruebas que necesiten un hash determinista | US-001 |
 | Biblioteca de formularios o de validación (`react-hook-form`, `zod`) y componentes `Field` o `PasswordInput` | Un formulario de tres campos; con el de inicio de sesión (US-002), los campos no son los mismos: el de crear tiene dos contraseñas, indicador y reglas, y el de iniciar, una sola sin reglas | Un tercer formulario con contraseña (p. ej., cambiarla) | US-001, US-002 |
 | Límite de intentos por dirección IP o por cliente | Una sola cuenta en local; el contador global basta (D-01 de US-002) | Publicar en internet (EN-003) | US-002 |
-| Cuenta regresiva del bloqueo que se actualiza sola | Fuera del alcance de US-002 | US-025 | US-002 |
+| Hook `useCountdown` o contador genérico | Un solo uso: el aviso de espera | El reloj de una tarea en curso (US-008), que cuenta hacia arriba | US-025 |
 | `--danger` en los errores de un formulario | `DESIGN.md` lo reserva para la papelera; el error va en `--ink` 600 y el campo con borde de 2 px `--ink` | Un cambio de la dirección visual | US-001 |
 | `disabled` en un botón de envío en curso | Pierde el foco; se ignora el segundo envío con una ref | — | US-001 |
 | `aria-pressed` en un botón cuyo nombre cambia («Mostrar» / «Ocultar») | Combinar los dos confunde al lector de pantalla | — | US-001 |
