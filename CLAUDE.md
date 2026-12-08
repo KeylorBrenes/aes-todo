@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.8.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.8.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -28,6 +28,7 @@ Proyecto gestionado con **AES 2.8.0** (https://github.com/KeylorBrenes/AES---Age
 - Validaciones: `bash ci/validate.sh` (el adaptador del stack, `ci/stack.sh`: servidor `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web lint, typecheck, test, build). Su contrato: `bash ci/stack-check.sh --tools`. Un ecosistema o lenguaje nuevo cambia primero el adaptador, en un PR `spec/` (skill `aes-stack`)
 - Aceptación de un elemento (el candado da a cada corrida sus propios puertos, `AES_PORT_<default>`: varias pueden correr a la vez): `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
 - CI de un PR: `bash .claude/scripts/aes-ci.sh <n>` (espera y dice verde o rojo; deja fuera `aes/verifier`, el resultado propio del verificador. No `gh pr checks --watch`, que lo espera para siempre)
+- La lista de revisión del arnés (velocidad del CI, comprobaciones locales, pruebas inestables, colisiones): `bash .claude/scripts/aes-harness.sh` (también corre en cada actualización, release y cierre que excede el presupuesto; la skill `aes-harness` para el resto)
 - Grafo de tareas: `node .claude/scripts/aes-graph.mjs <ID>` · lista de revisión: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guardián: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (grupo de integración: varios `.scope` separados por espacios)
 - Análisis de seguridad (el Semgrep fijo del proyecto): `bash .claude/scripts/aes-semgrep.sh scan`

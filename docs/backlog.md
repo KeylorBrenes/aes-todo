@@ -77,6 +77,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-018 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.8.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-019 | Chore | — | Para que cada corrida de CI tarde menos, necesitamos optimizar Argon2 en la compilación de desarrollo y guardar en caché los navegadores y las herramientas | — | 1 | P1 | REL-001 | — | Draft |
 | CH-020 | Chore | — | Para que los roles vean en local lo que rechazaría la revisión, necesitamos que `ci/validate.sh` compruebe el ancho de los comentarios, el nombre de las migraciones, las capas del servidor y el formato de la web | — | 1 | P2 | REL-001 | — | Draft |
+| CH-021 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.8.1 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |
