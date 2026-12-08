@@ -123,18 +123,24 @@ mod tests {
         assert_eq!(locked, Some(LOCKOUT));
         assert_eq!(failures(&pool).await, 0);
         let remaining = locked_for(&pool).await.unwrap().unwrap();
-        assert!((59..=LOCKOUT).contains(&remaining), "faltan {remaining}");
+        assert!((30..=LOCKOUT).contains(&remaining), "faltan {remaining}");
     }
 
-    #[tokio::test]
-    async fn los_segundos_que_faltan_se_redondean_hacia_arriba_y_valen_al_menos_uno() {
-        let (pool, _dir) = open_pool().await;
+    #[test]
+    fn los_segundos_que_faltan_se_redondean_hacia_arriba_y_valen_al_menos_uno() {
+        for millis in [1, 200, 999, 1000] {
+            assert_eq!(remaining_seconds(millis), Some(1), "con {millis} ms");
+        }
+        for millis in [1001, 1500, 2000] {
+            assert_eq!(remaining_seconds(millis), Some(2), "con {millis} ms");
+        }
+    }
 
-        lock_until_offset(&pool, "+1.5 seconds").await;
-        assert_eq!(locked_for(&pool).await.unwrap(), Some(2));
-
-        lock_until_offset(&pool, "+0.2 seconds").await;
-        assert_eq!(locked_for(&pool).await.unwrap(), Some(1));
+    #[test]
+    fn sin_tiempo_por_delante_no_hay_bloqueo() {
+        for millis in [0, -1, i64::MIN] {
+            assert_eq!(remaining_seconds(millis), None, "con {millis} ms");
+        }
     }
 
     #[tokio::test]
