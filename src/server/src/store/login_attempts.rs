@@ -13,10 +13,15 @@ pub async fn locked_for(pool: &SqlitePool) -> Result<Option<u64>, sqlx::Error> {
     .fetch_one(pool)
     .await?;
 
-    Ok(remaining_millis
-        .and_then(|millis| u64::try_from(millis).ok())
+    Ok(remaining_millis.and_then(remaining_seconds))
+}
+
+/// Pasa los milisegundos que faltan a segundos, redondeados hacia arriba; `None` si son 0 o negativos.
+fn remaining_seconds(millis: i64) -> Option<u64> {
+    u64::try_from(millis)
+        .ok()
         .filter(|millis| *millis > 0)
-        .map(|millis| millis.div_ceil(MILLIS_PER_SECOND).max(1)))
+        .map(|millis| millis.div_ceil(MILLIS_PER_SECOND))
 }
 
 /// Suma un fallo seguido. Si llega a `max_failures`, en la misma sentencia reinicia el contador
