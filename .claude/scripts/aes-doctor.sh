@@ -136,7 +136,7 @@ if section identity "Identity (${AES_IDENTITY:-app})"; then
   elif tok=$(bash .claude/scripts/gh-app-token.sh 2>&1) && [[ "$tok" == ghs_* ]]; then
     ok "GitHub App token"
     perms=$(bash .claude/scripts/gh-app-token.sh --permissions 2>/dev/null || echo '{}')
-    for p in contents pull_requests; do
+    for p in contents pull_requests statuses; do
       v=$(jq -r --arg p "$p" '.[$p] // "none"' <<< "$perms")
       if [[ "$v" == write ]]; then ok "app: $p = write"; else bad "app: $p = $v (write is needed; adjust it in the app and accept the change in the installation)"; fi
     done

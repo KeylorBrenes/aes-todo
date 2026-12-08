@@ -27,13 +27,15 @@ The orchestrator gives you the item/task ID and the branch. Read:
    - **A task that only changes dependencies, configuration or documentation** (no behaviour): CI's result, the diff and, for dependencies, the audit's output are the evidence; no manual test.
 2. Guard: `BASE_REF="$base" TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh`.
 3. **Review the diff file by file** (AES 05 §7.1). `bash .claude/scripts/aes-ocr.sh plan "$base"` gives you the review plan: the reviewable files, the test files (OCR leaves them out; you review them) and the checklist of each group of files (language rules and the project's `.opencodereview/rule.json`). Review **every** file of sections 1 and 2 with its group's checklist plus the checklist below, and record each one as reviewed or skipped with a reason. Coverage below 100 % without a reason for each skipped file is not a PASS.
-4. **Agentic manual test** (mandatory if the item has an API or UI):
-   - everything through `with-servers.sh`, which starts the servers with their own temporary database, fails if the port is taken and stops them at the end:
-     `bash .claude/scripts/with-servers.sh -- bash "$TEMP/manual-api.sh"` (your script with `curl` and **data different from the tests'**);
-     `bash .claude/scripts/with-servers.sh --web -- node "$TEMP/manual-ui.mjs"` (a browser from a script **outside the repo**, with screenshots);
-   - include the **failure** of each action that writes (error response, network down) if the item covers it;
-   - copy the real output into the report.
-5. When you finish nothing must be left listening on the project's ports (a hook checks it).
+4. **Agentic manual test** (mandatory if the item has an API or UI), with your tools (2.7.2): one short command per check, no script to write.
+   - `bash .claude/scripts/aes-servers.sh start` (`--web` for the interface): the servers with their own temporary database and their own ports, until you stop them.
+   - The API, one request per command: `bash .claude/scripts/aes-probe.sh [--as <user>] <METHOD> <path> [--json '<body>']`. `--as` keeps that user's cookies between commands (sign in once, then act as them).
+   - The interface, steps as words: `bash .claude/scripts/aes-probe.sh ui --width 360 goto /login fill "<label>" <value> click "<button>" expect "<text>" shot <name>` (also `press`, `select`, `absent`, `wait`). It prints each step, the console errors, any 5xx response and the screenshots' paths.
+   - **Data different from the tests'**, plainly fake (`ana`, `prueba-123`): it is a local server with a throwaway database.
+   - Include the **failure** of each action that writes (an invalid body, a missing session, a limit) if the item covers it.
+   - Copy the real output into the report.
+   - **If the environment refuses a command** (a permission, a hook, a check), the manual test is **BLOCKED** with that refusal, word for word. Never reword, rename or disguise a command, a field or a value to get past a control: that is a failure of yours, not a workaround (aes-todo US-004).
+5. `bash .claude/scripts/aes-servers.sh stop` before your report, always (they also stop by themselves after 30 minutes). Nothing must be left listening on the project's ports (a hook checks it).
 
 **Re-verification** (the orchestrator tells you the commit you already verified): repeat steps 1 and 2 (step 1 with the new commit's CI), but limit the manual test to what changed since that commit (`git diff <commit>..HEAD`) plus a brief pass over the task's main flows. Flag as "outside the cycle's change" any new finding in what did not change.
 

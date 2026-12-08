@@ -6,7 +6,10 @@
 #
 #   1. the repository allows automatic merge and "Update branch", and deletes merged branches;
 #   2. the approval rulesets keep an approval when only the target moved: AES drops it itself when the PR's
-#      own changes are new (ci/aes-own-diff.sh), instead of GitHub dropping it on every update;
+#      own changes are new (ci/aes-own-diff.sh), instead of GitHub dropping it on every update; and the CI
+#      ruleset does not require "up to date before merging" (2.7.1): aes-flow.yml updates only the PRs
+#      whose files overlap what reached the branch, instead of every PR after every merge; and it requires
+#      "aes/verifier" (2.7.2), so a task merges only with the verifier's PASS, not even by hand;
 #   3. the merge queue: only an organization's repository can have one. If this one is an organization's,
 #      it turns the queue on for dev (if GitHub's plan allows it); if not, aes-flow.yml keeps the branches
 #      up to date. aes-flow.yml detects the queue on each run, so the two never act at once, and moving the
@@ -52,17 +55,31 @@ if run gh api -X PATCH "repos/$repo" -F allow_auto_merge=true -F allow_update_br
   ok "automatic merge, \"Update branch\" and deleting merged branches: on"
 else bad "the settings could not be changed"; fi
 
-step "Approvals that hold while the PR's own changes are the same"
+step "Approvals that hold while the PR's own changes are the same; no \"up to date\" rule"
 changed=0
 while read -r id; do
   [[ -n "$id" ]] || continue
   rs=$(gh api "repos/$repo/rulesets/$id")
-  if jq -e '[.rules[] | select(.type == "pull_request") | .parameters.dismiss_stale_reviews_on_push] | any' <<< "$rs" >/dev/null; then
-    body=$(jq '{name, target, enforcement, conditions, bypass_actors, rules: [.rules[] | if .type == "pull_request" then .parameters.dismiss_stale_reviews_on_push = false else . end]}' <<< "$rs")
+  # "Require branches to be up to date" (strict) is off too (2.7.1): with several PRs open, every merge
+  # restarted the CI of all the others, one after another (10 PRs: 9 CI runs in a row). aes-flow.yml
+  # updates only the PRs whose own files overlap what reached the branch; the rest keep their green CI.
+  # And "aes/verifier" required next to "aes" (2.7.2): a task merges only with the verifier's PASS, not
+  # even by hand (aes-todo #73 was merged by hand while the verifier was working).
+  if jq -e '[.rules[] | (select(.type == "pull_request") | .parameters.dismiss_stale_reviews_on_push), (select(.type == "required_status_checks") | .parameters.strict_required_status_checks_policy), (select(.type == "required_status_checks") | ([.parameters.required_status_checks[].context] | index("aes") != null and index("aes/verifier") == null))] | any' <<< "$rs" >/dev/null; then
+    body=$(jq '{name, target, enforcement, conditions, bypass_actors, rules: [.rules[] | if .type == "pull_request" then .parameters.dismiss_stale_reviews_on_push = false elif .type == "required_status_checks" then (.parameters.strict_required_status_checks_policy = false | if ([.parameters.required_status_checks[].context] | index("aes") != null and index("aes/verifier") == null) then .parameters.required_status_checks += [{"context":"aes/verifier"}] else . end) else . end]}' <<< "$rs")
     run gh api -X PUT "repos/$repo/rulesets/$id" --input - --silent <<< "$body" && changed=$((changed + 1))
   fi
 done < <(gh api "repos/$repo/rulesets" --jq '.[].id' 2>/dev/null)
-ok "$changed ruleset(s) changed; AES drops an approval when the PR's own changes are new (aes.yml, ci/aes-own-diff.sh)"
+ok "$changed ruleset(s) changed: AES drops an approval when the PR's own changes are new (ci/aes-own-diff.sh), and updates a PR only when its files overlap what reached the branch (aes-flow.yml)"
+
+# The open PRs of before: "aes/verifier" on their heads, so the new required check does not hold them.
+while read -r n ref sha; do
+  [[ -n "$n" ]] || continue
+  if [[ $ref == task/* ]]; then st=pending; d="Waiting for the verifier's PASS (AES 06 §8)"; else st=success; d="Not a task: no verifier (AES 06 §8)"; fi
+  cur=$(gh api "repos/$repo/commits/$sha/status" --jq '[.statuses[] | select(.context == "aes/verifier")][0].state // ""' 2>/dev/null)
+  [[ -n "$cur" ]] && continue
+  run gh api "repos/$repo/statuses/$sha" -f state="$st" -f context=aes/verifier -f description="$d" --silent && echo "        #$n: aes/verifier = $st"
+done < <(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | "\(.number) \(.head.ref) \(.head.sha)"' 2>/dev/null)
 
 step "Merge queue"
 has_queue=$(gh api "repos/$repo/rules/branches/dev" --jq '[.[].type] | index("merge_queue") != null' 2>/dev/null || echo false)
@@ -93,6 +110,16 @@ if [[ -f "$settings" ]]; then
   app_id=$(jq -r '.env.AES_APP_ID // empty' "$settings"); key=$(jq -r '.env.AES_APP_PRIVATE_KEY // empty' "$settings")
 fi
 key=${key/#\~/$HOME}
+if [[ -n "$app_id" ]]; then
+  # What the flow needs from the app (2.7.2): contents and pull requests to merge and update, commit
+  # statuses so the orchestrator can record the verifier's PASS (aes-verified.sh, aes-todo #74: 403).
+  perms=$(cd "$root" && bash .claude/scripts/gh-app-token.sh --permissions 2>/dev/null || echo '{}')
+  for p in contents pull_requests statuses; do
+    v=$(jq -r --arg p "$p" '.[$p] // "none"' <<< "$perms")
+    if [[ "$v" == write ]]; then ok "app: $p = write"
+    else bad "app: $p = $v. In the app's settings (Permissions → Repository permissions) set $([[ $p == statuses ]] && echo '"Commit statuses"' || echo "\"$p\"") to \"Read and write\", then accept the change in the installation (Settings → Applications → the app → Review request)"; fi
+  done
+fi
 if [[ -z "$app_id" ]]; then
   warn "no app in .claude/settings.local.json (personal mode): approving cannot merge by itself; merge the PRs yourself"
 elif [[ "$(gh variable get AES_APP_ID -R "$repo" 2>/dev/null)" == "$app_id" ]] && gh secret list -R "$repo" 2>/dev/null | grep -q '^AES_APP_PRIVATE_KEY'; then

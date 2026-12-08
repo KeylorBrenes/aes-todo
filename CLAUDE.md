@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.7.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.7.2** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -26,13 +26,13 @@ Proyecto gestionado con **AES 2.7.0** (https://github.com/KeylorBrenes/AES---Age
 
 ## Comandos
 - Validaciones: `bash ci/validate.sh` (el adaptador del stack, `ci/stack.sh`: servidor `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web lint, typecheck, test, build). Su contrato: `bash ci/stack-check.sh --tools`. Un ecosistema o lenguaje nuevo cambia primero el adaptador, en un PR `spec/` (skill `aes-stack`)
-- Aceptación de un elemento (con candado: los roles pueden correr en paralelo y los puertos se comparten): `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
+- Aceptación de un elemento (el candado da a cada corrida sus propios puertos, `AES_PORT_<default>`: varias pueden correr a la vez): `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
 - Grafo de tareas: `node .claude/scripts/aes-graph.mjs <ID>` · lista de revisión: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guardián: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (grupo de integración: varios `.scope` separados por espacios)
 - Análisis de seguridad (el Semgrep fijo del proyecto): `bash .claude/scripts/aes-semgrep.sh scan`
 - Auditoría de dependencias: `bash ci/audit.sh` (una por ecosistema declarado en `ci/stack.sh`: npm y cargo; bloquea un PR solo si cambia dependencias; se corrige con un PR `chore/` T0, AES 04 §10)
 - Compuerta de estabilización: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
-- Servidores para pruebas manuales: `bash .claude/scripts/with-servers.sh [--web] -- <comando>`
+- Pruebas manuales y la demo: `bash .claude/scripts/aes-servers.sh start [--web]` · `bash .claude/scripts/aes-probe.sh [--as <usuario>] <MÉTODO> <ruta> [--json …]` · `bash .claude/scripts/aes-probe.sh ui goto … fill … click … expect … shot …` · `bash .claude/scripts/aes-servers.sh stop` (del verificador y del orquestador; un comando corto por comprobación)
 - Fallos observados y sus controles: `bash .claude/scripts/aes-note.sh stats` · historial para la autonomía ganada: `node .claude/scripts/aes-trust.mjs`
 - Actualizar AES: `bash .claude/scripts/aes-update.sh` (primero `--check` para ver qué haría; abre un PR T0, no toca este checkout)
 

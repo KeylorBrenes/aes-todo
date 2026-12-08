@@ -101,7 +101,7 @@ For each task:
 
 ## 4. Close
 1. With every task merged: `git pull` on `dev`, `bash ci/validate.sh` and the acceptance tests of `<ID>`.
-2. Prepare a concrete **demo**; ask the human for `Accepted` or `Rejected`, for `/cost` (or the usage page), and to stop the demo's servers.
+2. Prepare a concrete **demo** (`bash .claude/scripts/aes-servers.sh start --web` and the addresses it prints; `aes-probe.sh` shows the API); ask the human for `Accepted` or `Rejected`, for `/cost` (or the usage page); then `aes-servers.sh stop`.
 3. If `Accepted`: `p=$(aes-wt.sh open spec/<ID>-close)` and, inside `$p`:
    - `bash .claude/scripts/aes-note.sh consolidate <ID>` (it moves findings and failures into `docs/`; like `aes-metrics.mjs`, it reads the notes and the runs from the main checkout's `.aes/` wherever it runs, 2.6.3);
    - `node .claude/scripts/aes-metrics.mjs <ID> --ci --write --claude "<what /cost says>" --models "<Claude roles and models>" --fail "<cycles per task>" --interventions "<count and kinds>" --blocks "<count and kinds>"`. Do not break times or costs down by hand: the script's output is the evidence;

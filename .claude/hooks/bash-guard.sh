@@ -44,6 +44,16 @@ if [[ -n "$AES_ROLE" && $verifier_reads_ci -eq 0 ]]; then
   fi
 fi
 
+# The manual test's tools (2.7.2) belong to the verifier and the orchestrator's demo: the programmer and
+# QA prove their work with tests, not by poking the running servers. And only the orchestrator records
+# the verifier's result (aes/verifier): a role that records its own PASS is no PASS.
+if [[ "$AES_ROLE" =~ ^(programmer|qa|mechanic)$ && "$cmd" =~ aes-(servers|probe)\.sh ]]; then
+  aes_block "the manual test's servers and probes are the verifier's (and the orchestrator's demo). Prove it with tests. Command: $cmd"
+fi
+if [[ -n "$AES_ROLE" && ( "$cmd" =~ aes-verified\.sh || "$cmd" =~ aes/verifier || "$cmd" =~ /statuses/ ) ]]; then
+  aes_block "only the orchestrator records the verifier's result (aes-verified.sh). Command: $cmd"
+fi
+
 # The orchestrator does not enter a worktree (aes-todo FL-016): its shell would stay there, and closing
 # the worktree fails ("Permission denied" on Windows). It runs commands inside with aes-wt.sh run or git -C.
 cd_wt_re='(^|[;&|({][[:space:]]*)(cd|pushd|Set-Location)[[:space:]]+[^;&|]*\.(claude|aes)[/\\]worktrees'

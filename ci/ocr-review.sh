@@ -46,8 +46,11 @@ skipped() {  # skipped <reason in English> [<reason in Spanish>]
   exit 0
 }
 
+# Not configured is a choice, not news (2.7.2): a warning in the log, no comment on every PR. A review
+# that was configured and failed still comments (below), because then someone expects it.
 if [[ -z "${OCR_LLM_TOKEN:-}" || -z "${OCR_LLM_MODEL:-}" ]]; then
-  skipped "There is no \`AES_OCR_TOKEN\` secret or \`AES_OCR_MODEL\` variable in the repository." "El repositorio no tiene el secreto \`AES_OCR_TOKEN\` o la variable \`AES_OCR_MODEL\`."
+  echo "::warning::Second review (OCR) is not configured (no AES_OCR_TOKEN secret or AES_OCR_MODEL variable): only the verifier reviews the diff (AES 05 §7.1). AES_OCR_REVIEW=0 silences this."
+  exit 0
 fi
 
 ver=${AES_OCR_VERSION:-$(git show "$AES_BASE:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_OCR_VERSION="?([0-9.]+)"?.*/\1/p' | head -n1)}
