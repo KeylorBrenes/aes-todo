@@ -16,7 +16,8 @@ pub async fn locked_for(pool: &SqlitePool) -> Result<Option<u64>, sqlx::Error> {
     Ok(remaining_millis.and_then(remaining_seconds))
 }
 
-/// Pasa los milisegundos que faltan a segundos, redondeados hacia arriba; `None` si son 0 o negativos.
+/// Pasa los milisegundos que faltan a segundos, redondeados hacia arriba.
+/// Devuelve `None` si son 0 o negativos.
 fn remaining_seconds(millis: i64) -> Option<u64> {
     u64::try_from(millis)
         .ok()
