@@ -70,6 +70,7 @@ Las filas se anotan durante el ciclo con la hora real que da un script (09 §7) 
 | 2026-12-07 16:45 | especificación/qa | QA supuso que page.clock.install detiene el reloj; solo pauseAt lo detiene. Corregido con Q2 antes del PR | prueba intermitente | una vuelta más de QA |
 | 2026-12-08 10:04 | BUG-008 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
 | 2026-12-08 10:41 | Verificación / orquestador (BUG-008/TASK-001) | El orquestador asignó al verificador una reproducción que exige modificar código en una copia; bash-guard.sh se lo impide y terminó en BLOCKED | Diseño | Al especificar, comprobar que el rol puede ejecutar la evidencia que se le pide; una reproducción que modifica código es del humano |
+| 2026-12-08 14:19 | Auditoría del harness / orquestador | `aes-harness` en modo auditoría, con AES 2.8.0: 10 puntos en orden y 8 con hueco (1, 4, 5, 6, 7, 8, 10 y 14). La CI de la última tarea tardó 329 s (presupuesto: 300), 174 de ellos en 94 pruebas de aceptación con un solo worker. Fuera de la lista: Argon2 sin optimizar y la espera de 500 ms del fixture | Harness | CH-019 y CH-020 nuevos, CH-015 ampliado; CH-016 ya cubría el punto 14 |
 
 ## Métricas por elemento
 
