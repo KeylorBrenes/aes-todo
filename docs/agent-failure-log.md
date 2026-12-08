@@ -224,3 +224,13 @@ Registro de fallos observados en agentes y de los controles añadidos para evita
 - **Control propuesto:** —
 - **Aprobado por / fecha:** —
 - **Verificado en:** —
+
+## FL-022 — 2026-12-07
+- **Agente / harness / modelo:** US-004 orquestador / claude-opus-5-5
+- **Tarea / historia:** US-004
+- **Síntoma:** aes-verified.sh da 403: la app de los agentes no puede escribir estados de commit, así que aes/verifier no se registra y el merge automático de una tarea nunca se activa
+- **Detectado por:** HTTP 403 al registrar el PASS del PR #74
+- **Causa probable:** —
+- **Control propuesto:** [script] aes-doctor.sh comprueba el permiso «Commit statuses: write» de la app
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
