@@ -368,7 +368,9 @@ jobs:
         working-directory: tests/acceptance
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          # Without --with-deps: the runner's image already has Chromium's libraries, and apt took 16 s per run
+          # (up to 3 min when its mirror was slow; CH-019). Only the headless shell: the tests use no other.
+          npx playwright install --only-shell chromium
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       # ---------- Verification commands (05 §12) ----------
