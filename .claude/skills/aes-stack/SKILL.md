@@ -34,6 +34,7 @@ It runs in CI right after the setup, and in `aes-doctor.sh`. Libraries and frame
    - **The audit audits.** Each `<eco>_audit` receives that ecosystem's files as arguments and audits each lockfile. A lockfile it cannot audit is a failure, never a silent skip.
    - **CI and local run the same commands.** `bash ci/validate.sh` and `bash ci/audit.sh` call the adapter.
    - **The same tools in both workflows:** they share the action.
+   - **A rule about the code is a lint rule** (2.8.0): `stack_validate` runs every convention a program can check, the width of comments included (`bash ci/aes-comment-width.sh <max> <paths>`, AES's), so `validate.sh` catches it on the role's machine (the `aes-harness` checklist, item 7).
 4. EN-001's design note includes the adapter. Its CI proves it end to end on day one: `stack-check.sh --tools` green, `validate`, `audit`, and the walking skeleton's acceptance.
 5. Write the recipes you used in the profile ("Stack adapter"), with any `ci/stack.exempt` entry and its reason.
 

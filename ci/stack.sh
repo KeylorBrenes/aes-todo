@@ -63,6 +63,8 @@ stack_setup() {
 
 stack_validate() {
   # One block per part of the product. Every command that exists must pass; none is optional in silence.
+  # Comments past the project's width (formatters do not wrap them; aes-harness, item 7):
+  # bash ci/aes-comment-width.sh 100 src || return 1
   if [[ -f src/server/Cargo.toml ]]; then
     cargo fmt --check --manifest-path src/server/Cargo.toml \
       && cargo clippy --manifest-path src/server/Cargo.toml --all-targets --locked -- -D warnings \

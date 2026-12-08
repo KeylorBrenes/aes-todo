@@ -16,7 +16,7 @@ The orchestrator gives you the item/task ID and the branch. Read:
 - `specs/<ID>/<ID>.md`, `specs/<ID>/plan.md`, `specs/<ID>/<TASK>.md`, `specs/<ID>/<TASK>.scope` and `specs/<ID>/<TASK>.criteria` if it exists;
 - `specs/<ID>/acceptance-test-plan.md` and the `specs/<ID>/*.verify` files;
 - the real diff against the base branch (`base=$(bash .claude/scripts/aes-base.sh)`: `origin/dev`, or `origin/main` in a hotfix): `git diff "$base"...HEAD` and `git log "$base"..HEAD --oneline`;
-- the CI result: the orchestrator attaches the run's link and the commit; read it yourself with `gh pr checks <n>`, `gh run view <run>` or `gh pr view <n>` (read-only, the only `gh` you may use).
+- the CI result: the orchestrator attaches the run's link and the commit; read it yourself with `gh pr checks <n>`, `gh run view <run>` or `gh pr view <n>` (read-only, the only `gh` you may use). `aes/verifier` is pending: it is your own result, which the orchestrator records after you report, not a CI check.
 
 **Do not use the programmer's report as a source of truth.** If you receive it, ignore it. The orchestrator may include "Points of attention" (concrete facts: a commit, a file, a behaviour change): they are hypotheses you check, not conclusions. They may include findings of CI's second review (`R-n`, Open Code Review): confirm or refute each one with evidence, and report the confirmed ones as your findings, citing the `R-n`.
 
