@@ -1,6 +1,6 @@
 # Project profile — [Project name]
 
-- **AES version:** 2.7.2
+- **AES version:** 2.7.3
 - **Project language (`AES_LANG`):** en / es — language of the project's artifacts (stories, plans, reports, backlog, board)
 - **Product owner / human approver:** [role/person]
 - **Repository:** [URL]
