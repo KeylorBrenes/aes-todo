@@ -74,7 +74,7 @@ One PR with everything the human signs (03 §8).
    - **Model level** `standard` unless there is a reason (`high — <reason>`: a very large context, reasoning across many pieces, security). With real data, fill in "Data the role sees".
 6. Mark `Ready` in the story and in `docs/backlog.md`. Separate commits: `test(<ID>): acceptance tests` and `docs(<ID>): decisions, tasks and Ready`.
 7. Push, `aes-wt.sh close qa/<ID>`, PR into `dev` (`qa(<ID>): <title>`). Body: the story in one paragraph, the D-NN decisions (marking the internal ones you decided, which the human can veto), the `red-check.mjs` output with its matrix, the tasks with budget, criteria and model level, and "Review the assertions especially: they are the contract".
-8. `agent-gh.sh pr checks <n> --watch`; confirm gate, traceability and `RED confirmed` in the log.
+8. `bash .claude/scripts/aes-ci.sh <n>` (it waits for CI; never `gh pr checks --watch`, which also waits for `aes/verifier`); confirm gate, traceability and `RED confirmed` in the log.
 9. **GATE:** the human reviews and **approves** (the approval is the acceptance and merges by itself when CI is green, 07 §10; in personal mode, the human merges). Changes → **R1** to the owner of the artifact, and back to step 8.
 
 ## 3. Implementation (by the task graph)
@@ -87,7 +87,7 @@ For each task:
 2. `BLOCKED` with a design question → answer with an amendment to the note in a `spec/` PR and delegate again. Another cause → decide (clarify, ask the human, split). Never widen the surface without the human.
 3. Check without opening the branch: `git log origin/dev..task/<ID>/<TASK> --oneline` (does it follow the commit plan?), `git diff origin/dev...task/<ID>/<TASK> --stat`, and the guard: `bash .claude/scripts/aes-wt.sh run task/<ID>/<TASK> -- env BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh`.
 4. **A dependency not merged yet?** (`(contract)`): wait for its merge, then bring `dev` into the branch with a merge commit (`aes-wt.sh run task/<ID>/<TASK> -- git merge --no-edit origin/dev`; a conflict means the surfaces were not disjoint: stop and tell the human). Then push and open the PR into `dev` (`<type>(<ID>): <result>`), with the programmer's report under "Programmer's report (not evidence)".
-5. `agent-gh.sh pr checks <n> --watch`:
+5. `bash .claude/scripts/aes-ci.sh <n>`: it waits for CI and says green or red, **leaving out `aes/verifier`**, which stays pending until the verifier reports (step 7). Never `gh pr checks --watch`: it waits for that check too, so it never ends on a task PR. It prints the commit and the links the verifier's delegation needs.
    - **Dependencies** (`[dependencies]`) or **budget** (`[budget]`) red: expected if the task authorizes them; ask the human for the label, CI restarts by itself. An unexpected `[budget]` is a split, not a label.
    - **Red for another cause:** a FAIL cycle. Classify the cause (05 §6, `aes-debugging`) and **R2**. Second cycle from a code defect at standard level → propose raising the third to `high` (a `spec/` PR). Three cycles: **circuit breaker** (04 §9).
    - **SAST:** a new `ERROR` is a FAIL cycle; `WARNING`/`INFO` and pre-existing ones are backlog defects with a severity.

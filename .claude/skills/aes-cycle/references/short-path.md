@@ -22,6 +22,7 @@ For a change with no behaviour: dependency updates within the declared ranges (s
 The orchestrator of a T0 does not need the most capable model (there is no design to decide): if the session is only for this, the profile may say to start it on the standard one.
 
 ## Proportionality in T1 (2.4)
+- A `.verify` that checks a rule about the code itself (comment width, a forbidden import) also goes into the stack adapter's lint, in a `spec/` PR (`aes-stack`), so `validate.sh` catches it locally (05 §13).
 - The `.verify` of a chore or a defect is a few lines and checks **only what must stay true**: at close it goes into the regression suite. A check that freezes the current state (versions equal to `dev`'s, a file identical) breaks the next legitimate change.
 - No `acceptance-test-plan.md` unless QA writes new acceptance tests.
 - The verifier reads CI's result on the same commit (06 §9); a change with no behaviour has no manual test.

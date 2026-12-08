@@ -163,11 +163,11 @@ check_timing() {  # check_timing <changed files>
     [[ -n "$file" && -f "$file" ]] || continue
     # Helpers that poll for a server to come up, and verification scripts, wait on purpose.
     [[ "$file" == *.verify || "$file" =~ (^|/)(fixtures|support|common|helpers)/ ]] && continue
-    # A test file, or the test module inside a Rust source file (#[cfg(test)], where BUG-008 was).
+    # A test file, or the inline test module of a source file (AES_INLINE_TESTS_RE; BUG-008 was in one).
     from=0
     if ! grep -qE "$TESTS_RE" <<< "$file"; then
       [[ "$file" == *.rs ]] || continue
-      from=$(grep -n '#\[cfg(test)\]' "$file" | head -n1 | cut -d: -f1); [[ -n "$from" ]] || continue
+      from=$(grep -nE "$INLINE_RE" "$file" | head -n1 | cut -d: -f1); [[ -n "$from" ]] || continue
     fi
     while IFS=$'\t' read -r n line; do
       (( n > from )) && grep -qE "$TIMING_RE" <<< "$line" && hits+="$file:$n: ${line:0:120}"$'\n'

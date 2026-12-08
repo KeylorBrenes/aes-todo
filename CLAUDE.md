@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.7.3** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.8.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -14,7 +14,7 @@ Proyecto gestionado con **AES 2.7.3** (https://github.com/KeylorBrenes/AES---Age
 ## Roles
 - La **sesión principal** es el orquestador AES, en el modelo más capaz disponible (es el diseñador senior): para avanzar un elemento del backlog, usa la skill `aes-cycle`. Un elemento por sesión.
 - Los roles `qa`, `programmer`, `mechanic` y `verifier` siguen su propio contrato en `.claude/agents/`. Corren como subagentes de Claude Code o en OpenCode, según `AES_BIND_*` en `.claude/aes.env` (los de OpenCode se delegan con `.claude/scripts/aes-oc.sh`).
-- Skills del núcleo de AES en `.claude/skills/`: `aes-inception` (orquestador, al empezar el proyecto o ante una idea que no cabe en el backlog), `aes-cycle` (orquestador), `aes-design-note` y `aes-stack` (orquestador), `aes-debugging` y `aes-security-review` (programador). Las de terceros están en `docs/aes/skills.lock`; si está impeccable, la interfaz sigue `DESIGN.md`, y cambiar la dirección visual es una decisión del humano. Ninguna skill de flujo de terceros (planes, ejecución, cierre de ramas) se instala junto a ellas.
+- Skills del núcleo de AES en `.claude/skills/`: `aes-inception` (orquestador, al empezar el proyecto o ante una idea que no cabe en el backlog), `aes-cycle` (orquestador), `aes-design-note`, `aes-stack` y `aes-harness` (orquestador), `aes-debugging` y `aes-security-review` (programador). Las de terceros están en `docs/aes/skills.lock`; si está impeccable, la interfaz sigue `DESIGN.md`, y cambiar la dirección visual es una decisión del humano. Ninguna skill de flujo de terceros (planes, ejecución, cierre de ramas) se instala junto a ellas.
 - Hooks en `.claude/hooks/` restringen qué escribe cada rol. Si uno te bloquea, no lo rodees ni se lo pidas a otro agente: reporta BLOCKED para el humano.
 
 ## Estructura
@@ -27,6 +27,7 @@ Proyecto gestionado con **AES 2.7.3** (https://github.com/KeylorBrenes/AES---Age
 ## Comandos
 - Validaciones: `bash ci/validate.sh` (el adaptador del stack, `ci/stack.sh`: servidor `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web lint, typecheck, test, build). Su contrato: `bash ci/stack-check.sh --tools`. Un ecosistema o lenguaje nuevo cambia primero el adaptador, en un PR `spec/` (skill `aes-stack`)
 - Aceptación de un elemento (el candado da a cada corrida sus propios puertos, `AES_PORT_<default>`: varias pueden correr a la vez): `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
+- CI de un PR: `bash .claude/scripts/aes-ci.sh <n>` (espera y dice verde o rojo; deja fuera `aes/verifier`, el resultado propio del verificador. No `gh pr checks --watch`, que lo espera para siempre)
 - Grafo de tareas: `node .claude/scripts/aes-graph.mjs <ID>` · lista de revisión: `bash .claude/scripts/aes-ocr.sh rules|plan …`
 - Guardián: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh` (grupo de integración: varios `.scope` separados por espacios)
 - Análisis de seguridad (el Semgrep fijo del proyecto): `bash .claude/scripts/aes-semgrep.sh scan`

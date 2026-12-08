@@ -8,7 +8,8 @@
   "permissions": {
     "allow": [
       "Bash(bash .claude/scripts/aes-servers.sh:*)",
-      "Bash(bash .claude/scripts/aes-probe.sh:*)"
+      "Bash(bash .claude/scripts/aes-probe.sh:*)",
+      "Bash(bash .claude/scripts/aes-ci.sh:*)"
     ],
     "deny": [
       "Bash(git push --force:*)",

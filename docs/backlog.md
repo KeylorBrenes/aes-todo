@@ -74,6 +74,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-015 | Chore | — | Para que las pruebas de dos orquestadores corran a la vez en lugar de por turnos, necesitamos que las pruebas de aceptación lean el puerto de `AES_PORT_5080` | — | 1 | P2 | REL-001 | — | Draft |
 | CH-016 | Chore | — | Para que dos historias no choquen siempre en los mismos archivos, necesitamos dividir `es.ts` y `styles.css` de la web por pantalla | — | 1 | P2 | REL-001 | — | Draft |
 | CH-017 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.7.3 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
+| CH-018 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.8.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |
