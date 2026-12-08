@@ -242,7 +242,7 @@ jobs:
 
       # The acceptance tests (qa/<ID>) do not go through the full guard; repeated helpers do (2.6.2):
       # each new suite copied the previous one's, and the qa/ PRs grew by lines nobody needs to read.
-      - name: Repeated test helpers (branch qa/<ID>)
+      - name: Test checks, repeated helpers and fixed ports (branch qa/<ID>)
         if: ${{ steps.ctx.outputs.kind == 'qa' }}
         env:
           BASE_REF: ${{ env.AES_BASE }}

@@ -14,12 +14,18 @@
 #   bash .claude/scripts/with-servers.sh --web -- node "$TEMP/manual-check.mjs"
 #
 # Configuration: .claude/aes.env (AES_API_CMD, AES_API_HEALTH, AES_WEB_CMD, AES_WEB_URL,
-# AES_DB_VAR, AES_DB_VALUE). Environment variables already defined take priority.
+# AES_DB_VAR, AES_DB_VALUE, AES_SERVER_ENV). Environment variables already defined take priority.
+#
+# Ports (2.7.1): the "servers" lock gives this run its ports, AES_PORT_<default> (aes-lock.sh). The
+# default ports of AES_PORTS are replaced by them in AES_API_HEALTH, AES_WEB_CMD and AES_WEB_URL, and
+# AES_SERVER_ENV passes them to the servers: space-separated NAME=value pairs where {port:5080} is this
+# run's port for 5080 (aes-todo: AES_SERVER_ENV="APP_ADDR=127.0.0.1:{port:5080}"). Two orchestrators
+# can then run their manual tests at once. Note: a browser does not separate cookies by port, so two
+# instances open in the same browser by hand share their sessions; Playwright's contexts do not.
 #   AES_WAIT_SECONDS            (120 by default)
 #
-# It is not for acceptance with Playwright: its configuration starts its own servers on
-# the same ports. It is the tool of the verifier's manual test. It runs inside the "servers" lock
-# (aes-lock.sh), like acceptance runs: roles working in parallel take turns for the ports.
+# It is not for acceptance with Playwright: its configuration starts its own servers. It is the tool
+# of the verifier's manual test. It runs inside the "servers" lock (aes-lock.sh), like acceptance runs.
 set -uo pipefail
 
 # One run with servers at a time on this machine, whatever the worktree (aes-lock.sh, 04 §5).
@@ -62,6 +68,18 @@ web_url="${AES_WEB_URL:-}"
 db_var="${AES_DB_VAR:-}"
 db_value="${AES_DB_VALUE:-}"; db_value="${db_value//\{db\}/$db}"
 wait_s="${AES_WAIT_SECONDS:-120}"
+# This run's ports (aes-lock.sh): each default port of AES_PORTS becomes AES_PORT_<default>.
+port_of() { local v="AES_PORT_$1"; printf '%s' "${!v:-$1}"; }
+for p in ${AES_PORTS:-}; do
+  n=$(port_of "$p"); [[ "$n" == "$p" ]] && continue
+  sub() { sed -E "s/(^|[^0-9])$p([^0-9]|\$)/\1$n\2/g" <<< "$1"; }
+  api_health=$(sub "$api_health"); web_cmd=$(sub "$web_cmd"); web_url=$(sub "$web_url")
+done
+server_env=()
+for kv in ${AES_SERVER_ENV:-}; do
+  while [[ "$kv" =~ \{port:([0-9]+)\} ]]; do kv=${kv//"${BASH_REMATCH[0]}"/$(port_of "${BASH_REMATCH[1]}")}; done
+  server_env+=("$kv")
+done
 if [[ $with_web == 1 && ( -z "$web_cmd" || -z "$web_url" ) ]]; then
   echo "AES_WEB_CMD or AES_WEB_URL is missing in .claude/aes.env" >&2; exit 2
 fi
@@ -96,8 +114,8 @@ start() {  # start <nombre> <comando> <url>
     echo "AES: $url already responds. There is a live server from another role or an earlier session; it is not reused (FL-007). Stop it and try again." >&2
     exit 3
   fi
-  local envs=()
-  [[ -n "$db_var" ]] && envs=("$db_var=$db_value")
+  local envs=("${server_env[@]}")
+  [[ -n "$db_var" ]] && envs+=("$db_var=$db_value")
   if [[ $is_windows == 1 ]]; then
     env "${envs[@]}" bash -c "$cmd" >"$log" 2>&1 &
   else
@@ -116,6 +134,9 @@ start() {  # start <nombre> <comando> <url>
 
 start api "$api_cmd" "$api_health"
 [[ $with_web == 1 ]] && start web "$web_cmd" "$web_url"
+# Where they answer, for the command (aes-servers.sh publishes it to aes-probe.sh, 2.7.2).
+export AES_RUN_API_HEALTH="$api_health"
+[[ $with_web == 1 ]] && export AES_RUN_WEB_URL="$web_url"
 
 "$@"
 status=$?

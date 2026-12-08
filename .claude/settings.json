@@ -6,6 +6,10 @@
     "DO_NOT_TRACK": "1"
   },
   "permissions": {
+    "allow": [
+      "Bash(bash .claude/scripts/aes-servers.sh:*)",
+      "Bash(bash .claude/scripts/aes-probe.sh:*)"
+    ],
     "deny": [
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",

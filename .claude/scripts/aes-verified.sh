@@ -25,6 +25,11 @@ gh() { bash "$root/.claude/scripts/agent-gh.sh" "$@"; }
 slug=$(git -C "$root" remote get-url origin | sed -nE 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')
 [[ -n "$sha" ]] || sha=$(gh api "repos/$slug/pulls/$pr" --jq .head.sha)
 if [[ $state == success ]]; then desc="PASS: the verifier's report is on the PR"; else desc="FAIL: see the verifier's report on the PR"; fi
-gh api "repos/$slug/statuses/$sha" -f state="$state" -f context=aes/verifier -f description="$desc" \
-  -f target_url="https://github.com/$slug/pull/$pr" --silent
+if ! err=$(gh api "repos/$slug/statuses/$sha" -f state="$state" -f context=aes/verifier -f description="$desc" \
+  -f target_url="https://github.com/$slug/pull/$pr" --silent 2>&1); then
+  if grep -q '403' <<< "$err"; then
+    echo "✗ GitHub refused it (403): the agents' app lacks \"Commit statuses: Read and write\". The human sets it in the app's settings (Permissions → Repository permissions) and accepts the change in the installation; then run this again. Until then the task cannot merge (aes/verifier is a required check)." >&2
+  else echo "✗ aes/verifier could not be recorded: $err" >&2; fi
+  exit 1
+fi
 echo "aes/verifier = $state on ${sha:0:7} (#$pr)."

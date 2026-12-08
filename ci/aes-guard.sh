@@ -149,10 +149,37 @@ JS
   return $rc
 }
 
-# CI helper mode (2.6.2): only the repeated helpers, for the branches the full guard does not run on (qa/<ID>).
+# A fixed port in the acceptance tests (2.7.1): runs with servers get their own ports (aes-lock.sh exports
+# AES_PORT_<default>), and a test that writes 5080 by hand collides with another run, or makes the lock
+# keep a single slot. An added line in tests/acceptance/ that names a default port of AES_PORTS must read
+# AES_PORT_<port> (with the default as its fallback).
+check_ports() {  # check_ports <changed files>
+  local ports p file hits="" line
+  ports=$(git show "HEAD:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_PORTS="?([0-9 ]*)"?.*/\1/p' | head -n1)
+  [[ -n "$ports" ]] || return 0
+  while IFS= read -r file; do
+    [[ "$file" == tests/acceptance/* && -f "$file" ]] || continue
+    while IFS= read -r line; do
+      [[ "$line" == *AES_PORT_* ]] && continue
+      for p in $ports; do
+        if grep -qE "(^|[^0-9])$p([^0-9]|$)" <<< "$line"; then hits+="$file: ${line:0:120}"$'\n'; break; fi
+      done
+    done < <(git diff "$BASE"...HEAD -U0 -- "$file" | sed -n 's/^+\([^+]\)/\1/p')
+  done <<< "$1"
+  [[ -z "$hits" ]] && return 0
+  report "FAIL [ports] A fixed port in the acceptance tests: read process.env.AES_PORT_<port> with the port as the fallback (aes-lock.sh gives each run its own, 04 §5):"
+  report "${hits%$'\n'}"
+  return 1
+}
+
+# CI helper mode (2.6.2): only the checks of the tests (repeated helpers, fixed ports), for the branches
+# the full guard does not run on (qa/<ID>).
 if [[ "${1:-}" == --helpers ]]; then
-  check_helpers "$(git diff --name-only "$BASE"...HEAD)" && report "AES guard (helpers): OK"
-  exit $?
+  ch=$(git diff --name-only "$BASE"...HEAD); rc=0
+  check_helpers "$ch" || rc=1
+  check_ports "$ch" || rc=1
+  (( rc )) || report "AES guard (tests): OK"
+  exit $rc
 fi
 
 # CI helper mode (1.4.1): did any dependency file change between two commits? It prints the ones
@@ -376,6 +403,7 @@ done < <(git diff --name-only --diff-filter=A "$BASE"...HEAD)
 
 # 8. Repeated test helpers (2.6.2, see check_helpers above).
 check_helpers "$changed" || fail=1
+check_ports "$changed" || fail=1
 
 if [[ $fail -eq 0 ]]; then
   report "AES guard: OK"
