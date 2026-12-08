@@ -20,6 +20,7 @@
 #   AES_REVIEW_LIMIT    added lines of the whole PR (production + tests) above which it warns (800)
 #   AES_BUDGET_KEEP     % of the budget that new commits may add and keep aes:budget-approved (10)
 #   AES_HELPER_RE       declarations that count as test helpers (2.6.2; JS/TS, Rust and Python by default)
+#   AES_TIMING_RE       what counts as a test waiting for real time (2.7.3)
 #
 # Helper modes for the workflow:
 #   aes-guard.sh --deps-changed <from> <to>   dependency files changed between two commits
@@ -149,6 +150,38 @@ JS
   return $rc
 }
 
+# A test that waits for real time (2.7.3). Its result depends on how fast the machine is: aes-todo's
+# BUG-008 set a lock to "now + 0.2 s" and read it in a second query, and a slow CI runner read it after it
+# had expired, turning unrelated PRs red. Logic that depends on time takes the clock (or "now") as a
+# parameter, and its tests pass a fixed one; a browser test uses Playwright's clock. An added line of a
+# test file that sleeps or sets a sub-second offset from "now" fails; aes:markers-approved accepts one the
+# human has looked at (a timeout test with a wide margin). AES_TIMING_RE replaces the pattern.
+TIMING_RE="${AES_TIMING_RE:-(\bthread::sleep\(|\btokio::time::sleep\(|\btime\.sleep\(|\bThread\.sleep\(|\bTask\.Delay\(|\bwaitForTimeout\(|\bsetTimeout\([^,]*,[[:space:]]*[0-9]+|\bsleep\([[:space:]]*[0-9]|[\"']\+?-?[0-9]*\.[0-9]+[[:space:]]*seconds?[\"']|\b(sleep|usleep)[[:space:]]+[0-9])}"
+check_timing() {  # check_timing <changed files>
+  local file hits="" line from n
+  while IFS= read -r file; do
+    [[ -n "$file" && -f "$file" ]] || continue
+    # Helpers that poll for a server to come up, and verification scripts, wait on purpose.
+    [[ "$file" == *.verify || "$file" =~ (^|/)(fixtures|support|common|helpers)/ ]] && continue
+    # A test file, or the test module inside a Rust source file (#[cfg(test)], where BUG-008 was).
+    from=0
+    if ! grep -qE "$TESTS_RE" <<< "$file"; then
+      [[ "$file" == *.rs ]] || continue
+      from=$(grep -n '#\[cfg(test)\]' "$file" | head -n1 | cut -d: -f1); [[ -n "$from" ]] || continue
+    fi
+    while IFS=$'\t' read -r n line; do
+      (( n > from )) && grep -qE "$TIMING_RE" <<< "$line" && hits+="$file:$n: ${line:0:120}"$'\n'
+    done < <(git diff "$BASE"...HEAD -U0 -- "$file" | awk '/^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next } /^\+\+\+/ { next } /^\+/ { print n "\t" substr($0, 2); n++ }')
+  done <<< "$1"
+  [[ -z "$hits" ]] && return 0
+  if [[ "$ALLOW_MARKERS" == "1" ]]; then
+    report "WARN [timing] Tests that wait for real time, approved by the human:"; report "${hits%$'\n'}"; return 0
+  fi
+  report "FAIL [timing] A test that waits for real time or depends on a sub-second margin from \"now\": its result depends on how fast the machine is. Pass the clock (or \"now\") to the code as a parameter and a fixed one in the test; in a browser, Playwright's clock (page.clock). AES 05 §2.7:"
+  report "${hits%$'\n'}"
+  return 1
+}
+
 # A fixed port in the acceptance tests (2.7.1): runs with servers get their own ports (aes-lock.sh exports
 # AES_PORT_<default>), and a test that writes 5080 by hand collides with another run, or makes the lock
 # keep a single slot. An added line in tests/acceptance/ that names a default port of AES_PORTS must read
@@ -178,6 +211,7 @@ if [[ "${1:-}" == --helpers ]]; then
   ch=$(git diff --name-only "$BASE"...HEAD); rc=0
   check_helpers "$ch" || rc=1
   check_ports "$ch" || rc=1
+  check_timing "$ch" || rc=1
   (( rc )) || report "AES guard (tests): OK"
   exit $rc
 fi
@@ -404,6 +438,7 @@ done < <(git diff --name-only --diff-filter=A "$BASE"...HEAD)
 # 8. Repeated test helpers (2.6.2, see check_helpers above).
 check_helpers "$changed" || fail=1
 check_ports "$changed" || fail=1
+check_timing "$changed" || fail=1
 
 if [[ $fail -eq 0 ]]; then
   report "AES guard: OK"
