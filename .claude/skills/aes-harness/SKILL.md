@@ -7,10 +7,20 @@ description: How the AES orchestrator tunes a project's harness from day one (st
 
 Every item below was a real cost in an earlier AES project (mostly aes-todo: Rust + React + Playwright). Each one was found late, cost a FAIL cycle, a stuck PR or minutes on every CI run, and was fixed with a chore. This skill applies them **before the first item**, so a new project starts where aes-todo ended. The checklist is general; how each item is done depends on the stack: use the `aes-stack` recipes (`references/ecosystems.md`) for the commands.
 
+## When it runs (2.8.1)
+
+Nobody has to remember it. `.claude/scripts/aes-harness.sh` checks the 12 items a program can check, and it runs on its own:
+- **at inception**: `aes-inception` step 9 calls this skill;
+- **on every AES upgrade**: `aes-update.sh` runs the new version's checks, and each gap is a point for a person in the update PR;
+- **before every release**: each gap becomes a `CH-NNN` for the next release (`aes-cycle`, release);
+- **at an item's close, when a task's CI went over the budget**: the close names the gaps.
+
+Run it by hand any time with `bash .claude/scripts/aes-harness.sh`. It prints one line per item: `ok`, `gap`, `n/a`, or `?` (could not measure). The full audit (below) is for the six items that need judgement (6, 9, 11, 12, 16, 17), and for turning gaps into chores.
+
 ## Two modes
 
 - **Inception** (`aes-inception` steps 9–11): go through the checklist with the chosen stack. Each item ends as one of these: a rule in the profile's "Feedback speed" section; a piece of EN-001's design notes (CI, fixture, adapter, test helpers); or "does not apply", with the reason. EN-001's CI proves the rules on day one.
-- **Audit** (an existing project): for each item, check it with the command given, and write down the result: `ok`, `gap` or `n/a`. Each gap becomes a chore in the backlog (`CH-NNN`, "For …, we need …"), ordered by what it costs today (minutes per CI run, FAIL cycles, stuck PRs). Show the human the table in one message, with the measurements, before adding the chores. Gaps that touch the same files go in one chore.
+- **Audit** (an existing project): start from `bash .claude/scripts/aes-harness.sh`; for the items it cannot check, check them with the command given, and write down the result: `ok`, `gap` or `n/a`. Each gap becomes a chore in the backlog (`CH-NNN`, "For …, we need …"), ordered by what it costs today (minutes per CI run, FAIL cycles, stuck PRs). Show the human the table in one message, with the measurements, before adding the chores. Gaps that touch the same files go in one chore.
 
 ## The checklist
 
