@@ -234,3 +234,13 @@ Registro de fallos observados en agentes y de los controles añadidos para evita
 - **Control propuesto:** [script] aes-doctor.sh comprueba el permiso «Commit statuses: write» de la app
 - **Aprobado por / fecha:** —
 - **Verificado en:** —
+
+## FL-023 — 2026-12-08
+- **Agente / harness / modelo:** Programador / Claude Sonnet (BUG-008/TASK-001)
+- **Tarea / historia:** BUG-008
+- **Síntoma:** Comentario de 103 columnas en login_attempts.rs: rompe BUG-005.verify. ci/validate.sh no mide el ancho de los comentarios, y el programador no lo vio en local
+- **Detectado por:** Orquestador, al ejecutar BUG-005.verify sobre la rama
+- **Causa probable:** El ancho solo lo mide `BUG-005.verify`, que no forma parte de las validaciones de la tarea
+- **Control propuesto:** [lint] Comprobar el ancho de los comentarios en ci/validate.sh, para que falle en local
+- **Aprobado por / fecha:** —
+- **Verificado en:** —
