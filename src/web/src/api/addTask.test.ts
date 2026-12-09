@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addTask } from './addTask';
-import { jsonResponse, stubResponse } from '../test/responses';
+import { apiTask, jsonResponse, stubResponse, TASK_DATE } from '../test/responses';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -8,7 +8,7 @@ afterEach(() => {
 
 describe('addTask', () => {
   it('envía POST /api/tasks con JSON, el texto tal como se escribió y las cookies del mismo origen', async () => {
-    const fetchMock = stubResponse(jsonResponse({ id: 1, text: 'a' }, 201));
+    const fetchMock = stubResponse(jsonResponse(apiTask(1, 'a'), 201));
 
     await addTask('  a\nb  ');
 
@@ -21,9 +21,9 @@ describe('addTask', () => {
   });
 
   it('un 201 con una tarea válida es added con lo que devolvió el servidor', async () => {
-    stubResponse(jsonResponse({ id: 7, text: 'a\nb' }, 201));
+    stubResponse(jsonResponse(apiTask(7, 'a\nb'), 201));
 
-    expect(await addTask('  a\r\nb ')).toEqual({ kind: 'added', task: { id: 7, text: 'a\nb' } });
+    expect(await addTask('  a\r\nb ')).toEqual({ kind: 'added', task: apiTask(7, 'a\nb') });
   });
 
   it('un 401 es unauthorized', async () => {
@@ -33,15 +33,17 @@ describe('addTask', () => {
   });
 
   it.each([200, 400, 500, 503])('un %i es failed', async (status) => {
-    stubResponse(jsonResponse({ id: 1, text: 'a' }, status));
+    stubResponse(jsonResponse(apiTask(1, 'a'), status));
 
     expect(await addTask('a')).toEqual({ kind: 'failed' });
   });
 
   it.each([
-    ['sin id', { text: 'a' }],
-    ['un id que no es entero', { id: 'x', text: 'a' }],
-    ['un texto que no es cadena', { id: 1, text: 1 }],
+    ['sin id', { text: 'a', createdAt: TASK_DATE }],
+    ['un id que no es entero', { id: 'x', text: 'a', createdAt: TASK_DATE }],
+    ['un texto que no es cadena', { id: 1, text: 1, createdAt: TASK_DATE }],
+    ['sin fecha', { id: 1, text: 'a' }],
+    ['una fecha inválida', { id: 1, text: 'a', createdAt: 'ayer' }],
     ['una lista', []],
     ['null', null],
   ])('un 201 con %s es failed', async (_name, body) => {

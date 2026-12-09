@@ -1,3 +1,5 @@
+import { formatDateTime } from './dateTime';
+
 export const tasksTexts = {
   newTaskLabel: 'Nueva tarea',
   addTaskButton: 'Agregar tarea',
@@ -7,4 +9,5 @@ export const tasksTexts = {
   taskAdded: 'Tarea agregada',
   tasksHeading: 'Tareas',
   loadTasksFailed: 'No se pudieron cargar las tareas.',
+  taskCreated: (createdAt: string) => `Creada el ${formatDateTime(new Date(createdAt))}`,
 } as const;

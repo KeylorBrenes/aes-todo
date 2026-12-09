@@ -24,8 +24,15 @@ export function stubResponses(responses: Array<Response | (() => Promise<Respons
 
 export type ResponseHandler = () => Promise<Response>;
 
-export function createdTask(id: number, text: string): ResponseHandler {
-  return () => Promise.resolve(jsonResponse({ id, text }, 201));
+export const TASK_DATE = '2026-12-08T19:44:05.123Z';
+
+/** Una tarea tal como la entrega la API, con una fecha por defecto. */
+export function apiTask(id: number, text: string, createdAt = TASK_DATE) {
+  return { id, text, createdAt };
+}
+
+export function createdTask(id: number, text: string, createdAt = TASK_DATE): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiTask(id, text, createdAt), 201));
 }
 
 export const serverError: ResponseHandler = () =>

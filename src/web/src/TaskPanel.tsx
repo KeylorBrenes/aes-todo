@@ -110,7 +110,10 @@ export function TaskPanel({ draft, onDraftChange, onSessionLost }: Props) {
         <ul className="task-list" role="list" aria-labelledby="tasks-heading">
           {tasks.map((task) => (
             <li key={task.id} className="task-item">
-              {task.text}
+              <p className="task-text">{task.text}</p>
+              <time className="task-meta" dateTime={task.createdAt}>
+                {texts.taskCreated(task.createdAt)}
+              </time>
             </li>
           ))}
         </ul>

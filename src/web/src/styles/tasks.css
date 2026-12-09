@@ -23,12 +23,27 @@
 }
 
 .task-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
   padding: 16px 20px;
   border-radius: 20px;
   background-color: var(--surface);
+}
+
+.task-text {
+  margin: 0;
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.task-meta {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
