@@ -161,10 +161,20 @@ jobs:
             fi
             # dev takes merge commits (07 §4); a release into main too.
             if [[ $QUEUE == true ]]; then args=(--auto); else args=(--auto --merge); fi
-            if GH_TOKEN=$APP_TOKEN gh pr merge "$pr" "${args[@]}" 2>merge.err; then
+            # The head can move while this runs: another PR merged a moment ago and step 2 is bringing this
+            # one up to date (aes-todo #96, 2.9.1: "Head branch is out of date"). Then try again on the new head.
+            ok=""
+            for try in 1 2 3 4 5; do
+              if GH_TOKEN=$APP_TOKEN gh pr merge "$pr" "${args[@]}" 2>merge.err; then ok=auto; break; fi
+              # Everything already green and up to date: GitHub refuses "auto" ("clean status"), so it merges now.
+              if grep -qi 'clean status' merge.err && [[ $QUEUE != true ]] && GH_TOKEN=$APP_TOKEN gh pr merge "$pr" --merge 2>merge.err; then ok=now; break; fi
+              grep -qiE 'out of date|was modified|head branch|base branch' merge.err || break
+              echo "#$pr: the branch moved while merging ($(head -c 120 merge.err)); trying again in 20 s ($try/5)."
+              sleep 20
+            done
+            if [[ $ok == auto ]]; then
               echo "::notice::#$pr: automatic merge on ($([[ $QUEUE == true ]] && echo 'joins the merge queue' || echo "merges into $base when aes is green and the branch is up to date"))."
-            # Everything already green and up to date: GitHub refuses "auto" ("clean status"), so it merges now.
-            elif grep -qi 'clean status' merge.err && [[ $QUEUE != true ]] && GH_TOKEN=$APP_TOKEN gh pr merge "$pr" --merge 2>merge.err; then
+            elif [[ $ok == now ]]; then
               echo "::notice::#$pr was ready: merged now."
             else
               echo "::warning::#$pr: automatic merge could not be turned on: $(cat merge.err)"
