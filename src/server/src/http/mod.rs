@@ -1,6 +1,7 @@
 mod account;
 mod error;
 mod health;
+mod labels;
 pub mod login;
 mod session;
 mod session_cookie;
@@ -25,7 +26,7 @@ pub struct AppState {
     pub login: LoginPolicy,
 }
 
-/// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`, el 404
+/// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`, `/api/labels`, el 404
 /// uniforme de `/api/*` y la web compilada.
 pub fn app(state: AppState) -> Router {
     let index = state.web_dist.join("index.html");
@@ -40,6 +41,10 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/account", post(account::create_account))
         .route("/tasks", get(tasks::list_tasks).post(tasks::create_task))
+        .route(
+            "/labels",
+            get(labels::list_labels).post(labels::create_label),
+        )
         .fallback(api_not_found)
         .method_not_allowed_fallback(api_method_not_allowed);
 
