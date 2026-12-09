@@ -39,6 +39,8 @@ pub enum TaskTextError {
 pub struct Task {
     pub id: i64,
     pub text: String,
+    /// Instante de creación en ISO 8601 UTC, tal como lo guarda la base.
+    pub created_at: String,
 }
 
 #[cfg(test)]
