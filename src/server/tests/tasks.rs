@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 mod common;
-use common::{LOCKOUT_SECONDS, Reply, TestApp, send, start_with_account};
+use common::{Reply, error_code, send, signed_in_app};
 
 const JSON: Option<&str> = Some("application/json");
 
@@ -53,10 +53,6 @@ async fn task_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
         .await?)
 }
 
-async fn signed_in_app() -> Result<(TestApp, String), Box<dyn Error>> {
-    start_with_account(LOCKOUT_SECONDS).await
-}
-
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
 
 fn created_at_of(task: &Value) -> Result<&str, Box<dyn Error>> {
@@ -67,13 +63,6 @@ fn shape(date: &str) -> String {
     date.chars()
         .map(|c| if c.is_ascii_digit() { '9' } else { c })
         .collect()
-}
-
-fn error_code(reply: &Reply) -> Result<String, Box<dyn Error>> {
-    Ok(reply.json()?["error"]["code"]
-        .as_str()
-        .ok_or("falta error.code")?
-        .to_string())
 }
 
 #[tokio::test]
