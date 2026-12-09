@@ -28,6 +28,7 @@ export function App() {
   const [session, setSession] = useState<SessionView>({ accountExists: false, username: null });
   const [focusSignInOnMount, setFocusSignInOnMount] = useState(false);
   const [draft, setDraft] = useState('');
+  const [edits, setEdits] = useState<ReadonlyMap<number, string>>(new Map());
 
   useEffect(() => {
     let active = true;
@@ -93,8 +94,23 @@ export function App() {
     showSession({ accountExists: true, username: null });
   }
 
+  function changeEdit(id: number, text: string | null) {
+    setEdits((current) => {
+      const next = new Map(current);
+
+      if (text === null) {
+        next.delete(id);
+      } else {
+        next.set(id, text);
+      }
+
+      return next;
+    });
+  }
+
   function signOutDone() {
     setDraft('');
+    setEdits(new Map());
     showSignIn();
   }
 
@@ -149,7 +165,15 @@ export function App() {
         )}
       </section>
 
-      {signedIn && <TaskPanel draft={draft} onDraftChange={setDraft} onSessionLost={showSignIn} />}
+      {signedIn && (
+        <TaskPanel
+          draft={draft}
+          onDraftChange={setDraft}
+          edits={edits}
+          onEditChange={changeEdit}
+          onSessionLost={showSignIn}
+        />
+      )}
     </main>
   );
 }

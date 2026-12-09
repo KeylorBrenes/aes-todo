@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -13,6 +13,7 @@ type Routes = {
   account?: () => Promise<Response>;
   tasks?: () => Promise<Response>;
   addTask?: () => Promise<Response>;
+  saveTask?: () => Promise<Response>;
 };
 
 const healthyResponse = () => Promise.resolve(jsonResponse({ status: 'ok' }));
@@ -48,6 +49,10 @@ function stubServer(routes: Routes = {}) {
         )();
       }
       return (routes.tasks ?? noTasksResponse)();
+    }
+
+    if (/^\/api\/tasks\/\d+$/.test(url) && init?.method === 'PATCH') {
+      return (routes.saveTask ?? (() => Promise.reject(new Error('PATCH no simulado'))))();
     }
 
     return Promise.reject(new Error(`Ruta no simulada: ${url}`));
@@ -619,6 +624,80 @@ describe('App, tareas', () => {
 
     await screen.findByRole('heading', { name: texts.tasksHeading });
     expect(newTaskField()).toHaveValue('');
+  });
+
+  describe('edición de una tarea', () => {
+    const listedTasks = () =>
+      Promise.resolve(jsonResponse({ tasks: [apiTask(2, 'dos'), apiTask(1, 'uno')] }));
+    const signOutDone = () => Promise.resolve(new Response(null, { status: 204 }));
+    const signedIn = () => Promise.resolve(jsonResponse({ username: 'ana' }));
+    const taskField = () => screen.getByRole('textbox', { name: texts.editTaskLabel });
+
+    async function startEditing(user: ReturnType<typeof userEvent.setup>) {
+      const item = (await screen.findByText('uno', { selector: '.task-text' })).closest('li');
+      await user.click(within(item as HTMLElement).getByRole('button', { name: texts.editTask }));
+      await user.type(taskField(), ' más');
+    }
+
+    it('con la sesión perdida al guardar muestra «Iniciar sesión» y al volver la tarea sigue en edición con lo escrito', async () => {
+      stubServer({
+        session: signedInSession,
+        tasks: listedTasks,
+        saveTask: unauthorized,
+        signIn: signedIn,
+      });
+      const user = userEvent.setup();
+      render(<App />);
+      await startEditing(user);
+
+      await user.click(screen.getByRole('button', { name: texts.saveTask }));
+
+      expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+      await waitFor(() => expect(screen.getByLabelText(texts.usernameLabel)).toHaveFocus());
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await signInAgain(user);
+
+      await screen.findByRole('heading', { name: texts.tasksHeading });
+      expect(await screen.findByRole('textbox', { name: texts.editTaskLabel })).toHaveValue(
+        'uno más',
+      );
+      expect(screen.getAllByRole('textbox', { name: texts.editTaskLabel })).toHaveLength(1);
+    });
+
+    it('con «Cerrar sesión» lo escrito en edición se descarta', async () => {
+      stubServer({
+        session: signedInSession,
+        tasks: listedTasks,
+        signOut: signOutDone,
+        signIn: signedIn,
+      });
+      const user = userEvent.setup();
+      render(<App />);
+      await startEditing(user);
+
+      await user.click(screen.getByRole('button', { name: texts.signOutButton }));
+      await signInAgain(user);
+
+      await screen.findByRole('list');
+      expect(screen.queryByRole('textbox', { name: texts.editTaskLabel })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: texts.editTask })).toHaveLength(2);
+    });
+
+    it('guardar una tarea cambia su texto en la lista', async () => {
+      stubServer({
+        session: signedInSession,
+        tasks: listedTasks,
+        saveTask: () => Promise.resolve(jsonResponse(apiTask(1, 'uno más'))),
+      });
+      const user = userEvent.setup();
+      render(<App />);
+      await startEditing(user);
+
+      await user.click(screen.getByRole('button', { name: texts.saveTask }));
+
+      expect(await screen.findByText('uno más', { selector: '.task-text' })).toBeVisible();
+      expect(screen.queryByRole('textbox', { name: texts.editTaskLabel })).not.toBeInTheDocument();
+    });
   });
 
   it('agregar una tarea la muestra y deja el campo vacío', async () => {

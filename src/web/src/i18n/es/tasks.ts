@@ -16,5 +16,11 @@ export const tasksTexts = {
   startTaskLabel: (text: string) => `Iniciar: ${text}`,
   startingTaskLabel: (text: string) => `Iniciando…: ${text}`,
   startTaskFailed: 'No se pudo iniciar la tarea. Intentar de nuevo.',
+  editTask: 'Editar',
+  editTaskLabel: 'Texto de la tarea',
+  saveTask: 'Guardar',
+  cancelEdit: 'Cancelar',
+  saveTaskFailed: 'No se pudo guardar la tarea. Intentar de nuevo.',
+  taskSaved: 'Tarea guardada',
   taskStarted: (startedAt: string) => `Iniciada el ${formatDateTime(new Date(startedAt))}`,
 } as const;
