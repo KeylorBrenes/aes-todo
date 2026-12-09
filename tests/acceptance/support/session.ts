@@ -1,5 +1,7 @@
 import {
   type APIRequestContext,
+  type APIResponse,
+  type Cookie,
   expect,
   request as playwrightRequest,
   type Locator,
@@ -67,6 +69,44 @@ export function logoutButton(page: Page): Locator {
 }
 export function sessionText(page: Page): Locator {
   return page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true });
+}
+export function repeatField(page: Page): Locator {
+  return page.getByLabel('Repetir la contraseña', { exact: true });
+}
+export function createButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Crear cuenta', exact: true });
+}
+
+/** Nombre de la cookie de la sesión (contrato de US-002). */
+export const COOKIE_NAME = 'aes_session';
+
+/** La cookie de sesión que guardó el cliente; falla si no hay ninguna. */
+export async function sessionCookieOf(api: APIRequestContext): Promise<Cookie> {
+  const cookie = (await api.storageState()).cookies.find((c) => c.name === COOKIE_NAME);
+  expect(cookie, 'la sesión iniciada debe dejar la cookie aes_session').toBeTruthy();
+  return cookie as Cookie;
+}
+
+/** Todos los `Set-Cookie` de una respuesta HTTP (puede haber más de uno). */
+export function setCookiesOf(response: Response | APIResponse): string[] {
+  return response
+    .headersArray()
+    .filter((header) => header.name.toLowerCase() === 'set-cookie')
+    .map((header) => header.value);
+}
+
+/** Crea la cuenta por la pantalla «Crear la cuenta» y espera a ver la sesión iniciada. */
+export async function createAccountOnScreen(
+  page: Page,
+  username: string = USERNAME,
+  password: string = PASSWORD,
+): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Crear la cuenta' })).toBeVisible();
+  await usernameField(page).fill(username);
+  await passwordField(page).fill(password);
+  await repeatField(page).fill(password);
+  await createButton(page).click();
+  await expect(sessionText(page)).toBeVisible();
 }
 
 /** Pulsa «Iniciar sesión» con la contraseña indicada y devuelve la respuesta del POST. */
