@@ -70,6 +70,14 @@ export function logoutButton(page: Page): Locator {
 export function sessionText(page: Page): Locator {
   return page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true });
 }
+/**
+ * La línea de conexión de EN-001 («Conectado con el servidor»), entre los `status` de la pantalla:
+ * con la sesión iniciada hay otras regiones vivas (p. ej. «Etiqueta creada», US-018), así que
+ * `getByRole('status')` a secas sería ambiguo.
+ */
+export function connectionLine(page: Page): Locator {
+  return page.getByRole('status').filter({ hasText: 'Conectado con el servidor' });
+}
 export function repeatField(page: Page): Locator {
   return page.getByLabel('Repetir la contraseña', { exact: true });
 }
@@ -93,6 +101,22 @@ export function setCookiesOf(response: Response | APIResponse): string[] {
     .headersArray()
     .filter((header) => header.name.toLowerCase() === 'set-cookie')
     .map((header) => header.value);
+}
+
+/**
+ * Vence la sesión de `page` sin tocarla: en otra pestaña del mismo navegador se pulsa «Cerrar
+ * sesión», que borra la sesión del servidor. La próxima petición de `page` recibe un 401.
+ */
+export async function closeSessionInOtherTab(page: Page): Promise<void> {
+  const other = await page.context().newPage();
+  try {
+    await other.goto('/');
+    await expect(logoutButton(other)).toBeVisible();
+    await logoutButton(other).click();
+    await expect(loginHeading(other)).toBeVisible();
+  } finally {
+    await other.close();
+  }
 }
 
 /** Crea la cuenta por la pantalla «Crear la cuenta» y espera a ver la sesión iniciada. */

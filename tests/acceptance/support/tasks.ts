@@ -137,7 +137,8 @@ export async function taskTextOf(item: Locator): Promise<string> {
   return (await taskTextsOf(item.first()))[0] ?? '';
 }
 
-function normalized(text: string): string {
+/** El texto con los espacios y saltos de línea colapsados, para comparar lo que se ve. */
+export function normalized(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
@@ -200,6 +201,11 @@ export type Held = { arrived: Promise<void>; release: () => void };
  * petición ya salió de la pantalla: es el ancla positiva de «están cargando».
  */
 export async function holdTasksLoad(page: Page): Promise<Held> {
+  return holdApiLoad(page, TASKS_PATH);
+}
+
+/** Lo mismo que `holdTasksLoad`, para cualquier ruta de la API (p. ej. `/api/labels`, US-018). */
+export async function holdApiLoad(page: Page, path: string): Promise<Held> {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -208,7 +214,7 @@ export async function holdTasksLoad(page: Page): Promise<Held> {
   const arrived = new Promise<void>((resolve) => {
     arrive = resolve;
   });
-  await page.route(`**${TASKS_PATH}`, async (route) => {
+  await page.route(`**${path}`, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     arrive();
     await gate;
@@ -229,8 +235,18 @@ export async function interceptTasks(
   method: 'GET' | 'POST',
   initial: TasksMode,
 ): Promise<(mode: TasksMode) => void> {
+  return interceptApi(page, TASKS_PATH, method, initial);
+}
+
+/** Lo mismo que `interceptTasks`, para cualquier ruta de la API (p. ej. `/api/labels`, US-018). */
+export async function interceptApi(
+  page: Page,
+  path: string,
+  method: 'GET' | 'POST',
+  initial: TasksMode,
+): Promise<(mode: TasksMode) => void> {
   let mode: TasksMode = initial;
-  await page.route(`**${TASKS_PATH}`, (route) => {
+  await page.route(`**${path}`, (route) => {
     if (route.request().method() !== method || mode === 'pass') return route.fallback();
     if (mode === 'abort') return route.abort('connectionrefused');
     return route.fulfill({

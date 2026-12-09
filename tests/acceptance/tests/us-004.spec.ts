@@ -5,6 +5,7 @@ import {
   PASSWORD,
   USERNAME,
   apiLogin,
+  connectionLine,
   createAccount,
   loginHeading,
   logoutButton,
@@ -75,7 +76,7 @@ test(
     // Lo de US-002 y US-003 sigue ahí.
     await expect(sessionText(page)).toBeVisible();
     await expect(logoutButton(page)).toBeVisible();
-    await expect(page.getByRole('status')).toHaveText('Conectado con el servidor');
+    await expect(connectionLine(page)).toHaveText('Conectado con el servidor');
   },
 );
 

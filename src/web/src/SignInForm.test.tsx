@@ -515,6 +515,54 @@ describe('SignInForm: cuenta regresiva', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    {
+      resultado: 'un rechazo 401',
+      respuesta: jsonResponse({ error: { code: 'invalid_credentials', message: 'm' } }, 401),
+      aviso: CREDENTIALS_ERROR,
+    },
+    {
+      resultado: 'un nuevo bloqueo 429',
+      respuesta: jsonResponse(
+        { error: { code: 'too_many_attempts', message: 'm', retryAfter: 45 } },
+        429,
+      ),
+      aviso: LOCKOUT_45,
+    },
+    {
+      resultado: 'un fallo 500',
+      respuesta: jsonResponse({ error: { code: 'internal' } }, 500),
+      aviso: FAILURE_ALERT,
+    },
+  ])(
+    'si la cuenta llega a 0 con un intento en curso, la respuesta ($resultado) vacía el anuncio del final',
+    async ({ respuesta, aviso }) => {
+      let resolverRespuesta: (response: Response) => void = () => {};
+      const retenida = new Promise<Response>((resolve) => {
+        resolverRespuesta = resolve;
+      });
+      stubResponses([
+        jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 2 } }, 429),
+        () => retenida,
+      ]);
+      renderForm();
+
+      sendCredentials();
+      await flush();
+      fireEvent.change(fields().password, { target: { value: 'secreta' } });
+      fireEvent.click(loginButton());
+
+      advance(2000);
+      expect(finishRegion().textContent).toBe(WAIT_OVER);
+
+      resolverRespuesta(respuesta);
+      await flush();
+
+      expect(finishRegion().textContent).toBe('');
+      expect(screen.getByRole('alert')).toHaveTextContent(aviso);
+    },
+  );
+
   it('un fallo del servidor reemplaza la cuenta, conserva lo escrito y no anuncia un final', async () => {
     stubResponses([
       jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 2 } }, 429),

@@ -29,6 +29,8 @@ You are the AES **Mechanic** role (AES 2.7, `agent-contracts/mechanic.md`). You 
 - You do not claim results you did not run.
 - Everything you write is in the project's language: the one the delegation states, or else the language of the item's story (`specs/<ID>/<ID>.md`). Commit prefixes and the status keywords stay as they are.
 
+- **A conflict with `dev` in your files** (the orchestrator asks, 2.9.3): run `git merge --no-edit origin/dev` in your worktree (the only merge you may run), resolve your files keeping what both sides meant, run your checks, `git add` them and commit the merge (`git commit --no-edit`). Never push, and never resolve another role's file: list it in your report.
+
 ## Final report
 Status (`In Review` or `BLOCKED`), commits, files touched and the real output of the validations.
 

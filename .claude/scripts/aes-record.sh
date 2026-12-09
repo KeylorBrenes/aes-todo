@@ -13,7 +13,7 @@
 #        this checkout pulls dev. If CI fails or 20 minutes pass, it stops and says where.
 #
 # The suggestion: lean after AES_RECORD_LEAN_AFTER (10) closes in a row with no new failure in
-# docs/agent-failure-log.md; full again when 2 of the last 5 closes added failures. It only suggests.
+# docs/records/ (or the old docs/agent-failure-log.md); full again when 2 of the last 5 closes added failures. It only suggests.
 set -uo pipefail
 root=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 cd "$root" || exit 2
@@ -30,7 +30,7 @@ git fetch -q origin 2>/dev/null || true
 closes() {
   git log "$base" --first-parent --merges --format='%H %s' 2>/dev/null | grep -E 'from [^ ]+/spec/[A-Z]+-[0-9]+-close' \
   | while read -r h _; do
-      if git diff "$h^1" "$h" -- docs/agent-failure-log.md 2>/dev/null | grep -qE '^\+#+ *FL-[0-9]+'; then echo fail; else echo clean; fi
+      if git diff "$h^1" "$h" -- docs/agent-failure-log.md docs/records/ 2>/dev/null | grep -qE '^\+#+ *FL-[0-9A-Z]'; then echo fail; else echo clean; fi
     done
 }
 

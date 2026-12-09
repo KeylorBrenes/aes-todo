@@ -12,6 +12,7 @@ import {
   PASSWORD,
   USERNAME,
   apiLogin,
+  connectionLine,
   createAccount,
   loginHeading,
   logoutButton,
@@ -474,7 +475,7 @@ test(
     expect(placement).toEqual({ afterHeading: true, live: false });
     // Sin tareas sigue sin haber lista; el único estado de la pantalla es el de la conexión.
     await expect(taskList(page)).toHaveCount(0);
-    await expect(page.getByRole('status')).toHaveText('Conectado con el servidor');
+    await expect(connectionLine(page)).toHaveText('Conectado con el servidor');
     await expect(page.getByRole('alert')).toHaveCount(0);
 
     // Al recargar sigue igual.
