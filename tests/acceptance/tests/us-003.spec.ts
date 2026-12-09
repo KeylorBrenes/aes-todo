@@ -16,6 +16,7 @@ import {
   tabTo,
 } from '../support/screen';
 import {
+  COOKIE_NAME,
   LOWER_USERNAME,
   PASSWORD,
   SESSION_PATH,
@@ -28,6 +29,7 @@ import {
   passwordField,
   usernameField,
   newApiContext,
+  sessionCookieOf,
   sessionText,
   signIn,
 } from '../support/session';
@@ -42,14 +44,6 @@ import {
 
 // Textos del contrato de interfaz de US-003.
 const LOGOUT_FAILURE = 'No se pudo cerrar la sesión. Intentar de nuevo.';
-
-const COOKIE_NAME = 'aes_session';
-
-async function sessionCookieOf(api: APIRequestContext): Promise<Cookie> {
-  const cookie = (await api.storageState()).cookies.find((c) => c.name === COOKIE_NAME);
-  expect(cookie, 'la sesión iniciada debe dejar la cookie aes_session').toBeTruthy();
-  return cookie as Cookie;
-}
 
 function connectionLine(page: Page): Locator {
   return page.getByRole('status');
