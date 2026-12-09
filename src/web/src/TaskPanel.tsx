@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { listTasks } from './api/listTasks';
 import type { Task } from './api/task';
 import { NewTaskForm } from './NewTaskForm';
+import { TaskItem } from './TaskItem';
 import { texts } from './i18n/es';
 
 type Props = {
   draft: string;
   onDraftChange: (draft: string) => void;
+  edits: ReadonlyMap<number, string>;
+  onEditChange: (id: number, text: string | null) => void;
   onSessionLost: () => void;
 };
 
@@ -19,10 +22,11 @@ function mergeLoaded(current: Task[], loaded: Task[]): Task[] {
   return [...added, ...loaded];
 }
 
-export function TaskPanel({ draft, onDraftChange, onSessionLost }: Props) {
+export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSessionLost }: Props) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [saved, setSaved] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const retrying = useRef(false);
   const sessionLost = useRef(onSessionLost);
@@ -80,6 +84,15 @@ export function TaskPanel({ draft, onDraftChange, onSessionLost }: Props) {
     );
   }
 
+  function showStarted(started: Task) {
+    setTasks((current) => current.map((task) => (task.id === started.id ? started : task)));
+  }
+
+  function showSaved(task: Task) {
+    showStarted(task);
+    setSaved(true);
+  }
+
   return (
     <section className="tasks">
       <NewTaskForm
@@ -113,15 +126,23 @@ export function TaskPanel({ draft, onDraftChange, onSessionLost }: Props) {
       {tasks.length > 0 && (
         <ul className="task-list" role="list" aria-labelledby="tasks-heading">
           {tasks.map((task) => (
-            <li key={task.id} className="task-item">
-              <p className="task-text">{task.text}</p>
-              <time className="task-meta" dateTime={task.createdAt}>
-                {texts.taskCreated(task.createdAt)}
-              </time>
-            </li>
+            <TaskItem
+              key={task.id}
+              task={task}
+              edit={edits.get(task.id)}
+              onEditChange={(text) => onEditChange(task.id, text)}
+              onSaveStart={() => setSaved(false)}
+              onSaved={showSaved}
+              onStarted={showStarted}
+              onSessionLost={onSessionLost}
+            />
           ))}
         </ul>
       )}
+
+      <p aria-live="polite" className="visually-hidden">
+        {saved ? texts.taskSaved : ''}
+      </p>
     </section>
   );
 }

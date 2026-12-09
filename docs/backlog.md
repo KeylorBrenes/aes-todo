@@ -23,9 +23,9 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-003 | Historia | Acceder | Como dueño de la app, quiero cerrar sesión, para que nadie use mi cuenta en un equipo que no es mío | US-002 | 1 | P1 | REL-001 | — | Accepted |
 | US-004 | Historia | Gestionar tareas | Como dueño de la app, quiero crear una tarea con un texto, para no olvidar lo que tengo que hacer | US-002 | 3 | P1 | REL-001 | — | Accepted |
 | US-005 | Historia | Gestionar tareas | Como dueño de la app, quiero ver mis tareas con su fecha de creación, para saber qué tengo pendiente y desde cuándo | US-004 | 2 | P1 | REL-001 | — | Accepted |
-| US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 3 | P1 | REL-001 | — | Ready |
+| US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 3 | P1 | REL-001 | — | Accepted |
 | US-007 | Historia | Gestionar tareas | Como dueño de la app, quiero eliminar una tarea, para quitar de mi lista lo que ya no aplica sin perderlo del todo | US-005 | 2 | P1 | REL-001 | — | Draft |
-| US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Ready |
+| US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Accepted |
 | US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 3 | P1 | REL-001 | — | Draft |
 | US-010 | Historia | Organizar en proyectos | Como dueño de la app, quiero agregar subtareas a una tarea, para dividir un proyecto en pasos pequeños | US-005 | 3 | P2 | REL-002 | — | Draft |
 | US-011 | Historia | Organizar en proyectos | Como dueño de la app, quiero ver cuántas subtareas de un proyecto llevo completas, para saber cuánto me falta | US-010, US-009 | 2 | P2 | REL-002 | — | Draft |
@@ -57,6 +57,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-006 | Defecto | — | Si la base falla al cerrar la sesión, el registro del servidor dice «no se pudo consultar la sesión» | US-003 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-007 | Defecto | — | Si la cuenta regresiva llega a 0 con un intento en curso y ese intento falla, el texto oculto «Ya se puede intentar de nuevo.» queda desactualizado | US-025 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-008 | Defecto | — | La prueba del redondeo de los segundos de bloqueo falla a veces en la CI, porque depende de que dos consultas ocurran con menos de 200 ms de diferencia | US-002 | 1 | P1 | REL-001 | Media | Accepted |
+| BUG-009 | Defecto | — | Iniciar una tarea con su número escrito como «+2» o «002» la inicia igual, en vez de responder que no existe | US-008 | 1 | P3 | REL-001 | Menor | Draft |
 | ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Accepted |
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
 | CH-002 | Chore | — | Para que la CI vuelva a aceptar PR hacia `dev`, necesitamos actualizar `cross-spawn` y `minimatch` en el lockfile de la web a versiones sin avisos de seguridad | — | 1 | P0 | REL-001 | — | Accepted |
@@ -116,6 +117,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 - US-025: pedida por el responsable del producto al aceptar US-002 (2026-11-29). En US-002, el aviso «Demasiados intentos fallidos. Se puede intentar de nuevo en N segundos.» muestra un número fijo. Aquí el número baja cada segundo hasta 0, y entonces el aviso desaparece. Solo cambia el número: no se recarga la página ni se rehace el formulario.
 - US-026: salió del refinamiento de US-003 (D-04). La sesión dura hasta cerrarla, aunque se cierre el navegador (ADR-003).
 - US-027: salió del refinamiento de US-008 (D-03). La tarea vuelve a quedar sin iniciar.
+- BUG-009: F-2 de la verificación de US-008/TASK-001. `str::parse::<i64>` acepta `+` y ceros a la izquierda: `POST /api/tasks/+2/start` inicia la tarea 2. Sin impacto de seguridad (una sola cuenta, inicio idempotente). Propuesta: el id en forma decimal canónica (`[1-9][0-9]*`); cualquier otra forma → 404.
 - EN-003: antes de publicar, limitar los intentos de crear cuenta e iniciar sesión, porque cada intento calcula un hash Argon2id (D-14 de US-001), y agregar `Secure` a la cookie de sesión.
 - US-005: cada tarea guarda fecha de creación, de inicio y de fin. Textos de la interfaz preparados para traducción desde aquí (lo usa US-023).
 - US-007: desde REL-001 eliminar es un borrado lógico (la tarea va a la papelera); ver y restaurar llega con US-015/US-016. Al eliminar una tarea padre se van sus subtareas, con aviso de cuántas son (se precisa en US-010).

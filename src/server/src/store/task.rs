@@ -2,34 +2,69 @@ use sqlx::SqlitePool;
 
 use crate::domain::task::{Task, TaskText};
 
-/// Guarda la tarea y devuelve lo que quedó en la base, con la fecha que fijó la base.
-pub async fn create(pool: &SqlitePool, text: &TaskText) -> Result<Task, sqlx::Error> {
-    let (id, text, created_at): (i64, String, String) =
-        sqlx::query_as("INSERT INTO task (text) VALUES (?) RETURNING id, text, created_at")
-            .bind(text.as_str())
-            .fetch_one(pool)
-            .await?;
+type TaskRow = (i64, String, String, Option<String>);
 
-    Ok(Task {
+fn task_of((id, text, created_at, started_at): TaskRow) -> Task {
+    Task {
         id,
         text,
         created_at,
-    })
+        started_at,
+    }
+}
+
+/// Guarda la tarea y devuelve lo que quedó en la base, con la fecha que fijó la base.
+pub async fn create(pool: &SqlitePool, text: &TaskText) -> Result<Task, sqlx::Error> {
+    let row: TaskRow = sqlx::query_as(
+        "INSERT INTO task (text) VALUES (?) RETURNING id, text, created_at, started_at",
+    )
+    .bind(text.as_str())
+    .fetch_one(pool)
+    .await?;
+
+    Ok(task_of(row))
 }
 
 /// Todas las tareas, la más reciente primero.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Task>, sqlx::Error> {
-    let rows: Vec<(i64, String, String)> =
-        sqlx::query_as("SELECT id, text, created_at FROM task ORDER BY id DESC")
+    let rows: Vec<TaskRow> =
+        sqlx::query_as("SELECT id, text, created_at, started_at FROM task ORDER BY id DESC")
             .fetch_all(pool)
             .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|(id, text, created_at)| Task {
-            id,
-            text,
-            created_at,
-        })
-        .collect())
+    Ok(rows.into_iter().map(task_of).collect())
+}
+
+/// Cambia el texto de la tarea y devuelve lo que quedó en la base; `None` si no existe.
+/// Las fechas no cambian.
+pub async fn update(
+    pool: &SqlitePool,
+    id: i64,
+    text: &TaskText,
+) -> Result<Option<Task>, sqlx::Error> {
+    let row: Option<TaskRow> = sqlx::query_as(
+        "UPDATE task SET text = ? WHERE id = ? RETURNING id, text, created_at, started_at",
+    )
+    .bind(text.as_str())
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(task_of))
+}
+
+/// Inicia la tarea con la hora de la base y la devuelve; si ya estaba iniciada conserva su hora.
+/// Una sola sentencia, así que dos inicios a la vez no pueden cambiarla. `None` si no existe.
+pub async fn start(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
+    let row: Option<TaskRow> = sqlx::query_as(
+        "UPDATE task \
+         SET started_at = COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
+         WHERE id = ? \
+         RETURNING id, text, created_at, started_at",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(task_of))
 }

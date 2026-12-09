@@ -381,7 +381,8 @@ test(
       ['alba', 'pink'],
     ]);
 
-    await expectLabelNames(page, ['alba', 'Álamo', 'nube', 'Ñandú', 'Oso', 'Zorro']);
+    // Sin acentos ni mayúsculas «alamo» < «alba» (tercera letra: a < b).
+    await expectLabelNames(page, ['Álamo', 'alba', 'nube', 'Ñandú', 'Oso', 'Zorro']);
   },
 );
 

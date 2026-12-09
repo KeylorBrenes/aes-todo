@@ -27,8 +27,29 @@ export type ResponseHandler = () => Promise<Response>;
 export const TASK_DATE = '2026-12-08T19:44:05.123Z';
 
 /** Una tarea tal como la entrega la API, con una fecha por defecto. */
-export function apiTask(id: number, text: string, createdAt = TASK_DATE) {
-  return { id, text, createdAt };
+export function apiTask(
+  id: number,
+  text: string,
+  createdAt = TASK_DATE,
+  startedAt: string | null = null,
+) {
+  return { id, text, createdAt, startedAt };
+}
+
+export const START_DATE = '2026-12-09T14:57:10.456Z';
+
+/** La respuesta 200 de iniciar una tarea: la tarea con su hora de inicio. */
+export function startedTask(id: number, text: string, startedAt = START_DATE): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE, startedAt)));
+}
+
+/** La respuesta 200 de guardar el texto de una tarea: la tarea con su texto nuevo. */
+export function savedTask(
+  id: number,
+  text: string,
+  startedAt: string | null = null,
+): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE, startedAt)));
 }
 
 export function createdTask(id: number, text: string, createdAt = TASK_DATE): ResponseHandler {

@@ -18,7 +18,7 @@ describe('listTasks', () => {
   it('un 200 con tareas válidas es ok y conserva el orden', async () => {
     const tasks = [
       apiTask(2, 'segunda\nlínea', '2026-12-08T19:44:05.123Z'),
-      apiTask(1, 'primera', '2026-12-07T08:05:00.000Z'),
+      apiTask(1, 'primera', '2026-12-07T08:05:00.000Z', '2026-12-09T14:57:10.456Z'),
     ];
     stubResponse(jsonResponse({ tasks }));
 
@@ -46,11 +46,16 @@ describe('listTasks', () => {
   it.each([
     ['sin tasks', {}],
     ['tasks que no es lista', { tasks: 'x' }],
-    ['una tarea sin id', { tasks: [{ text: 'a', createdAt: TASK_DATE }] }],
+    ['una tarea sin id', { tasks: [{ text: 'a', createdAt: TASK_DATE, startedAt: null }] }],
     ['un id que no es entero', { tasks: [apiTask(1.5, 'a')] }],
-    ['un texto que no es cadena', { tasks: [{ id: 1, text: 3, createdAt: TASK_DATE }] }],
+    [
+      'un texto que no es cadena',
+      { tasks: [{ id: 1, text: 3, createdAt: TASK_DATE, startedAt: null }] },
+    ],
     ['una tarea sin fecha', { tasks: [{ id: 1, text: 'a' }] }],
     ['una tarea con una fecha inválida', { tasks: [apiTask(1, 'a', 'ayer')] }],
+    ['una tarea sin startedAt', { tasks: [{ id: 1, text: 'a', createdAt: TASK_DATE }] }],
+    ['una tarea con un startedAt inválido', { tasks: [apiTask(1, 'a', TASK_DATE, 'ayer')] }],
     ['una tarea válida y otra no', { tasks: [apiTask(1, 'a'), null] }],
     ['un cuerpo que no es objeto', null],
   ])('un 200 con %s es failed', async (_name, body) => {

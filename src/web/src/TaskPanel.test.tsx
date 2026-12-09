@@ -8,13 +8,21 @@ import {
   apiTask,
   createdTask,
   jsonResponse,
+  savedTask,
   serverError,
+  START_DATE,
+  startedTask,
   TASK_DATE,
   unauthorized,
   type ResponseHandler,
 } from './test/responses';
 
-type Routes = { get: ResponseHandler[]; post?: ResponseHandler[] };
+type Routes = {
+  get: ResponseHandler[];
+  post?: ResponseHandler[];
+  start?: ResponseHandler[];
+  patch?: ResponseHandler[];
+};
 
 const listed = (...tasks: Array<ReturnType<typeof apiTask>>): ResponseHandler => {
   return () => Promise.resolve(jsonResponse({ tasks }));
@@ -22,10 +30,26 @@ const listed = (...tasks: Array<ReturnType<typeof apiTask>>): ResponseHandler =>
 
 /** Servidor simulado: cada método de `/api/tasks` consume su propia cola de respuestas. */
 function stubTasksApi(routes: Routes) {
-  const queues = { GET: [...routes.get], POST: [...(routes.post ?? [])] };
+  const queues = {
+    GET: [...routes.get],
+    POST: [...(routes.post ?? [])],
+    START: [...(routes.start ?? [])],
+    PATCH: [...(routes.patch ?? [])],
+  };
   const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const method = init?.method === 'POST' ? 'POST' : 'GET';
-    const handler = String(input) === '/api/tasks' ? queues[method].shift() : undefined;
+    const method = init?.method === 'POST' || init?.method === 'PATCH' ? init.method : 'GET';
+    const url = String(input);
+    let queue: ResponseHandler[] | undefined;
+
+    if (/^\/api\/tasks\/\d+\/start$/.test(url)) {
+      queue = queues.START;
+    } else if (/^\/api\/tasks\/\d+$/.test(url) && method === 'PATCH') {
+      queue = queues.PATCH;
+    } else if (url === '/api/tasks' && method !== 'PATCH') {
+      queue = queues[method];
+    }
+
+    const handler = queue?.shift();
 
     return handler ? handler() : Promise.reject(new Error(`Llamada no simulada: ${method}`));
   });
@@ -43,8 +67,29 @@ function renderPanel(initialDraft = '') {
 
   function Host() {
     const [draft, setDraft] = useState(initialDraft);
+    const [edits, setEdits] = useState<ReadonlyMap<number, string>>(new Map());
 
-    return <TaskPanel draft={draft} onDraftChange={setDraft} onSessionLost={onSessionLost} />;
+    function changeEdit(id: number, text: string | null) {
+      setEdits((current) => {
+        const next = new Map(current);
+        if (text === null) {
+          next.delete(id);
+        } else {
+          next.set(id, text);
+        }
+        return next;
+      });
+    }
+
+    return (
+      <TaskPanel
+        draft={draft}
+        onDraftChange={setDraft}
+        edits={edits}
+        onEditChange={changeEdit}
+        onSessionLost={onSessionLost}
+      />
+    );
   }
 
   render(<Host />);
@@ -446,6 +491,274 @@ describe('TaskPanel', () => {
 
       await waitFor(() => expect(items()).toEqual(['cinco', 'uno']));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('iniciar una tarea', () => {
+    const startButton = (text: string) =>
+      screen.getByRole('button', { name: texts.startTaskLabel(text) });
+
+    it('cada tarea sin iniciar tiene su botón y la iniciada no', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'segunda'), apiTask(1, 'primera', TASK_DATE, START_DATE))],
+      });
+
+      renderPanel();
+
+      await screen.findByRole('list');
+      expect(screen.getAllByRole('button', { name: /^Iniciar: / })).toHaveLength(1);
+      expect(startButton('segunda')).toBeVisible();
+      expect(screen.getByText(texts.taskStarted(START_DATE))).toBeVisible();
+    });
+
+    it('iniciar una tarea la reemplaza en su lugar y las demás no cambian', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        start: [startedTask(2, 'dos')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(startButton('dos'));
+
+      const line = await screen.findByText(texts.taskStarted(START_DATE));
+      expect(line).toHaveFocus();
+      expect(items()).toEqual(['tres', 'dos', 'uno']);
+      expect(screen.getAllByText(/^Iniciada el/)).toHaveLength(1);
+      expect(startButton('tres')).toBeInTheDocument();
+      expect(startButton('uno')).toBeInTheDocument();
+    });
+
+    it('un fallo al iniciar avisa dentro de esa tarea y las demás siguen igual', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        start: [() => Promise.resolve(jsonResponse({ error: { code: 'not_found' } }, 404))],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(startButton('dos'));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(texts.startTaskFailed);
+      expect(alert.closest('li')).toHaveTextContent('dos');
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(startButton('dos')).toHaveFocus();
+    });
+
+    it('un 401 al iniciar avisa de la sesión perdida', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))], start: [unauthorized] });
+      const user = userEvent.setup();
+      const { onSessionLost } = renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(startButton('uno'));
+
+      await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    });
+
+    it('si la carga llega mientras una tarea se inicia, la tarea conserva su estado', async () => {
+      let finishList: (response: Response) => void = () => undefined;
+      const slowList = new Promise<Response>((resolve) => {
+        finishList = resolve;
+      });
+      let finishStart: (response: Response) => void = () => undefined;
+      const slowStart = new Promise<Response>((resolve) => {
+        finishStart = resolve;
+      });
+      stubTasksApi({
+        get: [() => slowList],
+        post: [createdTask(2, 'nueva')],
+        start: [() => slowStart],
+      });
+      const user = userEvent.setup();
+      renderPanel('nueva');
+      await user.click(addButton());
+      await waitFor(() => expect(items()).toEqual(['nueva']));
+      await user.click(startButton('nueva'));
+
+      finishList(jsonResponse({ tasks: [apiTask(1, 'vieja')] }));
+      await waitFor(() => expect(items()).toEqual(['nueva', 'vieja']));
+
+      expect(screen.getByRole('button', { name: 'Iniciando…: nueva' })).toBeInTheDocument();
+      finishStart(jsonResponse(apiTask(2, 'nueva', TASK_DATE, START_DATE)));
+      expect(await screen.findByText(texts.taskStarted(START_DATE))).toHaveFocus();
+    });
+  });
+
+  describe('editar una tarea', () => {
+    const editButton = (text: string) => {
+      const item = screen.getByText(text, { selector: '.task-text' }).closest('li') as HTMLElement;
+
+      return within(item).getByRole('button', { name: texts.editTask });
+    };
+    const editField = (index = 0) =>
+      screen.getAllByRole('textbox', { name: texts.editTaskLabel })[index] as HTMLElement;
+    const saveButton = (index = 0) =>
+      screen.getAllByRole('button', { name: texts.saveTask })[index] as HTMLElement;
+    const liveRegion = () => document.querySelector('section.tasks > p[aria-live="polite"]');
+
+    it('guardar reemplaza la tarea en su lugar y las demás no cambian', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        patch: [savedTask(2, 'dos editada')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(editButton('dos'));
+      await user.type(editField(), ' editada');
+      await user.click(saveButton());
+
+      await waitFor(() => expect(items()).toEqual(['tres', 'dos editada', 'uno']));
+      expect(screen.queryByRole('textbox', { name: texts.editTaskLabel })).not.toBeInTheDocument();
+      expect(editButton('dos editada')).toHaveFocus();
+      expect(screen.getAllByRole('button', { name: texts.editTask })).toHaveLength(3);
+    });
+
+    it('guardar envía el PATCH a la tarea con el texto escrito', async () => {
+      const fetchMock = stubTasksApi({
+        get: [listed(apiTask(4, 'cuatro'))],
+        patch: [savedTask(4, 'cuatro y más')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(editButton('cuatro'));
+      await user.type(editField(), ' y más');
+      await user.click(saveButton());
+
+      await waitFor(() => expect(items()).toEqual(['cuatro y más']));
+      expect(fetchMock).toHaveBeenCalledWith('/api/tasks/4', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ text: 'cuatro y más' }),
+      });
+    });
+
+    it('la región «Tarea guardada» está montada desde el inicio, vacía, sin role y fuera de la lista', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))] });
+
+      renderPanel();
+
+      await screen.findByRole('list');
+      const region = liveRegion();
+      expect(region).toBeInTheDocument();
+      expect(region).toBeEmptyDOMElement();
+      expect(region).not.toHaveAttribute('role');
+      expect(screen.getByRole('list')).not.toContainElement(region as HTMLElement);
+    });
+
+    it('anuncia «Tarea guardada» al guardar y vuelve a anunciar en un segundo guardado', async () => {
+      let finish: (response: Response) => void = () => undefined;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      stubTasksApi({
+        get: [listed(apiTask(1, 'uno'))],
+        patch: [savedTask(1, 'dos'), () => pending],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(editButton('uno'));
+      await user.clear(editField());
+      await user.type(editField(), 'dos');
+      await user.click(saveButton());
+      await waitFor(() => expect(liveRegion()).toHaveTextContent(texts.taskSaved));
+
+      await user.click(editButton('dos'));
+      await user.clear(editField());
+      await user.type(editField(), 'tres');
+      await user.click(saveButton());
+      expect(liveRegion()).toBeEmptyDOMElement();
+      finish(jsonResponse(apiTask(1, 'tres')));
+      await waitFor(() => expect(liveRegion()).toHaveTextContent(texts.taskSaved));
+      expect(items()).toEqual(['tres']);
+    });
+
+    it('un fallo al guardar no anuncia nada, avisa en la tarjeta y conserva lo escrito', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        patch: [serverError],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(editButton('uno'));
+      await user.type(editField(), ' más');
+      await user.click(saveButton());
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(texts.saveTaskFailed);
+      expect(alert.closest('li')).toHaveTextContent('Creada el');
+      expect(editField()).toHaveValue('uno más');
+      expect(liveRegion()).toBeEmptyDOMElement();
+    });
+
+    it('un 401 al guardar avisa de la sesión perdida', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))], patch: [unauthorized] });
+      const user = userEvent.setup();
+      const { onSessionLost } = renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(editButton('uno'));
+      await user.type(editField(), ' más');
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    });
+
+    it('dos tareas en edición a la vez son independientes', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        patch: [savedTask(1, 'uno editada')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+      await user.click(editButton('dos'));
+      await user.click(editButton('uno'));
+      await user.type(editField(0), ' A');
+      await user.type(editField(1), ' B');
+
+      expect(editField(0)).toHaveValue('dos A');
+      expect(editField(1)).toHaveValue('uno B');
+      await user.clear(editField(1));
+      await user.type(editField(1), 'uno editada');
+      await user.click(saveButton(1));
+
+      await waitFor(() => expect(screen.getAllByRole('textbox')).toHaveLength(2));
+      expect(editField()).toHaveValue('dos A');
+      expect(items()).toEqual([undefined, 'uno editada']);
+      await user.click(screen.getByRole('button', { name: texts.cancelEdit }));
+      expect(items()).toEqual(['dos', 'uno editada']);
+    });
+
+    it('las tareas en edición que llegan en `edits` se ven en edición con lo escrito, sin mover el foco', async () => {
+      stubTasksApi({ get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))] });
+      render(
+        <TaskPanel
+          draft=""
+          onDraftChange={vi.fn()}
+          edits={new Map([[1, 'uno a medias']])}
+          onEditChange={vi.fn()}
+          onSessionLost={vi.fn()}
+        />,
+      );
+
+      await screen.findByRole('list');
+
+      expect(editField()).toHaveValue('uno a medias');
+      expect(editField()).not.toHaveFocus();
+      expect(screen.getAllByRole('button', { name: texts.editTask })).toHaveLength(1);
     });
   });
 
