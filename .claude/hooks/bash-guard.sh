@@ -68,6 +68,12 @@ if [[ -z "$AES_ROLE" && "$cmd" =~ $cd_wt_re ]]; then
   aes_block "the orchestrator does not cd into a worktree. Use: bash .claude/scripts/aes-wt.sh run <branch> -- <command>, or git -C <path>. Command: $cmd"
 fi
 
+# No role stashes (2.11.0): the stash stack is one for every worktree of the repo, so one role's stash can be
+# popped into another role's work (aes-todo FL-BUG-007-1). To set work aside, commit it or keep a patch file.
+if [[ "$AES_ROLE" =~ ^(programmer|qa|mechanic)$ && "$cmd" =~ (^|[;&|[:space:]])git[[:space:]]+stash ]]; then
+  aes_block "git stash is shared by every worktree: another role could pop yours. Commit the work in progress, or save it with git diff > /tmp/<name>.patch."
+fi
+
 # The verifier is read-only: it does not commit or write inside the repo.
 if [[ "$AES_ROLE" == "verifier" ]]; then
   if [[ "$cmd" =~ (^|[;&|[:space:]])git[[:space:]]+(add|commit|stash|apply|am|cherry-pick) ]]; then

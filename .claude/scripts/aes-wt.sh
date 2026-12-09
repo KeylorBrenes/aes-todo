@@ -186,6 +186,17 @@ case "$cmd" in
     fi
     git -C "$root" show-ref --verify --quiet "refs/heads/$branch" || {
       echo "AES: the branch $branch does not exist yet. Create it with aes-wt.sh open and close it, or with git branch." >&2; exit 1; }
+    # A task branch whose plan is older than dev's: the role would read the old note or .scope (aes-todo
+    # US-008: an amendment merged, the branch was not brought up to date, the same BLOCKED twice; 2.11.0).
+    if [[ "$branch" =~ ^task/([A-Z]+-[0-9]+)/ ]]; then
+      sid=${BASH_REMATCH[1]}
+      git -C "$root" fetch -q origin dev 2>/dev/null || true
+      if ! git -C "$root" diff --quiet "$branch" origin/dev -- "specs/$sid/" 2>/dev/null; then
+        echo "AES: $branch has an older specs/$sid/ than origin/dev (an amendment merged after it was created)." >&2
+        echo "     Bring dev in first: bash .claude/scripts/aes-sync.sh $branch" >&2
+        exit 1
+      fi
+    fi
     mkdir -p "$root/.aes"
     printf '%s\n' "$branch" > "$root/.aes/next-branch"
     echo "Delegation prepared: the next subagent will work on $branch."

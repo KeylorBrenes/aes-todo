@@ -17,6 +17,14 @@
 # run (the branch's rules) and then does not update branches: never both. Approving still turns automatic
 # merge on, which with a queue means joining the queue.
 #
+# 1b. A technical amendment merges by itself (2.11.0, off by default: repository variable AES_AUTOMERGE_PLAN=1).
+#    A spec/ PR into dev that changes only an item's technical plan (specs/<ID>/plan.md, TASK-*.md, *.scope)
+#    is approved by this workflow (github-actions) and merges when CI is green; the human gets a comment.
+#    The story, its criteria, the acceptance tests and the .verify are still the human's. If a later commit
+#    adds anything else, the approval is dismissed and auto-merge turned off. It needs CODEOWNERS to leave
+#    those three kinds of file without an owner, and "Allow GitHub Actions to create and approve pull
+#    requests" (aes-flow-setup.sh checks both).
+#
 # A task PR merges only with the verifier's PASS (06 §8): the commit status "aes/verifier", which the
 # orchestrator sets with .claude/scripts/aes-verified.sh when it publishes the report. Approved before the
 # PASS, a task waits, and the PASS turns its automatic merge on (the "status" event). An approval does not
@@ -112,6 +120,46 @@ jobs:
             set_status pending "New changes since the verification of ${sha:0:7}: waiting for the verifier"; exit 0
           done
           set_status pending "Waiting for the verifier's PASS (AES 06 §8)"
+
+      # ---------- 1b. A technical amendment: approved by the flow (2.11.0, AES_AUTOMERGE_PLAN=1) ----------
+      - name: Technical amendment → approved by the flow
+        if: ${{ github.event_name == 'pull_request' && vars.AES_AUTOMERGE_PLAN == '1' && github.event.pull_request.base.ref == 'dev' && startsWith(github.event.pull_request.head.ref, 'spec/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+          LANG_: ${{ steps.mode.outputs.lang }}
+        run: |
+          tech_re='^specs/[A-Z]+-[0-9]+/(plan\.md|TASK-[0-9]+[A-Za-z0-9-]*\.(md|scope))$'
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')
+          other=$(grep -vE "$tech_re" <<< "$files" || true)
+          mine=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" --jq '[.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id] | join(" ")')
+          if [[ -z "$files" || -n "$other" ]]; then
+            # Not (or no longer) only the technical plan: the human reviews it. Take back an earlier approval.
+            for id in $mine; do
+              gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews/$id/dismissals" -f message="It now changes more than the technical plan: the human reviews it." --silent || true
+              GH_TOKEN=${APP_TOKEN:-$GH_TOKEN} gh pr merge "$PR" --disable-auto 2>/dev/null || true
+              echo "::notice::#$PR changes more than the technical plan: the flow's approval was dismissed."
+            done
+            [[ -z "$mine" ]] && echo "#$PR changes more than the technical plan ($(head -n3 <<< "$other" | paste -sd' ')): the human reviews it."
+            exit 0
+          fi
+          [[ -n "$mine" ]] && { echo "#$PR: already approved by the flow."; exit 0; }
+          if [[ $LANG_ == es ]]; then
+            body="Enmienda técnica (solo el plan: \`plan.md\`, \`TASK-*\`, \`.scope\`): la aprueba el flujo y se integra cuando la CI esté en verde (\`AES_AUTOMERGE_PLAN=1\`). La historia, los criterios y las pruebas siguen siendo tuyos."
+          else
+            body="Technical amendment (the plan only: \`plan.md\`, \`TASK-*\`, \`.scope\`): approved by the flow, it merges when CI is green (\`AES_AUTOMERGE_PLAN=1\`). The story, the criteria and the tests are still yours."
+          fi
+          if ! gh pr review "$PR" --approve --body "$body" 2>review.err; then
+            echo "::warning::The flow could not approve #$PR: $(head -c 200 review.err). Turn on \"Allow GitHub Actions to create and approve pull requests\" (Settings → Actions → General), or approve it yourself."
+            exit 0
+          fi
+          # Reviews by this token start no workflow, so step 1 will not run: turn on auto-merge here.
+          if GH_TOKEN=${APP_TOKEN:-$GH_TOKEN} gh pr merge "$PR" --auto --merge 2>merge.err; then
+            echo "::notice::#$PR: technical amendment approved by the flow; it merges when CI is green."
+          else
+            echo "::warning::#$PR approved, but auto-merge could not be turned on: $(head -c 200 merge.err)"
+          fi
 
       # ---------- 1. Approval (and, for a task, the verifier's PASS) → automatic merge ----------
       - name: Approved → automatic merge

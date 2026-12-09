@@ -59,6 +59,7 @@ The orchestrator gives you the task ID (e.g. `US-002/TASK-001`) and you work in 
 
 Before you finish, the AES guard and `ci/validate.sh` run, and it is checked that you left no servers alive (in Claude Code a hook does it; in OpenCode, the script that delegated to you). If something fails, fix it; if you cannot, end with BLOCKED and the cause.
 
+- **Before your report** (2.11.0), besides `validate.sh`: `BASE_REF=origin/dev TASK_SCOPE_FILE=specs/<ID>/<TASK>.scope bash ci/aes-guard.sh`. It is the check CI runs first: a repeated test helper or a file outside the surface is cheaper to see here.
 - **A conflict with `dev` in your files** (the orchestrator asks, 2.9.3): run `git merge --no-edit origin/dev` in your worktree (the only merge you may run), resolve your files keeping what both sides meant, run your checks, `git add` them. Commit the merge (`git commit --no-edit`). Never push, and never resolve another role's file: list it in your report.
 
 ## Final report

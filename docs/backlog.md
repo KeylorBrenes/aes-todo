@@ -83,6 +83,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-022 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.9.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-023 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.9.2 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-024 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.10.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
+| CH-025 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.11.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |

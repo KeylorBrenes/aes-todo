@@ -16,17 +16,23 @@
 #      repository to an organization is: transfer it, run this again;
 #   4. the agents' app in CI (variable AES_APP_ID, secret AES_APP_PRIVATE_KEY), so that what it merges or
 #      updates starts the CI (GitHub Actions' own token does not). Asks before uploading the key;
-#   5. the aes:conflict label.
+#   5. the aes:conflict label;
+#   6. with --plan (2.11.0): technical amendments merge by themselves. A spec/ PR that changes only an item's
+#      plan (plan.md, TASK-*.md, *.scope) is approved by aes-flow.yml. It sets AES_AUTOMERGE_PLAN=1, lets
+#      GitHub Actions approve PRs, and checks that CODEOWNERS leaves those files without an owner.
+#      --no-plan turns it off.
 #
-# Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--dry-run]
+# Usage: bash .claude/scripts/aes-flow-setup.sh [--repo owner/name] [--yes] [--no-queue] [--plan|--no-plan] [--dry-run]
 set -uo pipefail
-repo=""; yes=0; no_queue=0; dry=0
+repo=""; yes=0; no_queue=0; dry=0; plan=""
 while (( $# )); do
   case "$1" in
     --repo) repo=$2; shift ;;
     --yes) yes=1 ;;
     --no-queue) no_queue=1 ;;
     --dry-run) dry=1 ;;
+    --plan) plan=on ;;
+    --no-plan) plan=off ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -39,7 +45,7 @@ fi
 [[ -n "$repo" ]] || { echo "✗ which repository? --repo owner/name" >&2; exit 2; }
 
 G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; Z=$'\e[0m'; [[ -t 1 ]] || { G=""; Y=""; R=""; Z=""; }
-n=0; step() { n=$((n + 1)); printf '[%d/5] %s\n' "$n" "$1"; }
+n=0; step() { n=$((n + 1)); printf '[%d/6] %s\n' "$n" "$1"; }
 ok()   { printf '      %s✓%s %s\n' "$G" "$Z" "$1"; }
 warn() { printf '      %s⚠%s %s\n' "$Y" "$Z" "$1"; }
 bad()  { printf '      %s✗%s %s\n' "$R" "$Z" "$1"; }
@@ -143,3 +149,24 @@ fi
 step "Labels"
 run gh label create aes:conflict -R "$repo" --color B60205 --description "The PR conflicts with its target: its orchestrator resolves it" --force >/dev/null \
   && ok "aes:conflict"
+
+step "Technical amendments merge by themselves (--plan, 2.11.0)"
+cur=$(gh variable get AES_AUTOMERGE_PLAN -R "$repo" 2>/dev/null || echo 0)
+if [[ $plan == off ]]; then
+  run gh variable set AES_AUTOMERGE_PLAN -R "$repo" --body 0 && ok "off: every spec/ PR waits for your approval"
+elif [[ $plan == on ]]; then
+  if run gh api -X PUT "repos/$repo/actions/permissions/workflow" -F can_approve_pull_request_reviews=true --silent 2>/dev/null; then
+    ok "GitHub Actions may approve PRs"
+  else
+    bad "could not let GitHub Actions approve PRs: Settings → Actions → General → \"Allow GitHub Actions to create and approve pull requests\""
+  fi
+  co=$(git -C "$root" show origin/dev:.github/CODEOWNERS 2>/dev/null || cat "$root/.github/CODEOWNERS" 2>/dev/null)
+  if grep -qE '^/specs/\*/plan\.md[[:space:]]*$' <<< "$co"; then ok "CODEOWNERS leaves the technical plan without an owner"
+  else
+    warn "CODEOWNERS still requires you for the plan. Add at its end (a .github/ change, yours):"
+    printf '        /specs/*/plan.md\n        /specs/*/TASK-*.md\n        /specs/*/TASK-*.scope\n'
+  fi
+  run gh variable set AES_AUTOMERGE_PLAN -R "$repo" --body 1 && ok "AES_AUTOMERGE_PLAN=1: a spec/ PR with only plan.md, TASK-* or .scope merges when CI is green"
+else
+  [[ $cur == 1 ]] && ok "on (AES_AUTOMERGE_PLAN=1; --no-plan turns it off)" || echo "      off (--plan turns it on)"
+fi

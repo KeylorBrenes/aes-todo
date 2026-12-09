@@ -48,6 +48,13 @@ item_of() {  # item_of <first field>: the item this note belongs to, or nothing
 dir_for() {  # dir_for <item or nothing>
   if [[ -n "$1" ]]; then mkdir -p "$base_dir/items/$1"; printf '%s' "$base_dir/items/$1"
   else
+    # With several items in progress, a note without its item would go to whichever closes first (aes-todo
+    # BUG-007 took two notes of other sessions, 2.11.0): refuse it.
+    local locks=("$base_dir"/locks/item-*)
+    if [[ ${#locks[@]} -gt 1 && -d "${locks[0]}" ]]; then
+      echo "aes-note: several items are in progress (${locks[*]##*/item-}); say which one: AES_ITEM=<ID> or the ID in the first field. Not recorded." >&2
+      exit 1
+    fi
     echo "aes-note: which item is this note for? Pass AES_ITEM=<ID> (or put the ID in the first field). Left in .aes/." >&2
     printf '%s' "$base_dir"
   fi
@@ -143,6 +150,14 @@ case "$kind" in
     src=${AES_NOTES_DIR:-$base_dir/items/$id}
     # Notes written before 2.6.5, or without an item, are in .aes/ itself: the first close takes them.
     legacy=$base_dir; [[ -n "${AES_NOTES_DIR:-}" ]] && legacy=""
+    # …but only if no other item is in progress: they may be its notes (2.11.0).
+    others=$(find "$base_dir/locks" -maxdepth 1 -name 'item-*' ! -name "item-$id" 2>/dev/null | sed 's#.*/item-##' | paste -sd' ')
+    if [[ -n "$others" && -n "$legacy" ]]; then
+      for f in "$legacy"/{findings,failures,decisions}-pending.md; do
+        [[ -f "$f" ]] && echo "aes-note: $(basename "$f") in .aes/ has notes without an item, and $others is in progress too: left there for whoever they belong to." >&2
+      done
+      legacy=""
+    fi
     rec="$root/docs/records/$id.md"
     # Rows without an item are moved into this item's notes (as *.legacy), so the next close does not take
     # them again and "clear <ID>" removes them.
