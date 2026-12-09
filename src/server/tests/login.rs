@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::time::Duration;
 
 use axum::Router;
 use axum::http::{Method, StatusCode, header};
@@ -235,14 +234,18 @@ async fn an_attempt_rejected_by_the_lock_does_not_count_or_extend_it() -> Result
 
 #[tokio::test]
 async fn after_the_lock_expires_the_correct_password_signs_in() -> Result<(), Box<dyn Error>> {
-    let (app, _) = start_with_account(1).await?;
+    let (app, _) = start_with_account(LOCKOUT_SECONDS).await?;
     for _ in 0..5 {
         sign_in(&app.router, "ana", WRONG_PASSWORD).await?;
     }
     let locked = sign_in(&app.router, "ana", PASSWORD).await?;
     assert_eq!(locked.status, StatusCode::TOO_MANY_REQUESTS);
 
-    tokio::time::sleep(Duration::from_millis(1300)).await;
+    sqlx::query(
+        "UPDATE login_attempts SET locked_until = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 seconds') WHERE id = 1",
+    )
+    .execute(&app.pool)
+    .await?;
     let reply = sign_in(&app.router, "ana", PASSWORD).await?;
 
     assert_eq!(reply.status, StatusCode::OK, "cuerpo: {}", reply.text);
