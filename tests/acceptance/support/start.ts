@@ -14,9 +14,13 @@ export function startPath(id: number | string): string {
   return `${TASKS_PATH}/${id}/start`;
 }
 
-/** El botón «Iniciar» (o «Iniciando…») de un elemento de la lista: el único botón del elemento. */
+/**
+ * El botón «Iniciar» (o «Iniciando…») de un elemento de la lista, por su nombre accesible según
+ * US-008: `Iniciar: <texto>` en reposo e `Iniciando…: <texto>` mientras se intenta. No depende de que
+ * sea el único botón del elemento (otras historias agregan los suyos, p. ej. «Editar»).
+ */
 export function startButton(item: Locator): Locator {
-  return item.getByRole('button');
+  return item.getByRole('button', { name: /^(Iniciar|Iniciando…): / });
 }
 
 /** La línea «Iniciada el …» (elemento `<time>`) de un elemento de la lista. */
