@@ -64,7 +64,10 @@ describe('listTasks', () => {
   });
 
   it('la red caída es failed', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    );
 
     expect(await listTasks()).toEqual({ kind: 'failed' });
   });

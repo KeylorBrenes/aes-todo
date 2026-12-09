@@ -1,9 +1,7 @@
 import { isTask, type Task } from './task';
 
 export type ListTasksResult =
-  | { kind: 'ok'; tasks: Task[] }
-  | { kind: 'unauthorized' }
-  | { kind: 'failed' };
+  { kind: 'ok'; tasks: Task[] } | { kind: 'unauthorized' } | { kind: 'failed' };
 
 function readTasks(body: unknown): Task[] | null {
   if (typeof body !== 'object' || body === null) {

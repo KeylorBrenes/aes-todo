@@ -248,9 +248,7 @@ describe('SignInForm: envío', () => {
 
 describe('SignInForm: resultados del servidor', () => {
   it('con un rechazo muestra «Usuario o contraseña incorrectos.», conserva el usuario, vacía la contraseña y enfoca Contraseña', async () => {
-    stubResponses([
-      jsonResponse({ error: { code: 'invalid_credentials', message: 'm' } }, 401),
-    ]);
+    stubResponses([jsonResponse({ error: { code: 'invalid_credentials', message: 'm' } }, 401)]);
     const { onSignedIn } = renderForm();
     const user = userEvent.setup();
     const { username, password } = fields();
@@ -268,14 +266,8 @@ describe('SignInForm: resultados del servidor', () => {
 
   it('con un bloqueo usa «1 segundo» en singular y «N segundos» en plural, sin deshabilitar el botón', async () => {
     stubResponses([
-      jsonResponse(
-        { error: { code: 'too_many_attempts', message: 'm', retryAfter: 1 } },
-        429,
-      ),
-      jsonResponse(
-        { error: { code: 'too_many_attempts', message: 'm', retryAfter: 45 } },
-        429,
-      ),
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 1 } }, 429),
+      jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter: 45 } }, 429),
     ]);
     renderForm();
     const user = userEvent.setup();
@@ -346,11 +338,11 @@ describe('SignInForm: resultados del servidor', () => {
     const pending = new Promise<Response>((resolve) => {
       resolveFetch = resolve;
     });
-    const responses = [
-      jsonResponse({ error: { code: 'internal', message: 'm' } }, 500),
-      pending,
-    ];
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(responses.shift() as Response)));
+    const responses = [jsonResponse({ error: { code: 'internal', message: 'm' } }, 500), pending];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(responses.shift() as Response)),
+    );
     const { onSignedIn } = renderForm();
     const user = userEvent.setup();
     const { username, password } = fields();

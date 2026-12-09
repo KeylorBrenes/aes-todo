@@ -4,7 +4,13 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewTaskForm } from './NewTaskForm';
 import { texts } from './i18n/es';
-import { createdTask, jsonResponse, serverError, stubResponses, unauthorized } from './test/responses';
+import {
+  createdTask,
+  jsonResponse,
+  serverError,
+  stubResponses,
+  unauthorized,
+} from './test/responses';
 
 afterEach(() => {
   cleanup();
