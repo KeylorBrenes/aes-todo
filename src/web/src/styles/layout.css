@@ -1,0 +1,18 @@
+.page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background-color: var(--ground);
+}
+
+.card {
+  width: 100%;
+  max-width: 640px;
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: clamp(20px, 8vw, 48px);
+  border-radius: 20px;
+  background-color: var(--surface);
+}

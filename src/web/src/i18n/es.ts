@@ -1,41 +1,21 @@
+import { appTexts } from './es/app';
+import { createAccountTexts } from './es/createAccount';
+import { sharedTexts } from './es/shared';
+import { signInTexts } from './es/signIn';
+import { tasksTexts } from './es/tasks';
+
+export const catalogs = [
+  sharedTexts,
+  appTexts,
+  createAccountTexts,
+  signInTexts,
+  tasksTexts,
+] as const;
+
 export const texts = {
-  appName: 'aes-todo',
-  checking: 'Conectando…',
-  connected: 'Conectado con el servidor',
-  disconnected: 'No se pudo conectar con el servidor',
-  retry: 'Reintentar',
-  createAccountHeading: 'Crear la cuenta',
-  usernameLabel: 'Usuario',
-  passwordLabel: 'Contraseña',
-  repeatPasswordLabel: 'Repetir la contraseña',
-  showPassword: 'Mostrar contraseña',
-  hidePassword: 'Ocultar contraseña',
-  missingOne: 'Falta 1 carácter',
-  missingMany: (count: number) => `Faltan ${count} caracteres`,
-  usernameError:
-    'El usuario debe tener de 3 a 32 caracteres: letras sin acento, números, punto, guion bajo o guion.',
-  passwordError: 'La contraseña debe tener de 12 a 128 caracteres.',
-  repeatError: 'Las contraseñas no coinciden.',
-  createAccountButton: 'Crear cuenta',
-  createFailed: 'No se pudo crear la cuenta. Intentar de nuevo.',
-  signInHeading: 'Iniciar sesión',
-  signInButton: 'Iniciar sesión',
-  usernameRequired: 'Escribir el usuario.',
-  passwordRequired: 'Escribir la contraseña.',
-  signInRejected: 'Usuario o contraseña incorrectos.',
-  signInLockedLead: 'Demasiados intentos fallidos. Se puede intentar de nuevo en ',
-  signInLockedTime: (seconds: number) => `${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}`,
-  signInWaitOver: 'Ya se puede intentar de nuevo.',
-  signInFailed: 'No se pudo iniciar sesión. Intentar de nuevo.',
-  signOutButton: 'Cerrar sesión',
-  signOutFailed: 'No se pudo cerrar la sesión. Intentar de nuevo.',
-  signedInAs: (username: string) => `Sesión iniciada como ${username}`,
-  newTaskLabel: 'Nueva tarea',
-  addTaskButton: 'Agregar tarea',
-  taskRequired: 'Escribir el texto de la tarea.',
-  taskTooLong: 'El texto de la tarea no puede pasar de 500 caracteres.',
-  addTaskFailed: 'No se pudo agregar la tarea. Intentar de nuevo.',
-  taskAdded: 'Tarea agregada',
-  tasksHeading: 'Tareas',
-  loadTasksFailed: 'No se pudieron cargar las tareas.',
+  ...sharedTexts,
+  ...appTexts,
+  ...createAccountTexts,
+  ...signInTexts,
+  ...tasksTexts,
 } as const;

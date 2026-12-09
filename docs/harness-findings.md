@@ -74,6 +74,8 @@ Las filas se anotan durante el ciclo con la hora real que da un script (09 §7) 
 | 2026-12-08 17:51 | CH-015 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
 | 2026-12-08 18:05 | CH-015 / orquestador | El guardián (--helpers) da FAIL [timing] y [ports] por menciones en prosa: specs/*.md, el README y los comentarios de tests/acceptance cuentan como pruebas. Ninguna línea era código | Harness | Se reescribió el texto; proponer a AES que ignore .md y comentarios |
 | 2026-12-08 18:41 | CH-015 aceptación / orquestador | AC-04 decía «ninguna prueba espera tiempo real», pero una de US-025 AC-02 espera 4 s a propósito; CH-015.verify y aes-harness.sh solo buscan waitForTimeout y sleep. Se vio al leer la corrida final | Hueco de control | El humano la aceptó como excepción (D-05) |
+| 2026-12-08 19:02 | CH-016 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
+| 2026-12-08 19:05 | CH-016 T0 / mecánico | aes-cycle (short-path.md) manda delegar un T0 al mecánico en chore/ y sin .scope, pero role-guard.sh solo le deja escribir en task/<ID>/<TASK>: terminó BLOCKED sin cambios | Harness | Corregido en AES 2.9.0 (CH-022) |
 
 ## Métricas por elemento
 
