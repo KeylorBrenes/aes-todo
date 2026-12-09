@@ -25,7 +25,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-005 | Historia | Gestionar tareas | Como dueño de la app, quiero ver mis tareas con su fecha de creación, para saber qué tengo pendiente y desde cuándo | US-004 | 2 | P1 | REL-001 | — | Accepted |
 | US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 2 | P1 | REL-001 | — | Draft |
 | US-007 | Historia | Gestionar tareas | Como dueño de la app, quiero eliminar una tarea, para quitar de mi lista lo que ya no aplica sin perderlo del todo | US-005 | 2 | P1 | REL-001 | — | Draft |
-| US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Draft |
+| US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Ready |
 | US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 3 | P1 | REL-001 | — | Draft |
 | US-010 | Historia | Organizar en proyectos | Como dueño de la app, quiero agregar subtareas a una tarea, para dividir un proyecto en pasos pequeños | US-005 | 3 | P2 | REL-002 | — | Draft |
 | US-011 | Historia | Organizar en proyectos | Como dueño de la app, quiero ver cuántas subtareas de un proyecto llevo completas, para saber cuánto me falta | US-010, US-009 | 2 | P2 | REL-002 | — | Draft |
@@ -44,6 +44,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-024 | Historia | Acceder | Como dueño de la app, quiero recuperar mi contraseña por correo, para volver a entrar si la olvido | US-002, SP-001 | 5 | P3 | REL-003 | — | Draft |
 | US-025 | Historia | Acceder | Como dueño de la app, quiero ver bajar cada segundo el tiempo que falta para volver a intentar, para saber exactamente cuándo puedo entrar | US-002 | 1 | P1 | REL-001 | — | Accepted |
 | US-026 | Historia | Acceder | Como dueño de la app, quiero seguir dentro aunque cierre el navegador por completo, para no escribir mi contraseña cada vez | US-003 | 1 | P2 | REL-002 | — | Accepted |
+| US-027 | Historia | Medir el tiempo | Como dueño de la app, quiero deshacer el inicio de una tarea, para corregir si la inicié por error | US-008 | 2 | P1 | REL-001 | — | Draft |
 | SP-001 | Spike | Operar | Para publicar la app, necesitamos decidir dónde corre (plataforma, costo, disco persistente, HTTPS) | EN-001 | 2 | P3 | REL-003 | — | Draft |
 | EN-002 | Enabler | Operar | Para que los datos no se pierdan aunque falle el servidor, necesitamos un respaldo diario automático de la base de datos que se pueda restaurar | SP-001 | 3 | P3 | REL-003 | — | Draft |
 | EN-003 | Enabler | Operar | Para abrir la app desde cualquier equipo, necesitamos publicarla en internet con HTTPS | SP-001, EN-002 | 5 | P3 | REL-003 | — | Draft |
@@ -54,7 +55,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-004 | Defecto | — | La comprobación de tiempo de la suite de US-001 (`CH-001.verify`) falla a veces en local cuando varios roles corren pruebas a la vez | CH-001 | 1 | P2 | REL-001 | Menor | Accepted |
 | BUG-005 | Defecto | — | Un comentario de documentación de `credentials_match` mide 118 columnas, contra las 100 del resto del código | US-002 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-006 | Defecto | — | Si la base falla al cerrar la sesión, el registro del servidor dice «no se pudo consultar la sesión» | US-003 | 1 | P3 | REL-001 | Menor | Accepted |
-| BUG-007 | Defecto | — | Si la cuenta regresiva llega a 0 con un intento en curso y ese intento falla, el texto oculto «Ya se puede intentar de nuevo.» queda desactualizado | US-025 | 1 | P3 | REL-001 | Menor | Draft |
+| BUG-007 | Defecto | — | Si la cuenta regresiva llega a 0 con un intento en curso y ese intento falla, el texto oculto «Ya se puede intentar de nuevo.» queda desactualizado | US-025 | 1 | P3 | REL-001 | Menor | Ready |
 | BUG-008 | Defecto | — | La prueba del redondeo de los segundos de bloqueo falla a veces en la CI, porque depende de que dos consultas ocurran con menos de 200 ms de diferencia | US-002 | 1 | P1 | REL-001 | Media | Accepted |
 | ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Accepted |
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
@@ -113,6 +114,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 - CH-020: T0 de mantenimiento (04 §10), todo con Claude; puntos 7 y 8 de `aes-harness`, y FL-023. El ancho se mide con `ci/aes-comment-width.sh 100 src`. Capas: `domain` no depende de Axum ni de SQLx. El formato de la web, con Prettier dentro de `npm run lint`: dependencia de desarrollo aprobada por el responsable del producto (2026-12-08). Con 100 columnas, el reformateo quedó en 15 archivos, en su propio commit (`struct:`).
 - US-025: pedida por el responsable del producto al aceptar US-002 (2026-11-29). En US-002, el aviso «Demasiados intentos fallidos. Se puede intentar de nuevo en N segundos.» muestra un número fijo. Aquí el número baja cada segundo hasta 0, y entonces el aviso desaparece. Solo cambia el número: no se recarga la página ni se rehace el formulario.
 - US-026: salió del refinamiento de US-003 (D-04). La sesión dura hasta cerrarla, aunque se cierre el navegador (ADR-003).
+- US-027: salió del refinamiento de US-008 (D-03). La tarea vuelve a quedar sin iniciar.
 - EN-003: antes de publicar, limitar los intentos de crear cuenta e iniciar sesión, porque cada intento calcula un hash Argon2id (D-14 de US-001), y agregar `Secure` a la cookie de sesión.
 - US-005: cada tarea guarda fecha de creación, de inicio y de fin. Textos de la interfaz preparados para traducción desde aquí (lo usa US-023).
 - US-007: desde REL-001 eliminar es un borrado lógico (la tarea va a la papelera); ver y restaurar llega con US-015/US-016. Al eliminar una tarea padre se van sus subtareas, con aviso de cuántas son (se precisa en US-010).
