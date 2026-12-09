@@ -90,8 +90,13 @@ case "$kind" in
     if [[ $lang == es ]]; then row "$1 inicio / orquestador" "Inicio; modelo $2" "Confirmación"
     else row "$1 start / orchestrator" "Start; model $2" "Confirmation"; fi ;;
   finding)
-    dir=$(dir_for "$(item_of "${1:-}")"); file="$dir/findings-pending.md"
     (( $# >= 3 )) || { echo "Usage: aes-note.sh finding <phase/role> <finding> <type> [impact]" >&2; exit 1; }
+    # AES_RECORD=lean (2.9.0): only what went wrong is recorded; a confirmation, a friction or an idea is not.
+    if [[ "$(sed -nE 's/^AES_RECORD="?([a-z]+).*/\1/p' "$root/.claude/aes.env" 2>/dev/null | tail -n1)" == lean ]] \
+       && ! grep -qiE 'fail|fallo|gap|brecha' <<< "$3"; then
+      echo "AES_RECORD=lean: a \"$3\" finding is not recorded (only failures and control gaps)."; exit 0
+    fi
+    dir=$(dir_for "$(item_of "${1:-}")"); file="$dir/findings-pending.md"
     header "$file" "Findings pending consolidation|Date and time;Phase / role;Finding;Type;Impact on AES" \
                    "Hallazgos pendientes de consolidar|Fecha y hora;Fase / rol;Hallazgo;Tipo;Impacto en AES"
     row "$1" "$2" "$(ftype "$3")" "${4:-—}" ;;

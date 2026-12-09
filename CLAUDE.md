@@ -1,6 +1,6 @@
 # [Proyecto] — instrucciones del proyecto
 
-Proyecto gestionado con **AES 2.8.1** (https://github.com/KeylorBrenes/AES---Agent-Method).
+Proyecto gestionado con **AES 2.9.0** (https://github.com/KeylorBrenes/AES---Agent-Method).
 
 ## Al empezar cada sesión
 - **Si no existe `docs/backlog.md`, el proyecto todavía no tiene planeamiento:** antes de cualquier otra cosa, usa la skill `aes-inception` y pregúntale al humano por la idea (por bloques de preguntas concretas). No escribas código ni crees historias sin eso.
@@ -35,6 +35,7 @@ Proyecto gestionado con **AES 2.8.1** (https://github.com/KeylorBrenes/AES---Age
 - Auditoría de dependencias: `bash ci/audit.sh` (una por ecosistema declarado en `ci/stack.sh`: npm y cargo; bloquea un PR solo si cambia dependencias; se corrige con un PR `chore/` T0, AES 04 §10)
 - Compuerta de estabilización: `BASE=origin/dev bash ci/defect-gate.sh start <ID>`
 - Pruebas manuales y la demo: `bash .claude/scripts/aes-servers.sh start [--web]` · `bash .claude/scripts/aes-probe.sh [--as <usuario>] <MÉTODO> <ruta> [--json …]` · `bash .claude/scripts/aes-probe.sh ui goto … fill … click … expect … shot …` · `bash .claude/scripts/aes-servers.sh stop` (del verificador y del orquestador; un comando corto por comprobación)
+- Cuánto registra el ciclo (`AES_RECORD`: full o lean): `bash .claude/scripts/aes-record.sh` (el humano lo cambia con `… lean|full`: un T0 de una vez, sin agente)
 - Fallos observados y sus controles: `bash .claude/scripts/aes-note.sh stats` · historial para la autonomía ganada: `node .claude/scripts/aes-trust.mjs`
 - Actualizar AES: `bash .claude/scripts/aes-update.sh` (primero `--check` para ver qué haría; abre un PR T0, no toca este checkout)
 
