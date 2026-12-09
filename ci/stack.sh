@@ -96,6 +96,7 @@ stack_validate() {
       && cargo test --manifest-path src/server/Cargo.toml --locked \
       || return 1
   fi
+  # The web's lint is ESLint and the format (prettier --check).
   if [[ -f src/web/package.json ]]; then
     { [[ -d src/web/node_modules ]] || npm --prefix src/web ci --no-audit --no-fund; } \
       && npm --prefix src/web run lint \
