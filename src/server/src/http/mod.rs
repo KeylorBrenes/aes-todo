@@ -25,8 +25,8 @@ pub struct AppState {
     pub login: LoginPolicy,
 }
 
-/// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`, `/api/tasks/{id}/start`, el 404
-/// uniforme de `/api/*` y la web compilada.
+/// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`,
+/// `/api/tasks/{id}/start`, el 404 uniforme de `/api/*` y la web compilada.
 pub fn app(state: AppState) -> Router {
     let index = state.web_dist.join("index.html");
     let assets = ServeDir::new(&state.web_dist).fallback(ServeFile::new(index));
