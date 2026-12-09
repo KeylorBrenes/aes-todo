@@ -25,6 +25,8 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 | Indicador de ayuda como descripción del campo, no como región viva | `src/web/src/CreateAccountForm.tsx` | Una región viva se anunciaría en cada tecla | US-001 |
 | Botón de acción `.action-button` y botón secundario `.secondary-button` | `src/web/src/styles.css` | Dos botones en la misma pantalla (antes `.retry`) | US-001 |
 | Pruebas de aceptación con un servidor y una base nuevos por prueba cuando el elemento depende del estado de la base | `tests/acceptance/fixtures/app.ts` | US-001 necesita «sin cuenta» en cada prueba | US-001 |
+| El puerto de cada worker de aceptación se calcula en un solo lugar | `tests/acceptance/support/ports.ts` | Las pruebas corren en paralelo y dos corridas pueden ir a la vez | CH-015 |
+| El vencimiento de algo que guarda el servidor se prueba moviendo su fecha en la base de la prueba, sin esperar | `moveLockoutEnd` en `tests/acceptance/support/database.ts`; `src/server/tests/login.rs` | La hora del servidor es la de SQLite | CH-015 |
 | Fallbacks del router de `/api`: ruta explícita `/api/` y `method_not_allowed_fallback` | `src/server/src/http/mod.rs` | `nest("/api")` no cubre la barra final, y Axum responde 405 sin cuerpo por defecto | EN-001 |
 | Estado de petición con tres valores (`checking` / `ok` / `error`) en el componente dueño | `src/web/src/App.tsx` | Una sola pantalla y una sola llamada | EN-001 |
 | Un módulo por llamada a la API, única pieza que conoce URL y forma de la respuesta | `src/web/src/api/` | Separar la entrada/salida de la presentación | EN-001 |

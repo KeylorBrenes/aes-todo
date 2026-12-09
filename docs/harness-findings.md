@@ -71,6 +71,9 @@ Las filas se anotan durante el ciclo con la hora real que da un script (09 §7) 
 | 2026-12-08 10:04 | BUG-008 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
 | 2026-12-08 10:41 | Verificación / orquestador (BUG-008/TASK-001) | El orquestador asignó al verificador una reproducción que exige modificar código en una copia; bash-guard.sh se lo impide y terminó en BLOCKED | Diseño | Al especificar, comprobar que el rol puede ejecutar la evidencia que se le pide; una reproducción que modifica código es del humano |
 | 2026-12-08 14:19 | Auditoría del harness / orquestador | `aes-harness` en modo auditoría, con AES 2.8.0: 10 puntos en orden y 8 con hueco (1, 4, 5, 6, 7, 8, 10 y 14). La CI de la última tarea tardó 329 s (presupuesto: 300), 174 de ellos en 94 pruebas de aceptación con un solo worker. Fuera de la lista: Argon2 sin optimizar y la espera de 500 ms del fixture | Harness | CH-019 y CH-020 nuevos, CH-015 ampliado; CH-016 ya cubría el punto 14 |
+| 2026-12-08 17:51 | CH-015 inicio / orquestador | Inicio; modelo claude-opus-5-5 | Confirmación | — |
+| 2026-12-08 18:05 | CH-015 / orquestador | El guardián (--helpers) da FAIL [timing] y [ports] por menciones en prosa: specs/*.md, el README y los comentarios de tests/acceptance cuentan como pruebas. Ninguna línea era código | Harness | Se reescribió el texto; proponer a AES que ignore .md y comentarios |
+| 2026-12-08 18:41 | CH-015 aceptación / orquestador | AC-04 decía «ninguna prueba espera tiempo real», pero una de US-025 AC-02 espera 4 s a propósito; CH-015.verify y aes-harness.sh solo buscan waitForTimeout y sleep. Se vio al leer la corrida final | Hueco de control | El humano la aceptó como excepción (D-05) |
 
 ## Métricas por elemento
 
@@ -89,6 +92,7 @@ Las filas se anotan durante el ciclo con la hora real que da un script (09 §7) 
 | US-004 | 2026-12-07 16:23 | 2026-12-07 17:54 | orquestador claude-opus-5-5; qa, programador y verificador Claude Sonnet (sin OpenCode, D-05) | TASK-001: 0; TASK-002: 0 | 5: ronda de refinamiento, aprobar #71, integrar #73, aprobar e integrar #74, aceptación | 2: prueba manual del verificador de TASK-001 (hook y clasificador); permiso 403 de la app al registrar el PASS | Claude Suscripción, sin cifra en USD: ventana de uso en 69 % y semana en 43 % al cerrar (todas las sesiones) | CI 19.4 min | 1 h 31 min |
 | US-025 | 2026-12-07 16:23 | 2026-12-07 18:17 | orquestador claude-opus-5-5; verificador Claude Sonnet; qa opencode deepseek/deepseek-flash (2); programmer opencode deepseek/deepseek-flash (1) | TASK-001: 0 | 4: ronda de refinamiento (D-01, D-02), aprobar #72, aprobar #75, aceptación | 2 de hooks, del orquestador: cd a un worktree y script en línea | Claude Suscripción, sin cifra en USD: la ventana de uso iba en 74 % y la semana en 44 % al cerrar (todas las sesiones, con US-004 en paralelo) · OpenCode USD 0.1612 (qa 0.0996; programmer 0.0616) | OpenCode 33.5 min (modelo 7.0 min); CI 21.4 min | 1 h 54 min |
 | BUG-008 | 2026-12-08 10:04 | 2026-12-08 10:53 | orquestador claude-opus-5-5; QA, programador y verificador: Claude Sonnet | TASK-001: 1 | 4: aprobar #82, ejecutar la reproducción, aprobar #83, aceptación | 3 de hooks: 2 de QA (heredoc, git reset) y 1 del verificador (modificar una copia) | Claude Suscripción, sin cifra en USD: la sesión de uso iba en 12 % y la semana en 49 % al cerrar (todas las sesiones) | CI 23.9 min | 49 min |
+| CH-015 | — | — | — | — | — | — | — | — | — |
 
 ## Hipótesis del perfil
 
