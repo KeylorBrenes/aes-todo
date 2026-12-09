@@ -86,6 +86,7 @@ export function SignInForm({ onSignedIn, focusOnMount }: Props) {
     setErrors({});
     const result = await signIn(username, password);
     submitting.current = false;
+    setWaitOver(false);
 
     if (result.kind === 'signedIn') {
       onSignedIn(result.username);
