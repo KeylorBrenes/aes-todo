@@ -1,6 +1,6 @@
 # ADR-003: La sesión se conserva al cerrar el navegador
 
-- **Estado:** Proposed
+- **Estado:** Accepted
 - **Fecha:** 2026-12-08
 - **Responsable:** Orquestador AES
 - **Aprobador:** Responsable del producto (GG_WellCoded), al integrar el PR de la historia US-026
