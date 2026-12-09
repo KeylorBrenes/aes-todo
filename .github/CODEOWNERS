@@ -9,3 +9,10 @@
 /opencode.json      @KeylorBrenes
 /AGENTS.md          @KeylorBrenes
 /CLAUDE.md          @KeylorBrenes
+
+# El plan técnico de un ítem no tiene responsable (2.11.0): con AES_AUTOMERGE_PLAN=1, un PR de spec/ que solo cambia
+# esto se fusiona con la aprobación del flujo. La historia, sus criterios y el .verify siguen bajo /specs/ arriba.
+# (En CODEOWNERS ganan las últimas líneas; una línea sin responsable deja la ruta sin ninguno.)
+/specs/*/plan.md
+/specs/*/TASK-*.md
+/specs/*/TASK-*.scope

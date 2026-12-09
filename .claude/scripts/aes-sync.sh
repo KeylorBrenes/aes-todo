@@ -22,11 +22,15 @@ root=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 union_re=$(sed -nE 's/^AES_UNION_RE="?([^"]*)"?.*/\1/p' "$root/.claude/aes.env" 2>/dev/null | tail -n1)
 union_re=${union_re:-'^(specs/active-stories\.txt|docs/(harness-findings|feature-map)\.md)$'}
 
-git -C "$root" fetch -q origin "$base" "$branch" 2>/dev/null || { echo "✗ Could not fetch origin/$base and origin/$branch." >&2; exit 2; }
-if git -C "$root" merge-base --is-ancestor "origin/$base" "origin/$branch"; then echo "✓ $branch already has origin/$base."; exit 0; fi
+git -C "$root" fetch -q origin "$base" 2>/dev/null || { echo "✗ Could not fetch origin/$base." >&2; exit 2; }
+# A task branch may exist only here, not yet on origin (2.11.0: aes-wt.sh delegate sends it here).
+ref="origin/$branch"
+git -C "$root" fetch -q origin "$branch" 2>/dev/null || ref=$branch
+git -C "$root" rev-parse -q --verify "$ref" >/dev/null || { echo "✗ No branch $branch here or on origin." >&2; exit 2; }
+if git -C "$root" merge-base --is-ancestor "origin/$base" "$ref"; then echo "✓ $branch already has origin/$base."; exit 0; fi
 wt=$(bash "$root/.claude/scripts/aes-wt.sh" open "$branch") || exit 2
 g() { git -C "$wt" "$@"; }
-g merge --ff-only -q "origin/$branch" 2>/dev/null || true   # the worktree may be behind its own remote
+[[ $ref == origin/* ]] && { g merge --ff-only -q "$ref" 2>/dev/null || true; }   # the worktree may be behind its remote
 
 if g merge --no-edit -q "origin/$base" >/dev/null 2>&1; then
   echo "✓ origin/$base merged into $branch, with no conflict."
