@@ -25,8 +25,11 @@ export const EMPTY_LIST = 'No hay tareas pendientes.';
 /** Espera de las aserciones hechas con `expect.poll` (la misma de playwright.config). */
 export const EXPECT_TIMEOUT = Number(process.env.AES_EXPECT_TIMEOUT ?? 15_000);
 
-/** Una tarea tal como la entrega la API: desde US-005 lleva `createdAt` (ISO 8601 UTC, ms y Z). */
-export type Task = { id: number; text: string; createdAt: string };
+/**
+ * Una tarea tal como la entrega la API: desde US-005 lleva `createdAt` y desde US-008 `startedAt`
+ * (ISO 8601 UTC, ms y Z; `startedAt` es `null` mientras no se inicia).
+ */
+export type Task = { id: number; text: string; createdAt: string; startedAt?: string | null };
 
 /** Un texto único para la prueba: se encuentra en la lista por él, sin comparar totales. */
 export function uniqueText(label: string): string {
@@ -107,13 +110,15 @@ export async function enterApp(page: Page, previous: string[] = []): Promise<voi
 }
 
 // Se ejecuta dentro de la página. Lee cada elemento de la lista como se ve (innerText). Sin `withDate`
-// lo lee sin su elemento `<time>` (US-005): el texto de la tarea, que es lo que comprueba US-004. Para
-// conservar los saltos de línea de lo que se ve, lee una copia sin la fecha puesta fuera de pantalla.
+// lo lee sin sus elementos `<time>` (US-005 y US-008): el texto de la tarea, que es lo que comprueba
+// US-004. Nunca incluye el botón «Iniciar» ni el aviso de fallo de US-008: no son el texto de la
+// tarea. Para conservar los saltos de línea de lo que se ve, lee una copia sin esas partes puesta
+// fuera de pantalla.
 function readItems(items: Element[], withDate: boolean): string[] {
   return items.map((el) => {
-    if (withDate) return (el as HTMLElement).innerText;
     const clone = el.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('time').forEach((time) => time.remove());
+    clone.querySelectorAll('button, [role="alert"]').forEach((node) => node.remove());
+    if (!withDate) clone.querySelectorAll('time').forEach((time) => time.remove());
     clone.style.cssText = `position:absolute;left:-99999px;top:0;width:${el.getBoundingClientRect().width}px`;
     (el.parentElement ?? document.body).appendChild(clone);
     const text = clone.innerText;
@@ -171,9 +176,21 @@ export function emptyMessage(page: Page): Locator {
   return page.getByText(EMPTY_LIST, { exact: true });
 }
 
-/** La fecha de creación (elemento `<time>`) de un elemento de la lista. */
+/** La fecha de creación (elemento `<time>` «Creada el …») de un elemento de la lista. */
 export function createdTime(item: Locator): Locator {
-  return item.locator('time');
+  return item.locator('time').filter({ hasText: /^Creada el / });
+}
+
+/** El elemento de la lista de la tarea con ese texto (se busca por su marca única). */
+export function itemOf(page: Page, text: string): Locator {
+  return taskItems(page).filter({ hasText: text });
+}
+
+/** Las tareas guardadas tal como las entrega la API, la más reciente primero. */
+export async function apiTaskList(api: APIRequestContext): Promise<Task[]> {
+  const response = await api.get(TASKS_PATH);
+  expect(response.status()).toBe(200);
+  return (await response.json()).tasks as Task[];
 }
 
 export type Held = { arrived: Promise<void>; release: () => void };

@@ -32,6 +32,7 @@ import {
   expectTaskTexts,
   holdTasksLoad,
   interceptTasks,
+  itemOf,
   pressAdd,
   retryLoadButton,
   taskField,
@@ -58,11 +59,6 @@ const COSTA_RICA = 'America/Costa_Rica';
 test.use({ timezoneId: COSTA_RICA });
 
 type Dated = { text: string; iso: string };
-
-/** El elemento de la lista de la tarea con ese texto (se busca por su marca única). */
-function itemOf(page: Page, text: string): Locator {
-  return taskItems(page).filter({ hasText: text });
-}
 
 /** La fecha de una tarea en la lista: su texto y su atributo `datetime`. */
 async function expectDate(item: Locator, label: string, iso: string): Promise<void> {
@@ -201,9 +197,10 @@ test(
       const response = await api.get(TASKS_PATH);
       expect(response.status()).toBe(200);
       const body = await response.json();
-      expect(body.tasks).toEqual(
-        [...saved].reverse().map(({ id, text, createdAt }) => ({ id, text, createdAt })),
-      );
+      // Neutral ante US-008 (que agrega `startedAt`): se comparan solo id, texto y createdAt.
+      expect(
+        (body.tasks as Task[]).map(({ id, text, createdAt }) => ({ id, text, createdAt })),
+      ).toEqual([...saved].reverse().map(({ id, text, createdAt }) => ({ id, text, createdAt })));
       for (const task of body.tasks as Task[]) {
         expect(task.createdAt).toMatch(ISO_UTC_MS);
       }
@@ -304,7 +301,8 @@ test(
       });
       expect(response.status()).toBe(201);
       const created = (await response.json()) as Task;
-      expect(Object.keys(created).sort()).toEqual(['createdAt', 'id', 'text']);
+      // Neutral ante US-008 (que agrega `startedAt`): trae al menos estos tres campos.
+      expect(Object.keys(created)).toEqual(expect.arrayContaining(['createdAt', 'id', 'text']));
       expect(Number.isInteger(created.id)).toBe(true);
       expect(created.text).toBe(text);
       expect(created.createdAt).toMatch(ISO_UTC_MS);
@@ -319,7 +317,13 @@ test(
       for (let reads = 0; reads < 2; reads += 1) {
         const list = await api.get(TASKS_PATH);
         expect(list.status()).toBe(200);
-        expect((await list.json()).tasks).toEqual([
+        expect(
+          ((await list.json()).tasks as Task[]).map(({ id, text, createdAt }) => ({
+            id,
+            text,
+            createdAt,
+          })),
+        ).toEqual([
           { id: second.id, text: second.text, createdAt: second.createdAt },
           { id: created.id, text: created.text, createdAt: created.createdAt },
         ]);
