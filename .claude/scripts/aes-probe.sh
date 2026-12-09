@@ -30,7 +30,10 @@ api=$(sed -nE 's/^API=//p' "$state"); web=$(sed -nE 's/^WEB=//p' "$state")
 if [[ "${1:-}" == ui ]]; then
   shift
   [[ -n "$web" ]] || web=$api
-  exec node "$here/aes-ui.mjs" "$wt" "$web" "$@"
+  # Git Bash turns an argument like "/login" into "C:/Program Files/Git/login" before a Windows program
+  # sees it (aes-todo US-005, 2.9.2). The steps go through untouched, and the two paths are converted here.
+  if command -v cygpath >/dev/null 2>&1; then here=$(cygpath -m "$here"); wt=$(cygpath -m "$wt"); fi
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' exec node "$here/aes-ui.mjs" "$wt" "$web" "$@"
 fi
 
 as=""; json=""; raw=0; headers=()

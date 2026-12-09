@@ -32,7 +32,14 @@ page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
 page.on('response', (r) => { if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`); });
 
 // A control by its label, its role and name, or its text: what a person would look for.
-const target = (name) => page.getByRole('button', { name }).or(page.getByRole('link', { name })).or(page.getByText(name, { exact: false })).first();
+// A button, else a link, else any text, in that order: `.or()` takes the first in the page's order, so a
+// heading with the button's words won the click (aes-todo US-005, 2.9.2).
+const target = async (name) => {
+  for (const l of [page.getByRole('button', { name }), page.getByRole('link', { name }), page.getByText(name, { exact: false })]) {
+    if (await l.count()) return l.first();
+  }
+  return page.getByRole('button', { name }).first();   // nothing yet: wait for the button (the timeout says so)
+};
 let failed = 0;
 for (let i = 0; i < steps.length;) {
   const verb = steps[i]; const n = arity[verb];
@@ -42,7 +49,7 @@ for (let i = 0; i < steps.length;) {
   try {
     if (verb === 'goto') await page.goto(new URL(a[0], base).href);
     else if (verb === 'fill') await page.getByLabel(a[0]).first().fill(a[1]);
-    else if (verb === 'click') await target(a[0]).click({ timeout: 5000 });
+    else if (verb === 'click') await (await target(a[0])).click({ timeout: 5000 });
     else if (verb === 'press') await page.keyboard.press(a[0]);
     else if (verb === 'select') await page.getByLabel(a[0]).first().selectOption({ label: a[1] });
     else if (verb === 'expect') await page.getByText(a[0], { exact: false }).first().waitFor({ timeout: 5000 });

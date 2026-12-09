@@ -9,7 +9,8 @@
 #
 # Usage: bash .claude/scripts/aes-ci.sh <PR number> [--once] [--interval <s>] [--timeout <min>]
 #   --once     report the current state without waiting (exit 3 if something is still running)
-# Exit: 0 green · 1 red · 2 timed out · 3 still running (--once)
+# Exit: 0 green · 1 red · 2 timed out · 3 still running (--once) · 4 the PR conflicts with its base (2.9.2:
+#   GitHub runs no workflow on it, so its checks wait forever; `bash .claude/scripts/aes-sync.sh <branch>`)
 set -uo pipefail
 pr=${1:?Usage: aes-ci.sh <PR number> [--once] [--interval <s>] [--timeout <min>]}; shift
 once=0; interval=20; timeout=60
@@ -41,7 +42,17 @@ checks() {  # checks <sha>
 
 last=""
 while :; do
-  if ! sha=$(gh api "repos/$slug/pulls/$pr" --jq '.head.sha' 2>&1); then echo "✗ PR #$pr: $sha" >&2; exit 2; fi
+  if ! info=$(gh api "repos/$slug/pulls/$pr" --jq '"\(.head.sha) \(.mergeable) \(.head.ref) \(.base.ref) \(.state)"' 2>&1); then echo "✗ PR #$pr: $info" >&2; exit 2; fi
+  read -r sha mergeable head base state <<< "$info"
+  [[ $state == closed ]] && { echo "#$pr is closed."; exit 2; }
+  # A PR in conflict gets no CI at all ("Checks awaiting conflict resolution"): say so now, not in an hour.
+  if [[ $mergeable == false ]]; then
+    echo "✗ #$pr ($head) conflicts with $base: GitHub runs no CI on it until that is resolved."
+    git -C "$root" fetch -q origin "$base" "$head" 2>/dev/null
+    git -C "$root" merge-tree --write-tree --name-only --no-messages "origin/$base" "origin/$head" 2>/dev/null | tail -n +2 | sed '/^$/d; s/^/  /'
+    echo "  bash .claude/scripts/aes-sync.sh $head   (it keeps both sides' rows in the usual lists; the rest goes to its owner)"
+    exit 4
+  fi
   [[ "$sha" != "$last" && -n "$last" ]] && echo "New commit on #$pr (${sha:0:7}): starting over."
   last=$sha
   if ! out=$(checks "$sha"); then
