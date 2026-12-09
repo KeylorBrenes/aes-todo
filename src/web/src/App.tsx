@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { checkHealth } from './api/health';
 import { getSession } from './api/session';
 import { CreateAccountForm } from './CreateAccountForm';
+import { LabelPanel } from './LabelPanel';
 import { SignInForm } from './SignInForm';
 import { SignOutButton } from './SignOutButton';
 import { TaskPanel } from './TaskPanel';
@@ -174,6 +175,7 @@ export function App() {
           onSessionLost={showSignIn}
         />
       )}
+      {signedIn && <LabelPanel onSessionLost={showSignIn} />}
     </main>
   );
 }

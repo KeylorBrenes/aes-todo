@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { texts } from './i18n/es';
-import { apiTask, jsonResponse } from './test/responses';
+import { apiLabel, apiTask, jsonResponse } from './test/responses';
 
 type Routes = {
   health?: () => Promise<Response>;
@@ -14,10 +14,13 @@ type Routes = {
   tasks?: () => Promise<Response>;
   addTask?: () => Promise<Response>;
   saveTask?: () => Promise<Response>;
+  labels?: () => Promise<Response>;
+  createLabel?: () => Promise<Response>;
 };
 
 const healthyResponse = () => Promise.resolve(jsonResponse({ status: 'ok' }));
 const noTasksResponse = () => Promise.resolve(jsonResponse({ tasks: [] }));
+const noLabelsResponse = () => Promise.resolve(jsonResponse({ labels: [] }));
 const noAccountResponse = () =>
   Promise.resolve(jsonResponse({ accountExists: false, username: null }));
 
@@ -53,6 +56,15 @@ function stubServer(routes: Routes = {}) {
 
     if (/^\/api\/tasks\/\d+$/.test(url) && init?.method === 'PATCH') {
       return (routes.saveTask ?? (() => Promise.reject(new Error('PATCH no simulado'))))();
+    }
+
+    if (url === '/api/labels') {
+      if (init?.method === 'POST') {
+        return (
+          routes.createLabel ?? (() => Promise.reject(new Error('POST de etiquetas no simulado')))
+        )();
+      }
+      return (routes.labels ?? noLabelsResponse)();
     }
 
     return Promise.reject(new Error(`Ruta no simulada: ${url}`));
@@ -717,5 +729,69 @@ describe('App, tareas', () => {
     expect(await screen.findByRole('listitem')).toHaveTextContent('comprar pan');
     expect(newTaskField()).toHaveValue('');
     expect(newTaskField()).toHaveFocus();
+  });
+});
+
+describe('App, etiquetas', () => {
+  const signedInSession = () =>
+    Promise.resolve(jsonResponse({ accountExists: true, username: 'ana' }));
+  const signedOutSession = () =>
+    Promise.resolve(jsonResponse({ accountExists: true, username: null }));
+  const unauthorized = () =>
+    Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
+
+  it('con sesión muestra la sección «Etiquetas» después de la de tareas', async () => {
+    stubServer({ session: signedInSession });
+
+    render(<App />);
+
+    const labels = await screen.findByRole('region', { name: texts.labelsHeading });
+    const tasks = screen.getByRole('heading', { name: texts.tasksHeading });
+    expect(tasks.compareDocumentPosition(labels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await within(labels).findByText(texts.noLabels)).toBeVisible();
+  });
+
+  it('con sesión muestra las etiquetas del servidor', async () => {
+    stubServer({
+      session: signedInSession,
+      labels: () => Promise.resolve(jsonResponse({ labels: [apiLabel(1, 'Casa', 'blue')] })),
+    });
+
+    render(<App />);
+
+    const labels = await screen.findByRole('region', { name: texts.labelsHeading });
+    expect(await within(labels).findByRole('listitem')).toHaveTextContent('Casa');
+  });
+
+  it('sin sesión no hay sección ni se piden las etiquetas', async () => {
+    const fetchMock = stubServer({ session: signedOutSession });
+
+    render(<App />);
+
+    await screen.findByRole('heading', { name: texts.signInHeading });
+    expect(screen.queryByRole('region', { name: texts.labelsHeading })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/labels', expect.anything());
+  });
+
+  it('con la sesión perdida al cargar las etiquetas vuelve a «Iniciar sesión» sin avisos', async () => {
+    stubServer({ session: signedInSession, labels: unauthorized });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+    expect(screen.queryByRole('region', { name: texts.labelsHeading })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('con la sesión perdida al crear vuelve a «Iniciar sesión»', async () => {
+    stubServer({ session: signedInSession, createLabel: unauthorized });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByRole('textbox', { name: texts.newLabelLabel }), 'Casa');
+    await user.click(screen.getByRole('button', { name: texts.createLabelButton }));
+
+    expect(await screen.findByRole('heading', { name: texts.signInHeading })).toBeVisible();
+    expect(screen.queryByRole('region', { name: texts.labelsHeading })).not.toBeInTheDocument();
   });
 });
