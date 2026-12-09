@@ -103,6 +103,22 @@ export function setCookiesOf(response: Response | APIResponse): string[] {
     .map((header) => header.value);
 }
 
+/**
+ * Vence la sesión de `page` sin tocarla: en otra pestaña del mismo navegador se pulsa «Cerrar
+ * sesión», que borra la sesión del servidor. La próxima petición de `page` recibe un 401.
+ */
+export async function closeSessionInOtherTab(page: Page): Promise<void> {
+  const other = await page.context().newPage();
+  try {
+    await other.goto('/');
+    await expect(logoutButton(other)).toBeVisible();
+    await logoutButton(other).click();
+    await expect(loginHeading(other)).toBeVisible();
+  } finally {
+    await other.close();
+  }
+}
+
 /** Crea la cuenta por la pantalla «Crear la cuenta» y espera a ver la sesión iniciada. */
 export async function createAccountOnScreen(
   page: Page,
