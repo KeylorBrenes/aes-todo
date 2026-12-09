@@ -1,25 +1,12 @@
 use std::error::Error;
 
-use axum::Router;
 use axum::http::{Method, StatusCode, header};
 use serde_json::json;
 
 mod common;
-use common::{LOCKOUT_SECONDS, Reply, get_session, send, session_rows, start, start_with_account};
+use common::{LOCKOUT_SECONDS, get_session, send, session_rows, start, start_with_account};
 
 const RENEWAL_ATTRIBUTES: &str = "; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000";
-
-async fn sign_out(router: &Router, cookie: &str) -> Result<Reply, Box<dyn Error>> {
-    send(
-        router,
-        Method::DELETE,
-        "/api/session",
-        None,
-        Some(cookie),
-        String::new(),
-    )
-    .await
-}
 
 #[tokio::test]
 async fn a_valid_session_renews_the_cookie_with_the_same_value() -> Result<(), Box<dyn Error>> {
@@ -61,7 +48,15 @@ async fn without_a_cookie_or_with_an_unknown_one_nothing_is_set() -> Result<(), 
 #[tokio::test]
 async fn a_closed_session_is_not_renewed() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
-    let closed = sign_out(&app.router, &cookie).await?;
+    let closed = send(
+        &app.router,
+        Method::DELETE,
+        "/api/session",
+        None,
+        Some(&cookie),
+        String::new(),
+    )
+    .await?;
     assert_eq!(closed.status, StatusCode::NO_CONTENT, "{}", closed.text);
 
     let reply = get_session(&app.router, Some(&cookie)).await?;
@@ -91,7 +86,8 @@ async fn a_cookie_without_an_account_is_not_renewed() -> Result<(), Box<dyn Erro
 }
 
 #[tokio::test]
-async fn with_the_database_down_it_is_503_without_set_cookie() -> Result<(), Box<dyn Error>> {
+async fn a_valid_cookie_with_the_database_down_is_503_and_nothing_is_renewed()
+-> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     app.pool.close().await;
 
