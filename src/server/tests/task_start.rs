@@ -11,10 +11,6 @@ use common::{LOCKOUT_SECONDS, Reply, TestApp, send, start_with_account};
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
 const OLD_DATE: &str = "2001-02-03T04:05:06.789Z";
 
-async fn signed_in_app() -> Result<(TestApp, String), Box<dyn Error>> {
-    start_with_account(LOCKOUT_SECONDS).await
-}
-
 async fn add_task(app: &TestApp, cookie: &str, text: &str) -> Result<(), Box<dyn Error>> {
     let reply = send(
         &app.router,
@@ -42,7 +38,11 @@ async fn call(
     send(router, method, &path, content_type, cookie, body).await
 }
 
-async fn start(router: &Router, cookie: Option<&str>, id: &str) -> Result<Reply, Box<dyn Error>> {
+async fn start_request(
+    router: &Router,
+    cookie: Option<&str>,
+    id: &str,
+) -> Result<Reply, Box<dyn Error>> {
     call(router, cookie, Method::POST, id, String::new()).await
 }
 
@@ -96,10 +96,10 @@ fn error_code(reply: &Reply) -> Result<String, Box<dyn Error>> {
 
 #[tokio::test]
 async fn starting_returns_200_with_the_stored_started_at() -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
 
-    let reply = start(&app.router, Some(&cookie), "1").await?;
+    let reply = start_request(&app.router, Some(&cookie), "1").await?;
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     let body = reply.json()?;
@@ -119,16 +119,22 @@ async fn starting_returns_200_with_the_stored_started_at() -> Result<(), Box<dyn
 #[tokio::test]
 async fn starting_again_returns_the_stored_started_at_without_changing_it()
 -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
-    let first = start(&app.router, Some(&cookie), "1").await?.json()?;
-    let again = start(&app.router, Some(&cookie), "1").await?.json()?;
+    let first = start_request(&app.router, Some(&cookie), "1")
+        .await?
+        .json()?;
+    let again = start_request(&app.router, Some(&cookie), "1")
+        .await?
+        .json()?;
     sqlx::query("UPDATE task SET started_at = ?")
         .bind(OLD_DATE)
         .execute(&app.pool)
         .await?;
 
-    let moved = start(&app.router, Some(&cookie), "1").await?.json()?;
+    let moved = start_request(&app.router, Some(&cookie), "1")
+        .await?
+        .json()?;
 
     assert_eq!(started_at_of(&first)?, started_at_of(&again)?);
     assert_eq!(started_at_of(&moved)?, OLD_DATE);
@@ -141,13 +147,13 @@ async fn starting_again_returns_the_stored_started_at_without_changing_it()
 
 #[tokio::test]
 async fn concurrent_starts_agree_on_one_started_at() -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
 
     let (a, b, c) = tokio::join!(
-        start(&app.router, Some(&cookie), "1"),
-        start(&app.router, Some(&cookie), "1"),
-        start(&app.router, Some(&cookie), "1"),
+        start_request(&app.router, Some(&cookie), "1"),
+        start_request(&app.router, Some(&cookie), "1"),
+        start_request(&app.router, Some(&cookie), "1"),
     );
 
     let stored = stored_started_at(&app.pool, 1)
@@ -163,7 +169,7 @@ async fn concurrent_starts_agree_on_one_started_at() -> Result<(), Box<dyn Error
 #[tokio::test]
 async fn without_a_valid_session_it_returns_401_and_changes_nothing() -> Result<(), Box<dyn Error>>
 {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     send(
         &app.router,
@@ -178,7 +184,7 @@ async fn without_a_valid_session_it_returns_401_and_changes_nothing() -> Result<
 
     for cookie in cookies {
         for id in ["1", "99"] {
-            let reply = start(&app.router, cookie, id).await?;
+            let reply = start_request(&app.router, cookie, id).await?;
 
             assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{cookie:?} {id}");
             assert_eq!(error_code(&reply)?, "unauthorized");
@@ -191,12 +197,12 @@ async fn without_a_valid_session_it_returns_401_and_changes_nothing() -> Result<
 #[tokio::test]
 async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
 -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     let ids = ["2", "0", "-1", "abc", "1.5", "99999999999999999999"];
 
     for id in ids {
-        let reply = start(&app.router, Some(&cookie), id).await?;
+        let reply = start_request(&app.router, Some(&cookie), id).await?;
 
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{id}");
         assert_eq!(error_code(&reply)?, "not_found", "{id}");
@@ -207,7 +213,7 @@ async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
 
 #[tokio::test]
 async fn a_body_sent_by_the_client_is_ignored() -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     let body = json!({ "startedAt": "2000-01-01T00:00:00.000Z" }).to_string();
 
@@ -222,7 +228,7 @@ async fn a_body_sent_by_the_client_is_ignored() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn other_methods_return_405_even_without_a_session() -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
 
     for cookie in [None, Some(cookie.as_str())] {
@@ -239,11 +245,11 @@ async fn other_methods_return_405_even_without_a_session() -> Result<(), Box<dyn
 
 #[tokio::test]
 async fn with_the_pool_closed_it_returns_503() -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     app.pool.close().await;
 
-    let reply = start(&app.router, Some(&cookie), "1").await?;
+    let reply = start_request(&app.router, Some(&cookie), "1").await?;
 
     assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(error_code(&reply)?, "database_unavailable");
@@ -252,12 +258,12 @@ async fn with_the_pool_closed_it_returns_503() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn with_a_valid_session_and_no_task_table_it_returns_503() -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     sqlx::query("ALTER TABLE task RENAME TO task_old")
         .execute(&app.pool)
         .await?;
 
-    let reply = start(&app.router, Some(&cookie), "1").await?;
+    let reply = start_request(&app.router, Some(&cookie), "1").await?;
 
     assert_eq!(
         reply.status,
@@ -272,11 +278,13 @@ async fn with_a_valid_session_and_no_task_table_it_returns_503() -> Result<(), B
 #[tokio::test]
 async fn the_list_after_starting_shows_the_same_started_at_and_null_for_the_rest()
 -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     for text in ["uno", "dos", "tres"] {
         add_task(&app, &cookie, text).await?;
     }
-    let started = start(&app.router, Some(&cookie), "2").await?.json()?;
+    let started = start_request(&app.router, Some(&cookie), "2")
+        .await?
+        .json()?;
 
     let listed = list(&app.router, &cookie).await?;
 
@@ -291,7 +299,7 @@ async fn the_list_after_starting_shows_the_same_started_at_and_null_for_the_rest
 
 #[tokio::test]
 async fn a_task_that_predates_the_column_is_listed_with_null() -> Result<(), Box<dyn Error>> {
-    let (app, cookie) = signed_in_app().await?;
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     sqlx::query("INSERT INTO task (text, created_at) VALUES ('antigua', ?)")
         .bind(OLD_DATE)
         .execute(&app.pool)

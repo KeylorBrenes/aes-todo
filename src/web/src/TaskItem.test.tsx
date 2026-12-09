@@ -29,7 +29,7 @@ function pendingStart() {
   return (result: StartTaskResult) => finish(result);
 }
 
-const started = (id: number, text: string): StartTaskResult => ({
+const startedResult = (id: number, text: string): StartTaskResult => ({
   kind: 'started',
   task: apiTask(id, text, undefined, START_DATE),
 });
@@ -67,7 +67,7 @@ describe('TaskItem', () => {
   });
 
   it('pulsar pide iniciar la tarea por su id', async () => {
-    startTaskMock.mockResolvedValueOnce(started(1, 'comprar pan'));
+    startTaskMock.mockResolvedValueOnce(startedResult(1, 'comprar pan'));
     const user = userEvent.setup();
     renderItem(apiTask(5, 'comprar pan'));
 
@@ -105,7 +105,7 @@ describe('TaskItem', () => {
   });
 
   it('al iniciar quita el botón, muestra la hora de inicio y le pasa el foco', async () => {
-    startTaskMock.mockResolvedValueOnce(started(1, 'comprar pan'));
+    startTaskMock.mockResolvedValueOnce(startedResult(1, 'comprar pan'));
     const user = userEvent.setup();
     renderItem();
 
@@ -123,7 +123,7 @@ describe('TaskItem', () => {
   });
 
   it('la línea de inicio va después de la de creación', async () => {
-    startTaskMock.mockResolvedValueOnce(started(1, 'comprar pan'));
+    startTaskMock.mockResolvedValueOnce(startedResult(1, 'comprar pan'));
     const user = userEvent.setup();
     renderItem();
 
@@ -182,7 +182,7 @@ describe('TaskItem', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iniciando…: comprar pan' })).toHaveFocus();
     expect(startTaskMock).toHaveBeenCalledTimes(2);
-    finish(started(1, 'comprar pan'));
+    finish(startedResult(1, 'comprar pan'));
     expect(await screen.findByText(texts.taskStarted(START_DATE))).toHaveFocus();
   });
 
@@ -215,7 +215,7 @@ describe('TaskItem', () => {
     await user.click(button());
 
     unmount();
-    finish(started(1, 'comprar pan'));
+    finish(startedResult(1, 'comprar pan'));
     await Promise.resolve();
 
     expect(onStarted).not.toHaveBeenCalled();
@@ -238,7 +238,7 @@ describe('TaskItem', () => {
     await user.click(button('otra'));
     finishSecond({ kind: 'failed' });
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    finishFirst(started(1, 'una'));
+    finishFirst(startedResult(1, 'una'));
 
     const line = await screen.findByText(texts.taskStarted(START_DATE));
     expect(line).toHaveFocus();
