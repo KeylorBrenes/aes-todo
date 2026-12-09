@@ -1,4 +1,5 @@
 pub mod account;
+pub mod label;
 pub mod login_attempts;
 pub mod task;
 

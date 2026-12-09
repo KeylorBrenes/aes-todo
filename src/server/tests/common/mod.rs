@@ -163,6 +163,19 @@ pub async fn get_session(router: &Router, cookie: Option<&str>) -> Result<Reply,
     .await
 }
 
+/// App con la cuenta `ana` creada y su cookie de sesión, con el bloqueo por defecto.
+pub async fn signed_in_app() -> Result<(TestApp, String), Box<dyn Error>> {
+    start_with_account(LOCKOUT_SECONDS).await
+}
+
+/// El `error.code` del cuerpo de una respuesta de error.
+pub fn error_code(reply: &Reply) -> Result<String, Box<dyn Error>> {
+    Ok(reply.json()?["error"]["code"]
+        .as_str()
+        .ok_or("falta error.code")?
+        .to_string())
+}
+
 pub async fn session_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
     let total = sqlx::query_scalar("SELECT COUNT(*) FROM session")
         .fetch_one(pool)
