@@ -25,12 +25,15 @@ import {
   apiCreateTask,
   apiTaskTexts,
   enterApp,
+  expectItemText,
+  expectTaskTexts,
   interceptTasks,
   pressAdd,
   retryLoadButton,
   taskField,
   taskItems,
   taskList,
+  taskTextOf,
   tasksHeading,
   uniqueText,
   visibleLines,
@@ -45,6 +48,10 @@ import {
 //
 // Cada prueba arranca su propio servidor con una base vacía (fixtures/app.ts), crea su cuenta y
 // encuentra sus tareas por un texto único: nunca compara totales.
+//
+// Neutral ante US-005 (las tareas pasan a mostrar su fecha): el texto de una tarea se lee sin su
+// elemento `<time>` (taskTextOf, expectTaskTexts, expectItemText, visibleLines) y la API se compara
+// por id y texto. Lo de la fecha se comprueba solo en us-005.spec.ts.
 
 function withMarker(page: Page, marker: string) {
   return taskItems(page).filter({ hasText: marker });
@@ -106,8 +113,8 @@ test(
     expect(Number.isInteger(created.id)).toBe(true);
     expect(created.text).toBe(text);
 
-    await expect(taskItems(page).first()).toHaveText(text);
-    await expect(taskItems(page).nth(1)).toHaveText(previous);
+    await expectItemText(taskItems(page).first(), text);
+    await expectItemText(taskItems(page).nth(1), previous);
     await expect(withMarker(page, text)).toHaveCount(1);
     await expect(taskField(page)).toHaveValue('');
     await expect(taskField(page)).toBeFocused();
@@ -158,7 +165,7 @@ test(
     expect(screenPosts, 'la pantalla envió más de una petición para una sola tarea').toBe(1);
     release();
 
-    await expect(taskItems(page).first()).toHaveText(text);
+    await expectItemText(taskItems(page).first(), text);
     await expect(withMarker(page, text)).toHaveCount(1);
     await expect(taskField(page)).toHaveValue('');
     await expect(taskField(page)).toBeFocused();
@@ -189,17 +196,17 @@ test(
     await addTaskOnScreen(page, second);
     await expect(taskItems(page)).toHaveCount(2);
     await addTaskOnScreen(page, third);
-    await expect(taskItems(page)).toHaveText([third, second, first]);
+    await expectTaskTexts(page, [third, second, first]);
 
     // Recargar.
     await page.reload();
-    await expect(taskItems(page)).toHaveText([third, second, first]);
+    await expectTaskTexts(page, [third, second, first]);
 
     // Cerrar sesión y volver a entrar.
     await logoutButton(page).click();
     await expect(loginHeading(page)).toBeVisible();
     await signIn(page, USERNAME, PASSWORD);
-    await expect(taskItems(page)).toHaveText([third, second, first]);
+    await expectTaskTexts(page, [third, second, first]);
 
     // Otro navegador: otro contexto, sin las cookies del primero.
     const other = await browser.newContext({ baseURL: BASE_URL });
@@ -208,7 +215,7 @@ test(
       await otherPage.goto('/');
       await expect(loginHeading(otherPage)).toBeVisible();
       await signIn(otherPage, USERNAME, PASSWORD);
-      await expect(taskItems(otherPage)).toHaveText([third, second, first]);
+      await expectTaskTexts(otherPage, [third, second, first]);
     } finally {
       await other.close();
     }
@@ -229,7 +236,8 @@ test(
       const response = await api.get(TASKS_PATH);
       expect(response.status()).toBe(200);
       const body = await response.json();
-      expect(body.tasks).toEqual([
+      // Neutral ante US-005 (que agrega `createdAt`): se comparan solo el id y el texto.
+      expect((body.tasks as Task[]).map(({ id, text }) => ({ id, text }))).toEqual([
         { id: second.id, text: second.text },
         { id: first.id, text: first.text },
       ]);
@@ -278,7 +286,7 @@ test(
     await expect(item).toContainText(firstLine);
     expect(await visibleLines(item)).toEqual([firstLine, secondLine]);
     // Sin blancos en los extremos: lo que se ve empieza y termina en el texto.
-    const shown = await item.evaluate((el) => (el as HTMLElement).innerText);
+    const shown = await taskTextOf(item);
     expect(shown).toBe(shown.trim());
     await expect(taskField(page)).toHaveValue('');
   },
@@ -323,12 +331,12 @@ test(
     await expect(taskField(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(taskField(page)).toHaveAccessibleDescription(EMPTY_ERROR);
     await expect(taskField(page)).toBeFocused();
-    await expect(taskItems(page)).toHaveText([previous]);
+    await expectTaskTexts(page, [previous]);
     expect(await apiTaskTexts(page.request)).toEqual([previous]);
 
     await taskField(page).fill(text);
     expect((await pressAdd(page)).status()).toBe(201);
-    await expect(taskItems(page).first()).toHaveText(text);
+    await expectItemText(taskItems(page).first(), text);
     // Ausencia, después del ancla positiva (la tarea ya está en la lista).
     await expect(page.getByText(EMPTY_ERROR, { exact: true })).toHaveCount(0);
     await expect(taskField(page)).not.toHaveAttribute('aria-invalid', 'true');
@@ -349,7 +357,7 @@ test(
     await expect(taskField(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(taskField(page)).toHaveAccessibleDescription(EMPTY_ERROR);
     await expect(taskField(page)).toBeFocused();
-    await expect(taskItems(page)).toHaveText([previous]);
+    await expectTaskTexts(page, [previous]);
     expect(await apiTaskTexts(page.request)).toEqual([previous]);
   },
 );
@@ -396,7 +404,7 @@ test(
     expect(response.status()).toBe(201);
     expect(((await response.json()) as Task).text).toBe(text);
 
-    await expect(taskItems(page).first()).toHaveText(text);
+    await expectItemText(taskItems(page).first(), text);
     await expect(taskField(page)).toHaveValue('');
     expect(await apiTaskTexts(page.request)).toEqual([text]);
   },
@@ -421,14 +429,14 @@ test(
     await expect(taskField(page)).toBeFocused();
     // El campo no recorta: el texto sigue entero.
     await expect(taskField(page)).toHaveValue(text);
-    await expect(taskItems(page)).toHaveText([previous]);
+    await expectTaskTexts(page, [previous]);
     expect(await apiTaskTexts(page.request)).toEqual([previous]);
 
     // Quitando un carácter se agrega y el mensaje desaparece.
     const shorter = text.slice(0, 500);
     await taskField(page).fill(shorter);
     expect((await pressAdd(page)).status()).toBe(201);
-    await expect(taskItems(page).first()).toHaveText(shorter);
+    await expectItemText(taskItems(page).first(), shorter);
     await expect(page.getByText(LENGTH_ERROR, { exact: true })).toHaveCount(0);
   },
 );
@@ -489,13 +497,13 @@ for (const [failure, mode] of [
       await expect(page.getByRole('alert')).toHaveText(ADD_FAILURE);
       await expect(addButton(page)).toBeFocused();
       await expect(taskField(page)).toHaveValue(text);
-      await expect(taskItems(page)).toHaveText([previous]);
+      await expectTaskTexts(page, [previous]);
 
       // En el servidor tampoco quedó (otra página de la misma sesión, como al recargar).
       const other = await page.context().newPage();
       try {
         await other.goto('/');
-        await expect(taskItems(other)).toHaveText([previous]);
+        await expectTaskTexts(other, [previous]);
       } finally {
         await other.close();
       }
@@ -504,12 +512,12 @@ for (const [failure, mode] of [
       setPost('pass');
       const response = await pressAdd(page);
       expect(response.status()).toBe(201);
-      await expect(taskItems(page)).toHaveText([text, previous]);
+      await expectTaskTexts(page, [text, previous]);
       await expect(page.getByRole('alert')).toHaveCount(0);
       await expect(taskField(page)).toHaveValue('');
 
       await page.reload();
-      await expect(taskItems(page)).toHaveText([text, previous]);
+      await expectTaskTexts(page, [text, previous]);
     },
   );
 }
@@ -551,12 +559,12 @@ test(
     // Al entrar de nuevo el texto sigue en el campo y no se agregó.
     await signIn(page, USERNAME, PASSWORD);
     await expect(taskField(page)).toHaveValue(text);
-    await expect(taskItems(page)).toHaveText([previous]);
+    await expectTaskTexts(page, [previous]);
     expect(await apiTaskTexts(page.request)).toEqual([previous]);
 
     // Y se agrega cuando el dueño pulsa «Agregar tarea».
     expect((await pressAdd(page)).status()).toBe(201);
-    await expect(taskItems(page)).toHaveText([text, previous]);
+    await expectTaskTexts(page, [text, previous]);
     await expect(taskField(page)).toHaveValue('');
   },
 );
@@ -650,7 +658,7 @@ test(
     await signIn(page, USERNAME, PASSWORD);
     await expect(taskField(page)).toBeVisible();
     await expect(taskField(page)).toHaveValue('');
-    await expect(taskItems(page)).toHaveText([previous]);
+    await expectTaskTexts(page, [previous]);
     expect(await apiTaskTexts(page.request)).toEqual([previous]);
   },
 );
@@ -688,7 +696,7 @@ for (const [failure, mode] of [
       // Con el servidor disponible, «Reintentar» muestra todas las tareas.
       setGet('pass');
       await retryLoadButton(page).click();
-      await expect(taskItems(page)).toHaveText([added, newer, older]);
+      await expectTaskTexts(page, [added, newer, older]);
       await expect(page.getByRole('alert')).toHaveCount(0);
       await expect(retryLoadButton(page)).toHaveCount(0);
       await expect(tasksHeading(page)).toBeFocused();
@@ -775,7 +783,7 @@ test(
     await page.keyboard.press('Enter');
     expect((await response).status()).toBe(201);
 
-    await expect(taskItems(page).first()).toHaveText(text);
+    await expectItemText(taskItems(page).first(), text);
     await expect(taskField(page)).toHaveValue('');
     await expect(taskField(page)).toBeFocused();
   },

@@ -35,3 +35,21 @@ export function moveLockoutEnd(dbPath: string, offset: string): void {
     db.close();
   }
 }
+
+/**
+ * Fija la fecha de creación guardada de una tarea (US-005), sin esperar el tiempo real: pone
+ * `task.created_at` en `iso` (ISO 8601 UTC con milisegundos y Z, el formato que escribe el servidor).
+ * La tarea ya existe (se creó por la API) y se identifica por su `id`.
+ */
+export function setTaskCreatedAt(dbPath: string, id: number, iso: string): void {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const result = db.prepare('UPDATE task SET created_at = ? WHERE id = ?').run(iso, id);
+    if (result.changes !== 1) {
+      throw new Error(`No hay una tarea con id ${id} (task) que mover en ${dbPath}.`);
+    }
+  } finally {
+    db.close();
+  }
+}
