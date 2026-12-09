@@ -1,0 +1,135 @@
+.labels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 640px;
+}
+
+.label-pill[data-color='tomato'],
+.color-option[data-color='tomato'] {
+  --label-color: #e4572e;
+}
+
+.label-pill[data-color='amber'],
+.color-option[data-color='amber'] {
+  --label-color: #e8a33d;
+}
+
+.label-pill[data-color='olive'],
+.color-option[data-color='olive'] {
+  --label-color: #7c9a3a;
+}
+
+.label-pill[data-color='teal'],
+.color-option[data-color='teal'] {
+  --label-color: #2a9d8f;
+}
+
+.label-pill[data-color='blue'],
+.color-option[data-color='blue'] {
+  --label-color: #3b6fd8;
+}
+
+.label-pill[data-color='violet'],
+.color-option[data-color='violet'] {
+  --label-color: #8e5cd9;
+}
+
+.label-pill[data-color='pink'],
+.color-option[data-color='pink'] {
+  --label-color: #d9548f;
+}
+
+.label-pill[data-color='slate'],
+.color-option[data-color='slate'] {
+  --label-color: #64748b;
+}
+
+.label-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--label-color);
+}
+
+.label-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.label-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--label-color) 12%, var(--surface));
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.color-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.color-options legend {
+  padding: 0;
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.color-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background-color: var(--surface);
+  cursor: pointer;
+}
+
+.color-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.color-option:has(input:checked) {
+  border-width: 2px;
+  border-color: var(--ink);
+}
+
+.color-option:has(input:checked) .color-name {
+  font-weight: 600;
+}
+
+.color-option:has(input:focus-visible) {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
