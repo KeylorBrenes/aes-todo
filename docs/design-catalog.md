@@ -54,6 +54,12 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 | Botón en curso con `aria-disabled` y una ref que ignora el segundo clic | `src/web/src/TaskItem.tsx` | `disabled` pierde el foco | US-008 |
 | Foco cuando el control se desmonta y lo que lo reemplaza nace en el mismo render: `flushSync` y el foco en el mismo manejador | `src/web/src/TaskItem.tsx` | El foco no cae a `body` esperando un efecto (WCAG 2.4.3) | US-008 |
 | Acción idempotente en una sola sentencia: `UPDATE … SET x = COALESCE(x, ahora) … RETURNING` | `src/server/src/store/task.rs` | El segundo inicio no cambia la hora, también con peticiones a la vez (D-06 de US-008) | US-008 |
+| El `{id}` de una tarea en la ruta se lee con una sola función, `task_id` (entero mayor que 0, si no 404 «La tarea no existe»), la misma para todas las rutas `/api/tasks/{id}…` | `src/server/src/http/tasks.rs` | «Iniciar» y «Editar» decidían lo mismo por separado | US-006 |
+| `PATCH /api/tasks/{id}` cambia el texto con `TaskText::parse` (la regla de `POST`) en un `UPDATE … RETURNING` con `fetch_optional`; `None` → 404. Orden: sesión → `id` → cuerpo → texto → base | `src/server/src/http/tasks.rs`, `src/server/src/store/task.rs` | Un texto editado se guarda igual que uno nuevo | US-006 |
+| `TaskItem` con una columna de acciones (`.task-actions`, flex que se parte en líneas; a 480 px o menos, a la izquierda) donde cada historia suma su botón | `src/web/src/TaskItem.tsx`, `src/web/src/styles/tasks.css` | «Iniciar» y «Editar» conviven; US-007 y US-009 suman los suyos | US-006 |
+| Lo escrito en edición vive en `App` como `edits: ReadonlyMap<id, texto>`; una tarea está en edición si y solo si tiene entrada. Un 401 la conserva, «Cerrar sesión» la vacía | `src/web/src/App.tsx`, `src/web/src/TaskPanel.tsx` | D-02 de US-006: el panel se desmonta al perder la sesión | US-006 |
+| `normalizeTaskText` es la única copia en la web de la normalización de `TaskText::parse` (saltos a `\n`, sin `\p{White_Space}` en los extremos), y `checkTaskText` mide sobre ella | `src/web/src/taskRules.ts` | `String.prototype.trim` no es `char::is_whitespace` (difieren en U+FEFF y U+0085); «guardar sin cambios» compara con la misma regla con la que se guardó | US-006 |
+| Un anuncio que sobrevive al cierre de la tarjeta («Tarea guardada») vive en `TaskPanel`, montado siempre y fuera de los `listitem`, sin `role` | `src/web/src/TaskPanel.tsx` | La tarjeta cambia de forma al guardar; dentro del `listitem` su texto se leería como parte de la tarea | US-006 |
 
 ## Decidido no usar
 | Patrón o abstracción | Motivo | Señal que haría reconsiderarlo | Desde |
@@ -78,6 +84,7 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 | `--danger` en los errores de un formulario | `DESIGN.md` lo reserva para la papelera; el error va en `--ink` 600 y el campo con borde de 2 px `--ink` | Un cambio de la dirección visual | US-001 |
 | `disabled` en un botón de envío en curso | Pierde el foco; se ignora el segundo envío con una ref | — | US-001 |
 | `aria-pressed` en un botón cuyo nombre cambia («Mostrar» / «Ocultar») | Combinar los dos confunde al lector de pantalla | — | US-001 |
+| Un componente de formulario común para «Nueva tarea» y la edición de una tarea | Sus estados, foco y textos difieren; comparten solo la regla (`checkTaskText`) | Un tercer formulario de texto de tarea (p. ej., subtareas en REL-002) | US-006 |
 
 ## Huecos conocidos (para la próxima nota que toque la zona)
 | Hueco | Dónde | Qué decidir | Desde |
@@ -86,6 +93,7 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 | Un `invalid` del servidor con `fields` vacío o con claves desconocidas no muestra ningún error ni aviso en el formulario | `src/web/src/CreateAccountForm.tsx` | Mostrar el aviso de fallo general; hoy no ocurre, porque el servidor siempre indica el campo | US-001 (verificación de TASK-002) |
 | Al juntar la carga de la lista con lo que hay en pantalla (`mergeLoaded`) gana la copia del servidor: una tarea agregada e iniciada mientras la lista cargaba podría volver a mostrar «Iniciar» (no reproducido; pulsar de nuevo es inocuo) | `src/web/src/TaskPanel.tsx` | Que una tarea iniciada localmente conserve su `startedAt`; en US-027 o US-009 | US-008 (F-3 de TASK-001) |
 | Las pruebas que cuentan elementos globales (migraciones, rutas) o cuyo camino depende del componente que cambia rompen tareas que no las tienen en la superficie | Notas de diseño | Incluirlas en la superficie al escribir la nota (FL-006) | US-001 |
+| Un ayudante de aceptación que localiza por rol **sin nombre** («el único botón de la tarjeta») se rompe en cuanto otra historia suma un control a la misma pieza | `tests/acceptance/support/` | Al escribir la nota de una pieza compartida, buscar esos localizadores y dejarlos neutrales en un PR de QA antes de la tarea (FL-US-006-1) | US-006 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
 - **Configuración:** `Config::from_env()` se lee una vez en `main` y se pasa por parámetro; ningún otro módulo lee variables de entorno. `AppState` lleva lo que los handlers y el router necesitan (`pool` y `web_dist`).
