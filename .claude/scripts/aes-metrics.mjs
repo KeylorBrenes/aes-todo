@@ -2,7 +2,8 @@
 // AES 2.1 — An item's metrics from the records, so the orchestrator does not compute them by hand (09 §6).
 //
 // It reads what the scripts already record and prints the item's metrics row (and, with --write,
-// appends it to the "Metrics per item" table of docs/harness-findings.md):
+// writes it to the item's record, docs/records/<ID>.md, under "Metrics" (2.10.0; before, a shared table in
+// docs/harness-findings.md, where two closes at once conflicted):
 //   - OpenCode runs: .aes/runs/<branch>/*.jsonl (duration, model time vs command time, tokens/s) and
 //     .aes/costs.csv (tokens and estimated USD per role and model);
 //   - CI: with --ci, the durations of the workflow runs of the item's branches (gh run list);
@@ -131,14 +132,17 @@ const row = `| ${cells.map((c) => String(c).replace(/\|/g, '\\|')).join(' | ')} 
 console.log(`\n| ${T.cols.join(' | ')} |\n${row}`);
 
 if (flag('write')) {
-  const file = path.join(root, 'docs/harness-findings.md');
-  const lines = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split('\n');
-  const h = lines.findIndex((l) => T.heading.test(l));
-  if (h < 0) { console.error(`docs/harness-findings.md has no "Metrics per item" section.`); process.exit(1); }
-  let i = h + 1;
-  while (i < lines.length && !lines[i].startsWith('|')) i++;
-  while (i < lines.length && lines[i].startsWith('|')) i++;
-  lines.splice(i, 0, row);
-  fs.writeFileSync(file, lines.join('\n'));
-  console.log(`${T.appended} docs/harness-findings.md`);
+  // The item's own record (2.10.0): created if the close had no findings or failures; the section replaced
+  // if it is written again.
+  const rel = `docs/records/${id}.md`, file = path.join(root, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8')
+    : (lang === 'es' ? `# ${id} — registro\n\nLo que este elemento enseñó sobre el arnés (AES 09). Un archivo por elemento: dos cierres a la vez no se tocan.\n`
+                     : `# ${id} — record\n\nWhat this item taught about the harness (AES 09). One file per item: two closes at once never touch each other.\n`);
+  const title = lang === 'es' ? 'Métricas' : 'Metrics';
+  const section = `## ${title}\n\n| ${T.cols.join(' | ')} |\n|${T.cols.map(() => '---').join('|')}|\n${row}\n`;
+  const re = /^## (Métricas|Metricas|Metrics)\n[\s\S]*?(?=^## |(?![\s\S]))/m;
+  text = re.test(text) ? text.replace(re, section + '\n') : `${text.replace(/\n*$/, '\n')}\n${section}`;
+  fs.writeFileSync(file, text);
+  console.log(`${T.appended} ${rel}`);
 }

@@ -55,7 +55,11 @@ else
       esac
       echo "  $f — $who"
     done
-    echo "  They resolve it in the branch's worktree: git merge origin/$base, resolve, the checks, commit, push."
+    echo "  Delegate the owner on $branch (aes-wt.sh delegate): \"git merge --no-edit origin/$base; resolve your files keeping"
+    echo "  what both sides meant; your checks; git add (and git commit --no-edit, unless you are QA). Do not push.\""
+    echo "  Then commit it if QA did it, and push it yourself (git push origin $branch)."
+    echo "  Files of more than one owner: the first one takes $base's version of the others' files (git checkout --theirs -- <file>)"
+    echo "  and commits; then each other owner re-applies the branch's own change to its file on top (git diff origin/$base...<old head> -- <file>)."
     exit 1
   fi
   g commit -q --no-edit || { echo "✗ Could not commit the merge." >&2; exit 2; }

@@ -19,7 +19,7 @@
 // The backlog table is recognized by its headers (in any order), in English or Spanish: ID, Type,
 // Title, Depends on, Points, Priority, Severity, Status and, optionally, Epic and Release (02 §12). Only ID,
 // Title and Status are essential. The board filters by release and shows each one's progress.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, readdirSync } from 'node:fs';
 import { dirname, resolve, join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -124,8 +124,10 @@ const titleM = md.match(/^#\s+(.+)$/m);
 
 // --- Metrics, costs, gate -------------------------------------------------------------------------
 const metrics = {};
-const hf = read(join(root, 'docs/harness-findings.md'));
-if (hf) {
+// The shared table before 2.10.0, and each item's record since (docs/records/<ID>.md).
+let recs = []; try { recs = readdirSync(join(root, 'docs/records')).filter((f) => f.endsWith('.md')).map((f) => join(root, 'docs/records', f)); } catch {}
+for (const hf of [read(join(root, 'docs/harness-findings.md')), ...recs.map(read)]) {
+  if (!hf) continue;
   const t = tables(hf).find((x) => col(x, 'elemento', 'item') >= 0 && col(x, 'ciclos fail', 'fail cycles') >= 0);
   if (t) for (const r of t.rows) {
     const id = blank(r[col(t, 'elemento', 'item')] ?? ''); if (!id) continue;
