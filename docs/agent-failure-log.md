@@ -244,3 +244,13 @@ Registro de fallos observados en agentes y de los controles añadidos para evita
 - **Control propuesto:** [lint] Comprobar el ancho de los comentarios en ci/validate.sh, para que falle en local
 - **Aprobado por / fecha:** GG_WellCoded, con el PR de CH-020
 - **Verificado en:** CH-020
+
+## FL-024 — 2026-12-08
+- **Agente / harness / modelo:** aes-flow / harness
+- **Tarea / historia:** US-005
+- **Síntoma:** Si dev entra en un PR de tarea mientras el verificador trabaja, aes-verified.sh --sha marca el commit anterior y la cabeza se queda en pending: el PR aprobado no se integra (#99)
+- **Detectado por:** orquestador
+- **Causa probable:** —
+- **Control propuesto:** [script] aes-verified.sh registra también el PASS en la cabeza del PR cuando aes-own-diff.sh confirma que solo entró dev
+- **Aprobado por / fecha:** —
+- **Verificado en:** —

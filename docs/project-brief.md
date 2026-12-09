@@ -50,7 +50,7 @@ El detalle (qué historias entran) está en `docs/backlog.md`.
 | Nombre y logo de la app | Incertidumbre | Textos y marca de la interfaz | Pregunta al humano; mientras tanto se usa el nombre provisional |
 | Filtrar o buscar tareas por etiqueta | Incertidumbre (no se pidió) | Utilidad de las etiquetas cuando haya muchas tareas | Se decide al cerrar REL-002 |
 | Al restaurar una tarea padre vuelven sus subtareas | Supuesto | Comportamiento de la papelera | Se confirma en el refinamiento de US-016 |
-| La duración se muestra en la zona horaria del navegador | Supuesto | Cómo se presentan las fechas | Se confirma en el refinamiento de US-005 |
+| Las fechas se muestran en la zona horaria del navegador | Confirmado | Cómo se presentan las fechas | D-02 de US-005 (2026-12-08) |
 
 ## Riesgos iniciales
 | Riesgo | Probabilidad/impacto | Mitigación o investigación |

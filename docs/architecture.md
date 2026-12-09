@@ -58,7 +58,7 @@ Fechas en UTC con formato ISO 8601 en la API. La duración se calcula como `comp
 ## Restricciones y decisiones abiertas
 - Dónde se publica: SP-001.
 - Recuperación de la contraseña olvidada: por definir en el refinamiento de US-002.
-- Biblioteca de i18n de la web: se decide en US-005.
+- Biblioteca de i18n de la web: ninguna por ahora (D-05 de US-005); se vuelve a ver en US-023.
 
 ## ADRs relacionados
 | ID | Decisión | Estado |
