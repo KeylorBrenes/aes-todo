@@ -11,4 +11,10 @@ export const tasksTexts = {
   loadTasksFailed: 'No se pudieron cargar las tareas.',
   noTasks: 'No hay tareas pendientes.',
   taskCreated: (createdAt: string) => `Creada el ${formatDateTime(new Date(createdAt))}`,
+  startTask: 'Iniciar',
+  startingTask: 'Iniciando…',
+  startTaskLabel: (text: string) => `Iniciar: ${text}`,
+  startingTaskLabel: (text: string) => `Iniciando…: ${text}`,
+  startTaskFailed: 'No se pudo iniciar la tarea. Intentar de nuevo.',
+  taskStarted: (startedAt: string) => `Iniciada el ${formatDateTime(new Date(startedAt))}`,
 } as const;

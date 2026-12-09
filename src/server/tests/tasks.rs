@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 mod common;
-use common::{Reply, error_code, send, signed_in_app};
+use common::{Reply, error_code, send, shape, signed_in_app};
 
 const JSON: Option<&str> = Some("application/json");
 
@@ -59,12 +59,6 @@ fn created_at_of(task: &Value) -> Result<&str, Box<dyn Error>> {
     Ok(task["createdAt"].as_str().ok_or("falta createdAt")?)
 }
 
-fn shape(date: &str) -> String {
-    date.chars()
-        .map(|c| if c.is_ascii_digit() { '9' } else { c })
-        .collect()
-}
-
 #[tokio::test]
 async fn creating_returns_201_with_the_id_and_the_normalized_text() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = signed_in_app().await?;
@@ -76,7 +70,8 @@ async fn creating_returns_201_with_the_id_and_the_normalized_text() -> Result<()
     assert_eq!(body["id"], 1);
     assert_eq!(body["text"], "uno\ndos\ntres");
     assert_eq!(shape(created_at_of(&body)?), DATE_SHAPE);
-    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 3);
+    assert_eq!(body["startedAt"], Value::Null);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 4);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
@@ -116,6 +111,7 @@ async fn listing_returns_the_most_recent_first_and_keeps_equal_tasks() -> Result
     assert_eq!(texts, ["repetida", "repetida", "primera"]);
     for task in tasks {
         assert_eq!(shape(created_at_of(task)?), DATE_SHAPE);
+        assert_eq!(task["startedAt"], Value::Null);
     }
     Ok(())
 }

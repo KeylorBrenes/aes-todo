@@ -27,7 +27,7 @@ pub struct AppState {
 }
 
 /// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`,
-/// `/api/labels`, el 404 uniforme de `/api/*` y la web compilada.
+/// `/api/tasks/{id}/start`, `/api/labels`, el 404 uniforme de `/api/*` y la web compilada.
 pub fn app(state: AppState) -> Router {
     let index = state.web_dist.join("index.html");
     let assets = ServeDir::new(&state.web_dist).fallback(ServeFile::new(index));
@@ -41,6 +41,7 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/account", post(account::create_account))
         .route("/tasks", get(tasks::list_tasks).post(tasks::create_task))
+        .route("/tasks/{id}/start", post(tasks::start_task))
         .route(
             "/labels",
             get(labels::list_labels).post(labels::create_label),

@@ -9,12 +9,14 @@ import {
   createdTask,
   jsonResponse,
   serverError,
+  START_DATE,
+  startedTask,
   TASK_DATE,
   unauthorized,
   type ResponseHandler,
 } from './test/responses';
 
-type Routes = { get: ResponseHandler[]; post?: ResponseHandler[] };
+type Routes = { get: ResponseHandler[]; post?: ResponseHandler[]; start?: ResponseHandler[] };
 
 const listed = (...tasks: Array<ReturnType<typeof apiTask>>): ResponseHandler => {
   return () => Promise.resolve(jsonResponse({ tasks }));
@@ -22,10 +24,16 @@ const listed = (...tasks: Array<ReturnType<typeof apiTask>>): ResponseHandler =>
 
 /** Servidor simulado: cada método de `/api/tasks` consume su propia cola de respuestas. */
 function stubTasksApi(routes: Routes) {
-  const queues = { GET: [...routes.get], POST: [...(routes.post ?? [])] };
+  const queues = {
+    GET: [...routes.get],
+    POST: [...(routes.post ?? [])],
+    START: [...(routes.start ?? [])],
+  };
   const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const method = init?.method === 'POST' ? 'POST' : 'GET';
-    const handler = String(input) === '/api/tasks' ? queues[method].shift() : undefined;
+    const url = String(input);
+    const queue = /^\/api\/tasks\/\d+\/start$/.test(url) ? queues.START : queues[method];
+    const handler = url === '/api/tasks' || queue === queues.START ? queue.shift() : undefined;
 
     return handler ? handler() : Promise.reject(new Error(`Llamada no simulada: ${method}`));
   });
@@ -446,6 +454,100 @@ describe('TaskPanel', () => {
 
       await waitFor(() => expect(items()).toEqual(['cinco', 'uno']));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('iniciar una tarea', () => {
+    const startButton = (text: string) =>
+      screen.getByRole('button', { name: texts.startTaskLabel(text) });
+
+    it('cada tarea sin iniciar tiene su botón y la iniciada no', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'segunda'), apiTask(1, 'primera', TASK_DATE, START_DATE))],
+      });
+
+      renderPanel();
+
+      await screen.findByRole('list');
+      expect(screen.getAllByRole('button', { name: /^Iniciar: / })).toHaveLength(1);
+      expect(startButton('segunda')).toBeVisible();
+      expect(screen.getByText(texts.taskStarted(START_DATE))).toBeVisible();
+    });
+
+    it('iniciar una tarea la reemplaza en su lugar y las demás no cambian', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        start: [startedTask(2, 'dos')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(startButton('dos'));
+
+      const line = await screen.findByText(texts.taskStarted(START_DATE));
+      expect(line).toHaveFocus();
+      expect(items()).toEqual(['tres', 'dos', 'uno']);
+      expect(screen.getAllByText(/^Iniciada el/)).toHaveLength(1);
+      expect(startButton('tres')).toBeInTheDocument();
+      expect(startButton('uno')).toBeInTheDocument();
+    });
+
+    it('un fallo al iniciar avisa dentro de esa tarea y las demás siguen igual', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        start: [() => Promise.resolve(jsonResponse({ error: { code: 'not_found' } }, 404))],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(startButton('dos'));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(texts.startTaskFailed);
+      expect(alert.closest('li')).toHaveTextContent('dos');
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(startButton('dos')).toHaveFocus();
+    });
+
+    it('un 401 al iniciar avisa de la sesión perdida', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))], start: [unauthorized] });
+      const user = userEvent.setup();
+      const { onSessionLost } = renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(startButton('uno'));
+
+      await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    });
+
+    it('si la carga llega mientras una tarea se inicia, la tarea conserva su estado', async () => {
+      let finishList: (response: Response) => void = () => undefined;
+      const slowList = new Promise<Response>((resolve) => {
+        finishList = resolve;
+      });
+      let finishStart: (response: Response) => void = () => undefined;
+      const slowStart = new Promise<Response>((resolve) => {
+        finishStart = resolve;
+      });
+      stubTasksApi({
+        get: [() => slowList],
+        post: [createdTask(2, 'nueva')],
+        start: [() => slowStart],
+      });
+      const user = userEvent.setup();
+      renderPanel('nueva');
+      await user.click(addButton());
+      await waitFor(() => expect(items()).toEqual(['nueva']));
+      await user.click(startButton('nueva'));
+
+      finishList(jsonResponse({ tasks: [apiTask(1, 'vieja')] }));
+      await waitFor(() => expect(items()).toEqual(['nueva', 'vieja']));
+
+      expect(screen.getByRole('button', { name: 'Iniciando…: nueva' })).toBeInTheDocument();
+      finishStart(jsonResponse(apiTask(2, 'nueva', TASK_DATE, START_DATE)));
+      expect(await screen.findByText(texts.taskStarted(START_DATE))).toHaveFocus();
     });
   });
 

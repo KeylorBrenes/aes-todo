@@ -183,3 +183,10 @@ pub async fn session_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
 
     Ok(total)
 }
+
+/// La fecha con cada dígito reemplazado por `9`: compara solo su forma.
+pub fn shape(date: &str) -> String {
+    date.chars()
+        .map(|c| if c.is_ascii_digit() { '9' } else { c })
+        .collect()
+}
