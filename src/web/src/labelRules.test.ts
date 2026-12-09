@@ -142,7 +142,7 @@ describe('sortLabels', () => {
       const shuffled = [...base];
       for (let index = shuffled.length - 1; index > 0; index -= 1) {
         const swap = next() % (index + 1);
-        [shuffled[index], shuffled[swap]] = [shuffled[swap], shuffled[index]];
+        shuffled.splice(swap, 0, ...shuffled.splice(index, 1));
       }
 
       expect(sortLabels(shuffled)).toEqual(expected);
