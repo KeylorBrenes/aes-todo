@@ -109,11 +109,13 @@ export async function enterApp(page: Page, previous: string[] = []): Promise<voi
 // Se ejecuta dentro de la página. Lee cada elemento de la lista como se ve (innerText). Sin `withDate`
 // lo lee sin su elemento `<time>` (US-005): el texto de la tarea, que es lo que comprueba US-004. Para
 // conservar los saltos de línea de lo que se ve, lee una copia sin la fecha puesta fuera de pantalla.
+// Neutral ante US-006: la copia tampoco lleva los botones («Editar») ni las regiones vivas ocultas
+// («Tarea guardada»), que no son el texto de la tarea; lo de la edición se comprueba solo en us-006.
 function readItems(items: Element[], withDate: boolean): string[] {
   return items.map((el) => {
-    if (withDate) return (el as HTMLElement).innerText;
     const clone = el.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('time').forEach((time) => time.remove());
+    clone.querySelectorAll('button, [aria-live]').forEach((control) => control.remove());
+    if (!withDate) clone.querySelectorAll('time').forEach((time) => time.remove());
     clone.style.cssText = `position:absolute;left:-99999px;top:0;width:${el.getBoundingClientRect().width}px`;
     (el.parentElement ?? document.body).appendChild(clone);
     const text = clone.innerText;
