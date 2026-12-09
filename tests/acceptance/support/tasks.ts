@@ -132,7 +132,8 @@ export async function taskTextOf(item: Locator): Promise<string> {
   return (await taskTextsOf(item.first()))[0] ?? '';
 }
 
-function normalized(text: string): string {
+/** El texto con los espacios y saltos de línea colapsados, para comparar lo que se ve. */
+export function normalized(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 

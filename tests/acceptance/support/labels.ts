@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type APIRequestContext, expect, type Locator, type Page, type Response } from '@playwright/test';
-import { EXPECT_TIMEOUT, interceptApi, type TasksMode } from './tasks';
+import { EXPECT_TIMEOUT, interceptApi, normalized, type TasksMode } from './tasks';
 
 // Helpers de la sección «Etiquetas» y de la API de etiquetas (US-018). Solo usan el contrato de
 // specs/US-018/plan.md: roles, nombres accesibles, `data-color` de cada píldora y rutas. Toda
@@ -122,10 +122,6 @@ export async function apiLabels(api: APIRequestContext): Promise<Label[]> {
   const response = await api.get(LABELS_PATH);
   expect(response.status()).toBe(200);
   return (await response.json()).labels as Label[];
-}
-
-function normalized(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
 }
 
 /** Lo que se ve de cada píldora de la lista, en orden (nombre y `data-color`). */

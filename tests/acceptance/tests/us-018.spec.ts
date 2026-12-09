@@ -944,7 +944,7 @@ for (const [failure, mode] of [
  * y aviso al cargar) y en cada uno exige que no haya incumplimientos WCAG 2.2 AA ni desplazamiento
  * horizontal. `longName` es un nombre de 30 letras sin espacios.
  */
-async function checkEveryState(page: Page, longName: string): Promise<void> {
+async function checkEveryLabelsState(page: Page, longName: string): Promise<void> {
   const viewport = page.viewportSize();
   async function expectSectionFits(): Promise<void> {
     const box = await labelsRegion(page).boundingBox();
@@ -1006,7 +1006,7 @@ test(
   { tag: ['@US-018', '@US-018-AC-11'] },
   async ({ page }) => {
     await enterLabels(page);
-    await checkEveryState(page, 'W'.repeat(30));
+    await checkEveryLabelsState(page, 'W'.repeat(30));
   },
 );
 
@@ -1016,7 +1016,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await enterLabels(page);
-    await checkEveryState(page, 'W'.repeat(30));
+    await checkEveryLabelsState(page, 'W'.repeat(30));
   },
 );
 
