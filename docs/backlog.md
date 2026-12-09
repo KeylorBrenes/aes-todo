@@ -35,7 +35,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-015 | Historia | Gestionar tareas | Como dueño de la app, quiero ver la papelera, para saber qué eliminé | US-007 | 2 | P2 | REL-002 | — | Draft |
 | US-016 | Historia | Gestionar tareas | Como dueño de la app, quiero restaurar una tarea de la papelera, para recuperar lo que eliminé por error | US-015 | 2 | P2 | REL-002 | — | Draft |
 | US-017 | Historia | Gestionar tareas | Como dueño de la app, quiero borrar definitivamente una tarea de la papelera, para deshacerme de lo que ya no quiero guardar | US-015 | 2 | P2 | REL-002 | — | Draft |
-| US-018 | Historia | Etiquetar | Como dueño de la app, quiero crear una etiqueta con un color, para clasificar mis tareas a mi manera | US-002 | 3 | P2 | REL-002 | — | Ready |
+| US-018 | Historia | Etiquetar | Como dueño de la app, quiero crear una etiqueta con un color, para clasificar mis tareas a mi manera | US-002 | 3 | P2 | REL-002 | — | Accepted |
 | US-019 | Historia | Etiquetar | Como dueño de la app, quiero ponerle una o varias etiquetas a una tarea, para distinguirla a simple vista | US-018, US-005 | 3 | P2 | REL-002 | — | Draft |
 | US-020 | Historia | Etiquetar | Como dueño de la app, quiero cambiar el nombre o el color de una etiqueta, para ajustar mi clasificación | US-018 | 2 | P2 | REL-002 | — | Draft |
 | US-021 | Historia | Etiquetar | Como dueño de la app, quiero eliminar una etiqueta, para quitar las que ya no uso | US-019 | 2 | P2 | REL-002 | — | Draft |
