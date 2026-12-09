@@ -3,9 +3,14 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/app';
 import {
   LOCKOUT_TEXT,
+  finishRegion,
   lockoutText,
+  openApp,
   parseLockoutSeconds,
   secondsText,
+  serverFailure,
+  startLockout,
+  tooManyAttempts,
 } from '../support/lockout';
 import {
   WCAG_22_AA,
@@ -43,64 +48,6 @@ const WRONG_PASSWORD = 'otra frase larga 456';
 const FINISH_TEXT = 'Ya se puede intentar de nuevo.';
 const FAILURE_ALERT = 'No se pudo iniciar sesión. Intentar de nuevo.';
 const PASSWORD_ERROR = 'Escribir la contraseña.';
-
-/** Cuerpo y cabeceras del 429 del contrato de POST /api/session (US-002). */
-function tooManyAttempts(retryAfter: number) {
-  return {
-    status: 429,
-    contentType: 'application/json',
-    headers: { 'Retry-After': String(retryAfter) },
-    body: JSON.stringify({
-      error: {
-        code: 'too_many_attempts',
-        message: 'Demasiados intentos fallidos.',
-        retryAfter,
-      },
-    }),
-  };
-}
-
-/** Fallo del servidor del contrato de POST /api/session (US-002). */
-function serverFailure(status: 500 | 503) {
-  return {
-    status,
-    contentType: 'application/json',
-    body: JSON.stringify({
-      error: {
-        code: status === 503 ? 'database_unavailable' : 'internal',
-        message: 'Fallo del servidor.',
-      },
-    }),
-  };
-}
-
-/** Instala y detiene el reloj simulado, y abre la pantalla de inicio de sesión. */
-async function openApp(page: Page): Promise<void> {
-  // `install` no detiene el reloj: sigue en tiempo real. Se instala antes de `goto` y se
-  // detiene después, en una hora posterior, como recomienda Playwright.
-  await page.clock.install({ time: new Date('2026-12-07T12:00:00.000Z') });
-  await page.goto('/');
-  await expect(loginHeading(page)).toBeVisible();
-  await page.clock.pauseAt(new Date('2026-12-07T12:00:01.000Z'));
-}
-
-/** Provoca el bloqueo con la primera respuesta 429 y devuelve el aviso ya visible. */
-async function startLockout(page: Page, retryAfter: number): Promise<Locator> {
-  await usernameField(page).fill(USERNAME);
-  const response = await submitLogin(page, PASSWORD);
-  expect(response.status()).toBe(429);
-  const alert = page.getByRole('alert');
-  await expect(alert).toHaveText(lockoutText(retryAfter));
-  return alert;
-}
-
-/**
- * Región viva del final de la espera: aria-live="polite" y sin role="status" (ese papel
- * lo tiene solo la línea de conexión). El contrato la describe dentro del formulario.
- */
-function finishRegion(page: Page): Locator {
-  return page.locator('[aria-live="polite"]:not([role="status"])');
-}
 
 /** Texto del aviso sin el trozo que cambia cada segundo (el que va bajo aria-live="off"). */
 async function fixedTextOf(alert: Locator): Promise<string> {
