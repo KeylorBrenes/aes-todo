@@ -8,6 +8,7 @@ import {
   expectNoHorizontalScroll,
   tabTo,
 } from '../support/screen';
+import { moveLockoutEnd } from '../support/database';
 import { LOCKOUT_TEXT, lockoutText, parseLockoutSeconds } from '../support/lockout';
 import {
   LOWER_USERNAME,
@@ -398,13 +399,15 @@ test(
   },
 );
 
-test.describe('AC-05 con LOGIN_LOCKOUT_SECONDS=4', () => {
-  test.use({ loginLockoutSeconds: 4 });
+// El tiempo no se espera (CH-015): el fin del bloqueo se mueve en la base de la prueba. Con un bloqueo
+// largo, ninguna aserción depende de un margen menor de 10 s.
+test.describe('AC-05 con LOGIN_LOCKOUT_SECONDS=120', () => {
+  test.use({ loginLockoutSeconds: 120 });
 
   test(
     'AC-05 el aviso dice cuánto falta y, pasado el tiempo, se entra con la contraseña correcta',
     { tag: ['@US-002', '@US-002-AC-05'] },
-    async ({ page }) => {
+    async ({ page, app }) => {
       await createAccount();
       await page.goto('/');
       await expect(loginHeading(page)).toBeVisible();
@@ -419,22 +422,28 @@ test.describe('AC-05 con LOGIN_LOCKOUT_SECONDS=4', () => {
       await expect(alert).toHaveText(LOCKOUT_TEXT);
 
       const first = parseLockoutSeconds((await alert.textContent()) ?? '');
-      expect(first).toBeGreaterThanOrEqual(1);
-      expect(first).toBeLessThanOrEqual(4);
+      // LOGIN_LOCKOUT_SECONDS se respeta: el bloqueo recién puesto dura los 120 s configurados.
+      expect(first).toBeGreaterThanOrEqual(110);
+      expect(first).toBeLessThanOrEqual(120);
 
-      // Deja pasar algo más de un segundo antes de reintentar, para que el servidor devuelva
-      // menos tiempo del que mostró al principio.
-      await page.waitForTimeout(1_200);
-
-      // Otro intento antes de tiempo, con la contraseña correcta, vuelve a mostrar el tiempo restante.
+      // Pasa el tiempo: al bloqueo le quedan 60 s. Otro intento antes de tiempo, con la contraseña
+      // correcta, vuelve a mostrar el tiempo restante, que ahora es menor.
+      moveLockoutEnd(app.dbPath, '+60 seconds');
       expect((await submitLogin(page, PASSWORD)).status()).toBe(429);
-      await expect(alert).toHaveText(LOCKOUT_TEXT);
+      // El aviso anterior (unos 119 s) también cumple LOCKOUT_TEXT: se espera el valor nuevo, no solo
+      // el formato, antes de leerlo.
+      await expect
+        .poll(async () => Number(((await alert.textContent()) ?? '').match(LOCKOUT_TEXT)?.[1] ?? Infinity), {
+          message: 'el aviso debe mostrar el tiempo restante nuevo (60 s o menos)',
+        })
+        .toBeLessThanOrEqual(60);
       const remaining = parseLockoutSeconds((await alert.textContent()) ?? '');
-      expect(remaining).toBeGreaterThanOrEqual(1);
+      expect(remaining).toBeGreaterThanOrEqual(50);
+      expect(remaining).toBeLessThanOrEqual(60);
       expect(remaining).toBeLessThan(first);
 
       // Pasado el bloqueo, con la contraseña correcta, se entra.
-      await page.waitForTimeout((first + 1) * 1_000);
+      moveLockoutEnd(app.dbPath, '-1 seconds');
       expect((await submitLogin(page, PASSWORD)).status()).toBe(200);
       await expect(page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true })).toBeVisible();
     },
