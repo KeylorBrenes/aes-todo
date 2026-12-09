@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 mod common;
-use common::{LOCKOUT_SECONDS, Reply, TestApp, send, start_with_account};
+use common::{Reply, error_code, send, signed_in_app};
 
 const JSON: Option<&str> = Some("application/json");
 
@@ -58,17 +58,6 @@ async fn label_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
     Ok(sqlx::query_scalar("SELECT COUNT(*) FROM label")
         .fetch_one(pool)
         .await?)
-}
-
-async fn signed_in_app() -> Result<(TestApp, String), Box<dyn Error>> {
-    start_with_account(LOCKOUT_SECONDS).await
-}
-
-fn error_code(reply: &Reply) -> Result<String, Box<dyn Error>> {
-    Ok(reply.json()?["error"]["code"]
-        .as_str()
-        .ok_or("falta error.code")?
-        .to_string())
 }
 
 fn fields_of(reply: &Reply) -> Result<Value, Box<dyn Error>> {
@@ -140,7 +129,7 @@ async fn listing_returns_all_by_ascending_id_with_the_names_as_stored() -> Resul
 }
 
 #[tokio::test]
-async fn without_a_valid_session_both_routes_return_401_and_save_nothing()
+async fn label_routes_without_a_valid_session_return_401_and_save_nothing()
 -> Result<(), Box<dyn Error>> {
     let (app, cookie) = signed_in_app().await?;
     send(
@@ -327,7 +316,7 @@ async fn an_unknown_field_is_ignored() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
-async fn with_the_pool_closed_both_routes_return_503() -> Result<(), Box<dyn Error>> {
+async fn label_routes_with_the_pool_closed_return_503() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = signed_in_app().await?;
     app.pool.close().await;
 
