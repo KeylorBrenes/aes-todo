@@ -46,10 +46,10 @@ async fn correct_credentials_with_an_uppercase_username_return_200_and_a_session
     let set_cookie = reply.header(header::SET_COOKIE).ok_or("falta Set-Cookie")?;
     assert!(set_cookie.starts_with("aes_session="), "{set_cookie}");
     assert!(
-        set_cookie.ends_with("; HttpOnly; SameSite=Strict; Path=/"),
+        set_cookie.ends_with("; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000"),
         "{set_cookie}"
     );
-    assert!(!set_cookie.contains("Max-Age") && !set_cookie.contains("Expires"));
+    assert!(!set_cookie.contains("Expires"));
     assert_eq!(
         session_username(&app.router, &reply.cookie_pair()?).await?,
         "ana"

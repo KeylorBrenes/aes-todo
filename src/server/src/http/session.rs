@@ -15,26 +15,36 @@ pub(crate) struct SessionBody {
     username: Option<String>,
 }
 
-/// `GET /api/session`: si la cuenta existe y quién tiene sesión en este navegador.
+/// `GET /api/session`: si la cuenta existe y quién tiene sesión en este navegador. Con una
+/// sesión válida renueva la cookie, con el mismo valor, para que su plazo cuente desde hoy.
 pub(crate) async fn get_session(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<SessionBody>, ApiError> {
+) -> Result<(Option<[(header::HeaderName, String); 1]>, Json<SessionBody>), ApiError> {
     let exists = account::account_exists(&state.pool)
         .await
         .map_err(database_unavailable)?;
 
-    let username = match session_cookie::read(&headers) {
-        Some(token) if exists => account::session_username(&state.pool, &token.hash())
-            .await
-            .map_err(database_unavailable)?,
-        _ => None,
+    let (username, token) = match session_cookie::read(&headers) {
+        Some(token) if exists => {
+            let username = account::session_username(&state.pool, &token.hash())
+                .await
+                .map_err(database_unavailable)?;
+            (username, Some(token))
+        }
+        _ => (None, None),
     };
+    let renewal = token
+        .filter(|_| username.is_some())
+        .map(|token| [(header::SET_COOKIE, session_cookie::set_cookie(&token))]);
 
-    Ok(Json(SessionBody {
-        account_exists: exists,
-        username,
-    }))
+    Ok((
+        renewal,
+        Json(SessionBody {
+            account_exists: exists,
+            username,
+        }),
+    ))
 }
 
 /// `DELETE /api/session`: borra la sesión de la cookie, si viene, y la cookie. Es idempotente.

@@ -4,6 +4,9 @@ use crate::domain::session::SessionToken;
 
 const COOKIE_NAME: &str = "aes_session";
 
+/// 400 días en segundos: el máximo que aceptan los navegadores para `Max-Age`.
+const MAX_AGE_SECONDS: u32 = 400 * 24 * 60 * 60;
+
 /// Valor de la cookie `aes_session` en cualquiera de las cabeceras `Cookie`, si viene.
 pub(crate) fn read(headers: &HeaderMap) -> Option<SessionToken> {
     headers
@@ -19,10 +22,10 @@ pub(crate) fn read(headers: &HeaderMap) -> Option<SessionToken> {
         .map(SessionToken::from_cookie_value)
 }
 
-/// Valor de `Set-Cookie` de la sesión: sin `Max-Age` ni `Expires` (dura hasta cerrarla).
+/// Valor de `Set-Cookie` de la sesión: dura `MAX_AGE_SECONDS` y no lleva `Expires`.
 pub(crate) fn set_cookie(token: &SessionToken) -> String {
     format!(
-        "{COOKIE_NAME}={}; HttpOnly; SameSite=Strict; Path=/",
+        "{COOKIE_NAME}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age={MAX_AGE_SECONDS}",
         token.value()
     )
 }
