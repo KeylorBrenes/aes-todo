@@ -163,10 +163,10 @@ async fn creating_the_account_returns_201_the_lowercase_username_and_the_session
     let set_cookie = reply.header(header::SET_COOKIE).ok_or("falta Set-Cookie")?;
     assert!(set_cookie.starts_with("aes_session="), "{set_cookie}");
     assert!(
-        set_cookie.ends_with("; HttpOnly; SameSite=Strict; Path=/"),
+        set_cookie.ends_with("; HttpOnly; SameSite=Strict; Path=/; Max-Age=34560000"),
         "{set_cookie}"
     );
-    assert!(!set_cookie.contains("Max-Age") && !set_cookie.contains("Expires"));
+    assert!(!set_cookie.contains("Expires"));
     assert!(!set_cookie.contains("Secure"));
     Ok(())
 }
