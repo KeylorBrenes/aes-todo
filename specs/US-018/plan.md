@@ -46,8 +46,8 @@ Rutas nuevas, con sesión (`SignedIn`), con el formato de errores del proyecto (
 ## Tareas (3 como máximo, 04 §3)
 | ID | Resultado | Criterios que pone en verde | Depende de (04 §5) | Presupuesto de producción | Superficie | Agente |
 |---|---|---|---|---|---|---|
-| TASK-001 | El servidor guarda y entrega etiquetas | AC-09 | none | 180 | `TASK-001.scope` | programmer |
-| TASK-002 | La sección «Etiquetas» en la web | AC-01 a AC-08, AC-10, AC-11 (el elemento completo) | TASK-001 (contract) | 290 | `TASK-002.scope` | programmer |
+| TASK-001 | El servidor guarda y entrega etiquetas | `none` (pruebas técnicas de la nota) | none | 180 | `TASK-001.scope` | programmer |
+| TASK-002 | La sección «Etiquetas» en la web | AC-01 a AC-11 (el elemento completo) | TASK-001 (contract) | 290 | `TASK-002.scope` | programmer |
 
 **Criterios que verifican el arnés:** ninguno.
 
