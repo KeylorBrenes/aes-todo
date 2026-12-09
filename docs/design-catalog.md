@@ -49,6 +49,11 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 | La fecha de una tarea la fija SQLite y viaja como cadena ISO 8601 UTC (`createdAt`) sin que el servidor la interprete; la web la exige válida | `src/server/src/store/task.rs`, `src/web/src/api/task.ts` | Un solo reloj | US-005 |
 | Tarjeta de tarea con texto (`.task-text`) y línea de datos (`<time className="task-meta">`) | `src/web/src/TaskPanel.tsx`, `src/web/src/styles/tasks.css` | `DESIGN.md`; las acciones de US-006 a US-009 se suman aquí | US-005 |
 | Lista vacía: un texto que no es región viva, solo con la carga terminada bien y sin tareas | `src/web/src/TaskPanel.tsx` | Nunca decir que no hay tareas sin saberlo | US-005 |
+| `TaskItem` como tarjeta de la tarea, con el estado de su acción local (`idle`, `starting`, `failed`); `TaskPanel` reemplaza la tarea por `id` sin reordenar | `src/web/src/TaskItem.tsx`, `src/web/src/TaskPanel.tsx` | Varias tareas pueden iniciarse a la vez (D-02 de US-008) | US-008 |
+| Acción por tarea con reintentos fijos dentro de su función de la API: 3 intentos, esperas de 1000 y 2000 ms con `setTimeout`, solo tras red o 5xx; 401 → sesión perdida; otra respuesta → fallo | `src/web/src/api/startTask.ts` | D-04, D-05 y D-09 de US-008. Sin `retry` genérico: la segunda acción con reintentos decide si se extrae | US-008 |
+| Botón en curso con `aria-disabled` y una ref que ignora el segundo clic | `src/web/src/TaskItem.tsx` | `disabled` pierde el foco | US-008 |
+| Foco cuando el control se desmonta y lo que lo reemplaza nace en el mismo render: `flushSync` y el foco en el mismo manejador | `src/web/src/TaskItem.tsx` | El foco no cae a `body` esperando un efecto (WCAG 2.4.3) | US-008 |
+| Acción idempotente en una sola sentencia: `UPDATE … SET x = COALESCE(x, ahora) … RETURNING` | `src/server/src/store/task.rs` | El segundo inicio no cambia la hora, también con peticiones a la vez (D-06 de US-008) | US-008 |
 
 ## Decidido no usar
 | Patrón o abstracción | Motivo | Señal que haría reconsiderarlo | Desde |
@@ -79,6 +84,7 @@ Memoria de diseño del proyecto (10 §6). Lo consulta el orquestador antes de ca
 |---|---|---|---|
 | Con la cuenta ya creada, `POST /api/account` calcula el hash Argon2id (unos 19 MiB, decenas de ms) antes de responder 409 | `src/server/src/http/account.rs` | Antes de EN-003: un límite de peticiones o una comprobación barata previa (la clave fija sigue siendo la garantía) | US-001 (F-2 de TASK-001) |
 | Un `invalid` del servidor con `fields` vacío o con claves desconocidas no muestra ningún error ni aviso en el formulario | `src/web/src/CreateAccountForm.tsx` | Mostrar el aviso de fallo general; hoy no ocurre, porque el servidor siempre indica el campo | US-001 (verificación de TASK-002) |
+| Al juntar la carga de la lista con lo que hay en pantalla (`mergeLoaded`) gana la copia del servidor: una tarea agregada e iniciada mientras la lista cargaba podría volver a mostrar «Iniciar» (no reproducido; pulsar de nuevo es inocuo) | `src/web/src/TaskPanel.tsx` | Que una tarea iniciada localmente conserve su `startedAt`; en US-027 o US-009 | US-008 (F-3 de TASK-001) |
 | Las pruebas que cuentan elementos globales (migraciones, rutas) o cuyo camino depende del componente que cambia rompen tareas que no las tienen en la superficie | Notas de diseño | Incluirlas en la superficie al escribir la nota (FL-006) | US-001 |
 
 ## Cómo se aplica el nivel 1 en este proyecto
