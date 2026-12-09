@@ -307,7 +307,7 @@ const savedResult = (
 });
 
 const editButton = () => screen.getByRole('button', { name: texts.editTask });
-const field = () => screen.getByRole('textbox', { name: texts.editTaskLabel });
+const textField = () => screen.getByRole('textbox', { name: texts.editTaskLabel });
 const saveButton = () => screen.getByRole('button', { name: texts.saveTask });
 const cancelButton = () => screen.getByRole('button', { name: texts.cancelEdit });
 const queryField = () => screen.queryByRole('textbox');
@@ -332,12 +332,12 @@ describe('TaskItem: editar el texto', () => {
 
     await user.click(editButton());
 
-    expect(field()).toHaveValue('uno\ndos');
-    expect(field()).toHaveFocus();
-    expect(field()).not.toHaveAttribute('readonly');
-    expect(field()).not.toHaveAttribute('aria-invalid');
-    expect(field()).not.toHaveAttribute('aria-describedby');
-    expect(field().closest('form')).toHaveAttribute('novalidate');
+    expect(textField()).toHaveValue('uno\ndos');
+    expect(textField()).toHaveFocus();
+    expect(textField()).not.toHaveAttribute('readonly');
+    expect(textField()).not.toHaveAttribute('aria-invalid');
+    expect(textField()).not.toHaveAttribute('aria-describedby');
+    expect(textField().closest('form')).toHaveAttribute('novalidate');
     expect(saveButton()).toHaveAttribute('type', 'submit');
     expect(saveButton()).toHaveClass('action-button');
     expect(cancelButton()).toHaveAttribute('type', 'button');
@@ -353,16 +353,16 @@ describe('TaskItem: editar el texto', () => {
     renderItem();
     await user.click(editButton());
 
-    await user.type(field(), ' y más');
+    await user.type(textField(), ' y más');
 
-    expect(field()).toHaveValue('comprar pan y más');
+    expect(textField()).toHaveValue('comprar pan y más');
   });
 
   it('una tarea que llega en edición muestra lo escrito y no mueve el foco', () => {
     renderItem(apiTask(1, 'comprar pan'), 'a medias');
 
-    expect(field()).toHaveValue('a medias');
-    expect(field()).not.toHaveFocus();
+    expect(textField()).toHaveValue('a medias');
+    expect(textField()).not.toHaveFocus();
     expect(document.body).toHaveFocus();
   });
 
@@ -385,10 +385,10 @@ describe('TaskItem: editar el texto', () => {
 
       await user.click(saveButton());
 
-      expect(field()).toHaveAttribute('aria-invalid', 'true');
-      expect(field()).toHaveAccessibleDescription(message);
+      expect(textField()).toHaveAttribute('aria-invalid', 'true');
+      expect(textField()).toHaveAccessibleDescription(message);
       expect(screen.getByText(message)).toHaveClass('field-error');
-      expect(field()).toHaveFocus();
+      expect(textField()).toHaveFocus();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(updateTaskMock).not.toHaveBeenCalled();
       expect(onSaveStart).not.toHaveBeenCalled();
@@ -400,7 +400,7 @@ describe('TaskItem: editar el texto', () => {
     const user = userEvent.setup();
     renderItem(apiTask(1, 'comprar pan'), '');
     await user.click(saveButton());
-    await user.type(field(), 'nuevo');
+    await user.type(textField(), 'nuevo');
 
     await user.click(saveButton());
 
@@ -431,8 +431,8 @@ describe('TaskItem: editar el texto', () => {
     const user = userEvent.setup();
     const { onSaveStart, onSaved } = renderItem(apiTask(5, 'comprar pan'));
     await user.click(editButton());
-    await user.clear(field());
-    await user.type(field(), '  nuevo texto ');
+    await user.clear(textField());
+    await user.type(textField(), '  nuevo texto ');
 
     await user.click(saveButton());
 
@@ -454,7 +454,7 @@ describe('TaskItem: editar el texto', () => {
     await user.click(saveButton());
     await user.keyboard('{Enter}');
 
-    expect(field()).toHaveAttribute('readonly');
+    expect(textField()).toHaveAttribute('readonly');
     expect(saveButton()).not.toBeDisabled();
     expect(saveButton()).toHaveFocus();
     expect(updateTaskMock).toHaveBeenCalledTimes(1);
@@ -468,10 +468,10 @@ describe('TaskItem: editar el texto', () => {
     await user.click(saveButton());
 
     await user.click(cancelButton());
-    field().focus();
+    textField().focus();
     await user.keyboard('{Escape}');
 
-    expect(field()).toHaveValue('otro texto');
+    expect(textField()).toHaveValue('otro texto');
     finish(savedResult(1, 'otro texto'));
     await waitFor(() => expect(queryField()).not.toBeInTheDocument());
     expect(screen.getByText('otro texto')).toHaveClass('task-text');
@@ -489,8 +489,8 @@ describe('TaskItem: editar el texto', () => {
     expect(alert).toHaveClass('task-alert');
     expect(alert.closest('li')).toBe(screen.getByRole('listitem'));
     expect(alert.querySelector('button')).toBeNull();
-    expect(field()).toHaveValue('otro texto');
-    expect(field()).not.toHaveAttribute('readonly');
+    expect(textField()).toHaveValue('otro texto');
+    expect(textField()).not.toHaveAttribute('readonly');
     expect(saveButton()).toHaveFocus();
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -520,7 +520,7 @@ describe('TaskItem: editar el texto', () => {
     await user.click(saveButton());
 
     await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
-    expect(field()).toHaveValue('otro texto');
+    expect(textField()).toHaveValue('otro texto');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -559,7 +559,7 @@ describe('TaskItem: editar el texto', () => {
     const user = userEvent.setup();
     renderItem();
     await user.click(editButton());
-    await user.type(field(), ' de más');
+    await user.type(textField(), ' de más');
 
     await user.click(cancelButton());
 
@@ -568,14 +568,14 @@ describe('TaskItem: editar el texto', () => {
     expect(screen.getByText('comprar pan')).toHaveClass('task-text');
     expect(updateTaskMock).not.toHaveBeenCalled();
     await user.click(editButton());
-    expect(field()).toHaveValue('comprar pan');
+    expect(textField()).toHaveValue('comprar pan');
   });
 
   it('Escape en el campo cancela igual que «Cancelar»', async () => {
     const user = userEvent.setup();
     renderItem();
     await user.click(editButton());
-    await user.type(field(), ' de más');
+    await user.type(textField(), ' de más');
 
     await user.keyboard('{Escape}');
 
@@ -596,13 +596,13 @@ describe('TaskItem: editar el texto', () => {
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await user.click(editButton());
-    await user.clear(field());
+    await user.clear(textField());
     await user.click(saveButton());
     expect(screen.getByText(texts.taskRequired)).toBeInTheDocument();
     await user.click(cancelButton());
     expect(screen.queryByText(texts.taskRequired)).not.toBeInTheDocument();
     await user.click(editButton());
-    expect(field()).not.toHaveAttribute('aria-invalid');
+    expect(textField()).not.toHaveAttribute('aria-invalid');
   });
 
   it('dos guardados seguidos funcionan cada uno con su llamada', async () => {
@@ -612,15 +612,15 @@ describe('TaskItem: editar el texto', () => {
     const user = userEvent.setup();
     const { onSaveStart, onSaved } = renderItem();
     await user.click(editButton());
-    await user.clear(field());
-    await user.type(field(), 'segundo');
+    await user.clear(textField());
+    await user.type(textField(), 'segundo');
     await user.click(saveButton());
     await screen.findByText('segundo');
 
     await user.click(editButton());
-    expect(field()).toHaveValue('segundo');
-    await user.clear(field());
-    await user.type(field(), 'tercero');
+    expect(textField()).toHaveValue('segundo');
+    await user.clear(textField());
+    await user.type(textField(), 'tercero');
     await user.click(saveButton());
 
     expect(await screen.findByText('tercero')).toHaveClass('task-text');
@@ -641,7 +641,7 @@ describe('TaskItem: editar el texto', () => {
 
     const line = await screen.findByText(texts.taskStarted(START_DATE));
     expect(line).toHaveFocus();
-    expect(field()).toHaveValue('a medias');
+    expect(textField()).toHaveValue('a medias');
   });
 
   it('el aviso de iniciar y el de guardar conviven en la misma tarjeta', async () => {
@@ -666,8 +666,8 @@ describe('TaskItem: editar el texto', () => {
     expect(startedLine()).toHaveTextContent(texts.taskStarted(START_DATE));
     expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
     expect(document.querySelector('.task-actions')).toBeNull();
-    await user.clear(field());
-    await user.type(field(), 'nuevo');
+    await user.clear(textField());
+    await user.type(textField(), 'nuevo');
 
     await user.click(saveButton());
 
