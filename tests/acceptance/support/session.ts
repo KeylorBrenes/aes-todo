@@ -70,6 +70,14 @@ export function logoutButton(page: Page): Locator {
 export function sessionText(page: Page): Locator {
   return page.getByText(`Sesión iniciada como ${LOWER_USERNAME}`, { exact: true });
 }
+/**
+ * La línea de conexión de EN-001 («Conectado con el servidor»), entre los `status` de la pantalla:
+ * con la sesión iniciada hay otras regiones vivas (p. ej. «Etiqueta creada», US-018), así que
+ * `getByRole('status')` a secas sería ambiguo.
+ */
+export function connectionLine(page: Page): Locator {
+  return page.getByRole('status').filter({ hasText: 'Conectado con el servidor' });
+}
 export function repeatField(page: Page): Locator {
   return page.getByLabel('Repetir la contraseña', { exact: true });
 }

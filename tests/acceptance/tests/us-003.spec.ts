@@ -3,7 +3,6 @@ import {
   type APIRequestContext,
   type BrowserContext,
   type Cookie,
-  type Locator,
   type Page,
   type Response,
 } from '@playwright/test';
@@ -23,6 +22,7 @@ import {
   SESSION_PATH,
   USERNAME,
   apiLogin,
+  connectionLine,
   createAccount,
   loginButton,
   loginHeading,
@@ -45,10 +45,6 @@ import {
 
 // Textos del contrato de interfaz de US-003.
 const LOGOUT_FAILURE = 'No se pudo cerrar la sesión. Intentar de nuevo.';
-
-function connectionLine(page: Page): Locator {
-  return page.getByRole('status');
-}
 
 /**
  * Entra por la pantalla «Iniciar sesión» (US-002) y espera a ver la sesión iniciada. A
