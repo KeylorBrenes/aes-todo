@@ -9,6 +9,7 @@ Lo que el usuario puede hacer en el producto, **como el usuario lo llama** (AES 
 | Iniciar sesión | Pantalla única (`/`) con cuenta y sin sesión, `POST /api/session` | US-002, US-025, US-026, BUG-007 | `@US-002`, `@US-025`, `@US-026`, `@BUG-007` | Espera de 1 minuto tras 5 fallos seguidos, con cuenta regresiva; el anuncio oculto del final no queda si un intento en curso falla (BUG-007); una sesión por navegador, que sigue abierta aunque se cierre el navegador |
 | Cerrar sesión | Pantalla única (`/`) con sesión, `DELETE /api/session` | US-003 | `@US-003` | Solo la de ese navegador; si falla, se sigue dentro con un aviso |
 | Anotar una tarea y verla en la lista | Pantalla única (`/`) con sesión, `GET` y `POST /api/tasks` | US-004, US-005 | `@US-004`, `@US-005` | Varias líneas, hasta 500 caracteres; la más reciente arriba, con su fecha de creación en la hora del equipo; un texto que no se pudo agregar no se pierde; sin tareas, «No hay tareas pendientes.» |
+| Iniciar una tarea | Pantalla única (`/`) con sesión, botón «Iniciar» de cada tarea, `POST /api/tasks/{id}/start` | US-008 | `@US-008` | Muestra «Iniciada el …» en la hora del equipo; varias a la vez; iniciar de nuevo no cambia la hora; si falla, reintenta a 1 s y 2 s y después avisa; con la sesión vencida, vuelve a entrar |
 
 ## Reglas
 - Una fila por cada cosa que el usuario puede hacer, no por componente ni por endpoint.
