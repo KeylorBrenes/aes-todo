@@ -43,6 +43,15 @@ export function startedTask(id: number, text: string, startedAt = START_DATE): R
   return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE, startedAt)));
 }
 
+/** La respuesta 200 de guardar el texto de una tarea: la tarea con su texto nuevo. */
+export function savedTask(
+  id: number,
+  text: string,
+  startedAt: string | null = null,
+): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE, startedAt)));
+}
+
 export function createdTask(id: number, text: string, createdAt = TASK_DATE): ResponseHandler {
   return () => Promise.resolve(jsonResponse(apiTask(id, text, createdAt), 201));
 }
