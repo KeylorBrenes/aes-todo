@@ -1,20 +1,22 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskPanel } from './TaskPanel';
 import { texts } from './i18n/es';
 import {
+  apiTask,
   createdTask,
   jsonResponse,
   serverError,
+  TASK_DATE,
   unauthorized,
   type ResponseHandler,
 } from './test/responses';
 
 type Routes = { get: ResponseHandler[]; post?: ResponseHandler[] };
 
-const listed = (...tasks: Array<{ id: number; text: string }>): ResponseHandler => {
+const listed = (...tasks: Array<ReturnType<typeof apiTask>>): ResponseHandler => {
   return () => Promise.resolve(jsonResponse({ tasks }));
 };
 
@@ -52,11 +54,12 @@ function renderPanel(initialDraft = '') {
 
 const field = () => screen.getByRole('textbox', { name: texts.newTaskLabel });
 const addButton = () => screen.getByRole('button', { name: texts.addTaskButton });
-const items = () => screen.queryAllByRole('listitem').map((item) => item.textContent);
+const items = () =>
+  screen.queryAllByRole('listitem').map((item) => item.querySelector('.task-text')?.textContent);
 
 describe('TaskPanel', () => {
   it('muestra el formulario, el encabezado «Tareas» y la lista en el orden recibido', async () => {
-    stubTasksApi({ get: [listed({ id: 2, text: 'segunda' }, { id: 1, text: 'primera' })] });
+    stubTasksApi({ get: [listed(apiTask(2, 'segunda'), apiTask(1, 'primera'))] });
 
     renderPanel();
 
@@ -89,18 +92,146 @@ describe('TaskPanel', () => {
     expect(screen.getByRole('heading', { name: texts.tasksHeading })).toBeVisible();
   });
 
+  describe('lista vacía', () => {
+    const emptyText = () => screen.queryByText(texts.noTasks);
+
+    it('con la carga terminada y sin tareas dice «No hay tareas pendientes.» después del encabezado', async () => {
+      stubTasksApi({ get: [listed()] });
+
+      renderPanel();
+
+      const message = await screen.findByText('No hay tareas pendientes.');
+      expect(message).toHaveClass('empty-text');
+      expect(message).not.toHaveAttribute('role');
+      expect(message).not.toHaveAttribute('aria-live');
+      expect(message.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+      const heading = screen.getByRole('heading', { name: texts.tasksHeading });
+      expect(
+        heading.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    });
+
+    it('mientras carga no aparece', async () => {
+      stubTasksApi({ get: [() => new Promise<Response>(() => undefined)] });
+
+      renderPanel();
+
+      await screen.findByRole('heading', { name: texts.tasksHeading });
+      expect(emptyText()).not.toBeInTheDocument();
+    });
+
+    it('con tareas no aparece', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'una'))] });
+
+      renderPanel();
+
+      await screen.findByRole('list');
+      expect(emptyText()).not.toBeInTheDocument();
+    });
+
+    it('si la carga falla no aparece, ni mientras se reintenta', async () => {
+      let finish: (response: Response) => void = () => undefined;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      stubTasksApi({ get: [serverError, () => pending] });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('alert');
+      expect(emptyText()).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: texts.retry }));
+
+      expect(emptyText()).not.toBeInTheDocument();
+      finish(jsonResponse({ tasks: [] }));
+      expect(await screen.findByText(texts.noTasks)).toBeInTheDocument();
+    });
+
+    it('al agregar la primera tarea desaparece en el mismo render', async () => {
+      stubTasksApi({ get: [listed()], post: [createdTask(1, 'primera')] });
+      const user = userEvent.setup();
+      renderPanel('primera');
+      await screen.findByText(texts.noTasks);
+
+      await user.click(addButton());
+
+      await waitFor(() => expect(items()).toEqual(['primera']));
+      expect(emptyText()).not.toBeInTheDocument();
+    });
+
+    it('si falla agregar sigue, junto al aviso', async () => {
+      stubTasksApi({ get: [listed()], post: [serverError] });
+      const user = userEvent.setup();
+      renderPanel('pendiente');
+      await screen.findByText(texts.noTasks);
+
+      await user.click(addButton());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(texts.addTaskFailed);
+      expect(emptyText()).toBeInTheDocument();
+    });
+
+    it('«Reintentar» que carga una lista vacía la muestra y lleva el foco al encabezado', async () => {
+      stubTasksApi({ get: [serverError, listed()] });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('alert');
+
+      await user.click(screen.getByRole('button', { name: texts.retry }));
+
+      expect(await screen.findByText(texts.noTasks)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: texts.tasksHeading })).toHaveFocus();
+    });
+  });
+
   it('conserva las líneas del texto de una tarea', async () => {
-    stubTasksApi({ get: [listed({ id: 1, text: 'uno\ndos' })] });
+    stubTasksApi({ get: [listed(apiTask(1, 'uno\ndos'))] });
 
     renderPanel();
 
-    expect((await screen.findByRole('listitem')).textContent).toBe('uno\ndos');
+    await screen.findByRole('listitem');
+    expect(items()).toEqual(['uno\ndos']);
+  });
+
+  it('cada tarea muestra su fecha de creación en un <time> con el instante en datetime', async () => {
+    const older = '2026-12-07T08:05:00.000Z';
+    stubTasksApi({
+      get: [listed(apiTask(2, 'segunda', TASK_DATE), apiTask(1, 'primera', older))],
+    });
+
+    renderPanel();
+
+    const times = (await screen.findAllByRole('listitem')).map((item) =>
+      item.querySelector('time'),
+    );
+    expect(times.map((time) => time?.getAttribute('datetime'))).toEqual([TASK_DATE, older]);
+    expect(times.map((time) => time?.textContent)).toEqual([
+      texts.taskCreated(TASK_DATE),
+      texts.taskCreated(older),
+    ]);
+    expect(times[0]).toHaveClass('task-meta');
+    expect(times[0]?.textContent).toMatch(/^Creada el \d{1,2} [a-z]{3,4} \d{4}, \d{2}:\d{2}$/);
+  });
+
+  it('el texto va antes que la fecha dentro de la misma tarea', async () => {
+    stubTasksApi({ get: [listed(apiTask(1, 'uno'))] });
+
+    renderPanel();
+
+    const item = await screen.findByRole('listitem');
+    const text = item.querySelector('.task-text');
+    const time = item.querySelector('time');
+    expect(text?.tagName).toBe('P');
+    expect(
+      text && time && text.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('al agregar, la tarea queda primera y el campo vacío', async () => {
     stubTasksApi({
-      get: [listed({ id: 1, text: 'vieja' })],
-      post: [createdTask(2, 'nueva')],
+      get: [listed(apiTask(1, 'vieja'))],
+      post: [createdTask(2, 'nueva', '2026-12-09T01:02:03.004Z')],
     });
     const user = userEvent.setup();
     renderPanel();
@@ -111,6 +242,10 @@ describe('TaskPanel', () => {
 
     await waitFor(() => expect(items()).toEqual(['nueva', 'vieja']));
     expect(field()).toHaveValue('');
+    const [first] = screen.getAllByRole('listitem');
+    const added = within(first as HTMLElement).getByText(/^Creada el/);
+    expect(added).toHaveAttribute('datetime', '2026-12-09T01:02:03.004Z');
+    expect(added).toHaveTextContent(texts.taskCreated('2026-12-09T01:02:03.004Z'));
   });
 
   it('no agrega la tarea a la lista antes de que el servidor responda', async () => {
@@ -125,7 +260,7 @@ describe('TaskPanel', () => {
     await user.click(addButton());
 
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
-    finish(jsonResponse({ id: 1, text: 'en espera' }, 201));
+    finish(jsonResponse(apiTask(1, 'en espera'), 201));
     expect(await screen.findByRole('listitem')).toHaveTextContent('en espera');
   });
 
@@ -191,7 +326,7 @@ describe('TaskPanel', () => {
 
     it('«Reintentar» con éxito quita aviso y botón, muestra todas las tareas y enfoca el encabezado', async () => {
       stubTasksApi({
-        get: [serverError, listed({ id: 1, text: 'guardada' })],
+        get: [serverError, listed(apiTask(1, 'guardada'))],
       });
       const user = userEvent.setup();
       renderPanel();
@@ -272,10 +407,7 @@ describe('TaskPanel', () => {
       await screen.findByRole('listitem');
       finish(
         jsonResponse({
-          tasks: [
-            { id: 2, text: 'b' },
-            { id: 1, text: 'a' },
-          ],
+          tasks: [apiTask(2, 'b'), apiTask(1, 'a')],
         }),
       );
 
@@ -291,10 +423,7 @@ describe('TaskPanel', () => {
       await screen.findByRole('listitem');
       finish(
         jsonResponse({
-          tasks: [
-            { id: 2, text: 'dos' },
-            { id: 1, text: 'uno' },
-          ],
+          tasks: [apiTask(2, 'dos'), apiTask(1, 'uno')],
         }),
       );
 
@@ -303,7 +432,7 @@ describe('TaskPanel', () => {
 
     it('si la carga falla, la tarea agregada se ve y el aviso sigue hasta «Reintentar»', async () => {
       stubTasksApi({
-        get: [serverError, listed({ id: 5, text: 'cinco' }, { id: 1, text: 'uno' })],
+        get: [serverError, listed(apiTask(5, 'cinco'), apiTask(1, 'uno'))],
         post: [createdTask(5, 'cinco')],
       });
       const user = userEvent.setup();

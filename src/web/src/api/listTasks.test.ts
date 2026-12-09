@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listTasks } from './listTasks';
-import { jsonResponse, stubResponse } from '../test/responses';
+import { apiTask, jsonResponse, stubResponse, TASK_DATE } from '../test/responses';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -17,8 +17,8 @@ describe('listTasks', () => {
 
   it('un 200 con tareas válidas es ok y conserva el orden', async () => {
     const tasks = [
-      { id: 2, text: 'segunda\nlínea' },
-      { id: 1, text: 'primera' },
+      apiTask(2, 'segunda\nlínea', '2026-12-08T19:44:05.123Z'),
+      apiTask(1, 'primera', '2026-12-07T08:05:00.000Z'),
     ];
     stubResponse(jsonResponse({ tasks }));
 
@@ -46,10 +46,12 @@ describe('listTasks', () => {
   it.each([
     ['sin tasks', {}],
     ['tasks que no es lista', { tasks: 'x' }],
-    ['una tarea sin id', { tasks: [{ text: 'a' }] }],
-    ['un id que no es entero', { tasks: [{ id: 1.5, text: 'a' }] }],
-    ['un texto que no es cadena', { tasks: [{ id: 1, text: 3 }] }],
-    ['una tarea válida y otra no', { tasks: [{ id: 1, text: 'a' }, null] }],
+    ['una tarea sin id', { tasks: [{ text: 'a', createdAt: TASK_DATE }] }],
+    ['un id que no es entero', { tasks: [apiTask(1.5, 'a')] }],
+    ['un texto que no es cadena', { tasks: [{ id: 1, text: 3, createdAt: TASK_DATE }] }],
+    ['una tarea sin fecha', { tasks: [{ id: 1, text: 'a' }] }],
+    ['una tarea con una fecha inválida', { tasks: [apiTask(1, 'a', 'ayer')] }],
+    ['una tarea válida y otra no', { tasks: [apiTask(1, 'a'), null] }],
     ['un cuerpo que no es objeto', null],
   ])('un 200 con %s es failed', async (_name, body) => {
     stubResponse(jsonResponse(body));

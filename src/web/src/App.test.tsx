@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { texts } from './i18n/es';
-import { jsonResponse } from './test/responses';
+import { apiTask, jsonResponse } from './test/responses';
 
 type Routes = {
   health?: () => Promise<Response>;
@@ -529,7 +529,7 @@ describe('App, tareas', () => {
   it('el campo y la lista del servidor se ven al cargar, sin mover el foco', async () => {
     stubServer({
       session: signedInSession,
-      tasks: () => Promise.resolve(jsonResponse({ tasks: [{ id: 1, text: 'una' }] })),
+      tasks: () => Promise.resolve(jsonResponse({ tasks: [apiTask(1, 'una')] })),
     });
 
     render(<App />);
@@ -624,7 +624,7 @@ describe('App, tareas', () => {
   it('agregar una tarea la muestra y deja el campo vacío', async () => {
     stubServer({
       session: signedInSession,
-      addTask: () => Promise.resolve(jsonResponse({ id: 1, text: 'comprar pan' }, 201)),
+      addTask: () => Promise.resolve(jsonResponse(apiTask(1, 'comprar pan'), 201)),
     });
     const user = userEvent.setup();
     render(<App />);

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewTaskForm } from './NewTaskForm';
 import { texts } from './i18n/es';
 import {
+  apiTask,
   createdTask,
   jsonResponse,
   serverError,
@@ -70,7 +71,7 @@ describe('NewTaskForm', () => {
     await user.type(field, 'comprar pan');
     await user.click(button);
 
-    await waitFor(() => expect(onAdded).toHaveBeenCalledWith({ id: 3, text: 'comprar pan' }));
+    await waitFor(() => expect(onAdded).toHaveBeenCalledWith(apiTask(3, 'comprar pan')));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(field).toHaveValue('');
     expect(field).toHaveFocus();
@@ -246,7 +247,7 @@ describe('NewTaskForm', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(button).toBeEnabled();
     expect(field).toHaveAttribute('readonly');
-    finish(jsonResponse({ id: 1, text: 'una vez' }, 201));
+    finish(jsonResponse(apiTask(1, 'una vez'), 201));
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
     expect(field).not.toHaveAttribute('readonly');
   });

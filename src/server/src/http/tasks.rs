@@ -18,9 +18,11 @@ pub(crate) struct CreateTaskBody {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct TaskBody {
     id: i64,
     text: String,
+    created_at: String,
 }
 
 #[derive(Serialize)]
@@ -33,6 +35,7 @@ impl From<Task> for TaskBody {
         Self {
             id: task.id,
             text: task.text,
+            created_at: task.created_at,
         }
     }
 }

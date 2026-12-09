@@ -57,6 +57,18 @@ async fn signed_in_app() -> Result<(TestApp, String), Box<dyn Error>> {
     start_with_account(LOCKOUT_SECONDS).await
 }
 
+const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
+
+fn created_at_of(task: &Value) -> Result<&str, Box<dyn Error>> {
+    Ok(task["createdAt"].as_str().ok_or("falta createdAt")?)
+}
+
+fn shape(date: &str) -> String {
+    date.chars()
+        .map(|c| if c.is_ascii_digit() { '9' } else { c })
+        .collect()
+}
+
 fn error_code(reply: &Reply) -> Result<String, Box<dyn Error>> {
     Ok(reply.json()?["error"]["code"]
         .as_str()
@@ -71,7 +83,11 @@ async fn creating_returns_201_with_the_id_and_the_normalized_text() -> Result<()
     let reply = post_text(&app.router, Some(&cookie), "  uno\r\ndos\rtres \n").await?;
 
     assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text);
-    assert_eq!(reply.json()?, json!({ "id": 1, "text": "uno\ndos\ntres" }));
+    let body = reply.json()?;
+    assert_eq!(body["id"], 1);
+    assert_eq!(body["text"], "uno\ndos\ntres");
+    assert_eq!(shape(created_at_of(&body)?), DATE_SHAPE);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 3);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
@@ -97,14 +113,21 @@ async fn listing_returns_the_most_recent_first_and_keeps_equal_tasks() -> Result
 
     let reply = get_tasks(&app.router, Some(&cookie)).await?;
 
-    assert_eq!(
-        reply.json()?,
-        json!({ "tasks": [
-            { "id": 3, "text": "repetida" },
-            { "id": 2, "text": "repetida" },
-            { "id": 1, "text": "primera" },
-        ] })
-    );
+    let body = reply.json()?;
+    let tasks = body["tasks"].as_array().ok_or("falta tasks")?;
+    let ids: Vec<i64> = tasks
+        .iter()
+        .filter_map(|task| task["id"].as_i64())
+        .collect();
+    let texts: Vec<&str> = tasks
+        .iter()
+        .filter_map(|task| task["text"].as_str())
+        .collect();
+    assert_eq!(ids, [3, 2, 1]);
+    assert_eq!(texts, ["repetida", "repetida", "primera"]);
+    for task in tasks {
+        assert_eq!(shape(created_at_of(task)?), DATE_SHAPE);
+    }
     Ok(())
 }
 
@@ -270,11 +293,56 @@ async fn the_creation_date_is_stored_as_iso_8601_utc() -> Result<(), Box<dyn Err
         .fetch_one(&app.pool)
         .await?;
 
-    let shape: String = created_at
-        .chars()
-        .map(|c| if c.is_ascii_digit() { '9' } else { c })
-        .collect();
-    assert_eq!(shape, "9999-99-99T99:99:99.999Z", "{created_at}");
+    assert_eq!(shape(&created_at), DATE_SHAPE, "{created_at}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_date_of_the_201_is_the_stored_one_and_the_list_returns_the_same()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+
+    let created = post_text(&app.router, Some(&cookie), "con fecha").await?;
+    let listed = get_tasks(&app.router, Some(&cookie)).await?;
+
+    let stored: String = sqlx::query_scalar("SELECT created_at FROM task")
+        .fetch_one(&app.pool)
+        .await?;
+    assert_eq!(created_at_of(&created.json()?)?, stored);
+    assert_eq!(created_at_of(&listed.json()?["tasks"][0])?, stored);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_old_stored_date_is_delivered_as_it_is() -> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antigua").await?;
+    sqlx::query("UPDATE task SET created_at = '2001-02-03T04:05:06.789Z'")
+        .execute(&app.pool)
+        .await?;
+
+    let listed = get_tasks(&app.router, Some(&cookie)).await?;
+
+    assert_eq!(
+        created_at_of(&listed.json()?["tasks"][0])?,
+        "2001-02-03T04:05:06.789Z"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_created_at_sent_by_the_client_is_ignored() -> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    let body = json!({ "text": "con fecha ajena", "createdAt": "2001-02-03T04:05:06.789Z" });
+
+    let reply = post_task_body(&app.router, JSON, Some(&cookie), body.to_string()).await?;
+
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text);
+    let stored: String = sqlx::query_scalar("SELECT created_at FROM task")
+        .fetch_one(&app.pool)
+        .await?;
+    assert_ne!(stored, "2001-02-03T04:05:06.789Z");
+    assert_eq!(created_at_of(&reply.json()?)?, stored);
     Ok(())
 }
 

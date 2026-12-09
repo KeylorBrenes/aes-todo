@@ -1,12 +1,21 @@
-export type Task = { id: number; text: string };
+export type Task = { id: number; text: string; createdAt: string };
 
-/** La forma de una tarea en la API: `id` entero y `text` cadena. */
+/**
+ * La forma de una tarea en la API: `id` entero, `text` cadena y `createdAt` una cadena que se lee
+ * como fecha.
+ */
 export function isTask(value: unknown): value is Task {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
 
-  const { id, text } = value as Record<string, unknown>;
+  const { id, text, createdAt } = value as Record<string, unknown>;
 
-  return typeof id === 'number' && Number.isInteger(id) && typeof text === 'string';
+  return (
+    typeof id === 'number' &&
+    Number.isInteger(id) &&
+    typeof text === 'string' &&
+    typeof createdAt === 'string' &&
+    !Number.isNaN(Date.parse(createdAt))
+  );
 }
