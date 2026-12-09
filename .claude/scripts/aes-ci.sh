@@ -7,16 +7,20 @@
 # It watches the PR's current head: if a new commit arrives while it waits, it starts over on that one.
 # At the end it prints the head commit and the link of each check, which the verifier's delegation needs.
 #
-# Usage: bash .claude/scripts/aes-ci.sh <PR number> [--once] [--interval <s>] [--timeout <min>]
+# Usage: bash .claude/scripts/aes-ci.sh <PR number> [--once|--merged] [--interval <s>] [--timeout <min>]
 #   --once     report the current state without waiting (exit 3 if something is still running)
+#   --merged   after a green CI, keep waiting until the PR merges (the human's approval and auto-merge):
+#              exit 0 when it is in. Run it in the background after asking for an approval, so the cycle
+#              goes on by itself when it merges (2.9.3). 180 min by default.
 # Exit: 0 green · 1 red · 2 timed out · 3 still running (--once) · 4 the PR conflicts with its base (2.9.2:
 #   GitHub runs no workflow on it, so its checks wait forever; `bash .claude/scripts/aes-sync.sh <branch>`)
 set -uo pipefail
 pr=${1:?Usage: aes-ci.sh <PR number> [--once] [--interval <s>] [--timeout <min>]}; shift
-once=0; interval=20; timeout=60
+once=0; merged=0; interval=20; timeout=60
 while (( $# )); do
   case "$1" in
     --once) once=1 ;;
+    --merged) merged=1; timeout=180 ;;
     --interval) interval=$2; shift ;;
     --timeout) timeout=$2; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -40,11 +44,12 @@ checks() {  # checks <sha>
      .context, (.target_url // "")] | @tsv'
 }
 
-last=""
+last=""; said=""
 while :; do
-  if ! info=$(gh api "repos/$slug/pulls/$pr" --jq '"\(.head.sha) \(.mergeable) \(.head.ref) \(.base.ref) \(.state)"' 2>&1); then echo "✗ PR #$pr: $info" >&2; exit 2; fi
-  read -r sha mergeable head base state <<< "$info"
-  [[ $state == closed ]] && { echo "#$pr is closed."; exit 2; }
+  if ! info=$(gh api "repos/$slug/pulls/$pr" --jq '"\(.head.sha) \(.mergeable) \(.head.ref) \(.base.ref) \(.state) \(.merged)"' 2>&1); then echo "✗ PR #$pr: $info" >&2; exit 2; fi
+  read -r sha mergeable head base state is_merged <<< "$info"
+  [[ $is_merged == true ]] && { echo "✓ #$pr ($head) is merged into $base."; exit 0; }
+  [[ $state == closed ]] && { echo "#$pr is closed without merging."; exit 2; }
   # A PR in conflict gets no CI at all ("Checks awaiting conflict resolution"): say so now, not in an hour.
   if [[ $mergeable == false ]]; then
     echo "✗ #$pr ($head) conflicts with $base: GitHub runs no CI on it until that is resolved."
@@ -61,9 +66,13 @@ while :; do
   # The same check can appear twice (a re-run): its last line, which the API lists first, counts.
   out=$(awk -F'\t' '!seen[$2]++' <<< "$out")
   if [[ -n "$out" ]] && ! grep -q '^running' <<< "$out"; then
-    echo "#$pr on ${sha:0:7} ($sha):"
-    awk -F'\t' '{ printf "  %-4s %s  %s\n", ($1 == "ok" ? "ok" : "RED"), $2, $3 }' <<< "$out"
+    [[ "$said" == "$sha" ]] || echo "#$pr on ${sha:0:7} ($sha):"
+    [[ "$said" == "$sha" ]] || awk -F'\t' '{ printf "  %-4s %s  %s\n", ($1 == "ok" ? "ok" : "RED"), $2, $3 }' <<< "$out"
     if grep -q '^red' <<< "$out"; then echo "CI red (aes/verifier left out: it is the verifier's own result)."; exit 1; fi
+    if (( merged )); then
+      [[ "$said" == "$sha" ]] || { echo "CI green on ${sha:0:7}; waiting for the approval and the merge…"; said=$sha; }
+      sleep "$(( interval > 30 ? interval : 30 ))"; continue
+    fi
     echo "CI green (aes/verifier left out: it waits for the verifier)."; exit 0
   fi
   if (( once )); then

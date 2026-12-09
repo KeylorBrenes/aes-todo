@@ -8,9 +8,12 @@
 #        or [prose: <why it cannot be deterministic>]. A correction becomes code before it becomes a rule.
 #   bash .claude/scripts/aes-note.sh stats       how many controls of docs/agent-failure-log.md are deterministic
 #   bash .claude/scripts/aes-note.sh decision "<item ID>" "<question>" "<decision>" "<impact>"
-#   bash .claude/scripts/aes-note.sh consolidate <ID>  (at close, on the close branch: moves the findings
-#        into docs/harness-findings.md and the failures into docs/agent-failure-log.md, as FL-NNN entries;
-#        decisions stay for the orchestrator, who numbers them D-NN in the item)
+#   bash .claude/scripts/aes-note.sh consolidate <ID>  (at close, on the close branch: writes the item's
+#        record, docs/records/<ID>.md: its findings and its failures, as FL-<ID>-N entries; the metrics row
+#        joins it with aes-metrics.mjs --write. One file per item (2.10.0): two items that close at once never
+#        touch the same file, so their closes cannot conflict. docs/harness-findings.md and
+#        docs/agent-failure-log.md keep what was there before. Decisions stay for the orchestrator, who
+#        numbers them D-NN in the item)
 #   bash .claude/scripts/aes-note.sh clear <ID>  (empties the item's notes once they are consolidated at close)
 #
 # Each item has its own notes, in .aes/items/<ID>/ (2.6.5): several orchestrators can work at once, and
@@ -113,11 +116,13 @@ case "$kind" in
     fi
     row "$@" ;;
   stats)
-    log="$root/docs/agent-failure-log.md"
-    [[ -f "$log" ]] || { echo "No docs/agent-failure-log.md yet."; exit 0; }
-    # Each entry is a "## FL-NNN" heading with a "Proposed control" (or "Control propuesto") line.
-    total=$(grep -cE '^## FL-[0-9]+' "$log" || true)
-    controls=$(grep -E '^- \*\*(Proposed control|Control propuesto|Control added|Control añadido):\*\*' "$log" || true)
+    # The failure log before 2.10.0 and the items' records since.
+    logs=(); [[ -f "$root/docs/agent-failure-log.md" ]] && logs+=("$root/docs/agent-failure-log.md")
+    for r in "$root"/docs/records/*.md; do [[ -f "$r" ]] && logs+=("$r"); done
+    (( ${#logs[@]} )) || { echo "No failures recorded yet."; exit 0; }
+    # Each entry is a "## FL-…" heading with a "Proposed control" (or "Control propuesto") line.
+    total=$(cat "${logs[@]}" | grep -cE '^## FL-[0-9A-Z]' || true)
+    controls=$(cat "${logs[@]}" | grep -E '^- \*\*(Proposed control|Control propuesto|Control added|Control añadido):\*\*' || true)
     det=$(grep -cE '\[(lint|type|arch|script|test|hook)\]' <<< "$controls" || true)
     prose=$(grep -cE '\[prose' <<< "$controls" || true)
     untagged=$(( total - det - prose ))
@@ -138,7 +143,7 @@ case "$kind" in
     src=${AES_NOTES_DIR:-$base_dir/items/$id}
     # Notes written before 2.6.5, or without an item, are in .aes/ itself: the first close takes them.
     legacy=$base_dir; [[ -n "${AES_NOTES_DIR:-}" ]] && legacy=""
-    hf="$root/docs/harness-findings.md"; ff="$root/docs/agent-failure-log.md"
+    rec="$root/docs/records/$id.md"
     # Rows without an item are moved into this item's notes (as *.legacy), so the next close does not take
     # them again and "clear <ID>" removes them.
     rows() {
@@ -146,46 +151,40 @@ case "$kind" in
       if [[ -n "$l" && -f "$l" ]]; then mkdir -p "$src"; cat "$l" >> "$1.legacy"; rm -f "$l"; fi
       for f in "$1" "$1.legacy"; do [[ -f "$f" ]] && grep -E '^\| [0-9]{4}-' "$f"; done; true
     }
-    insert_rows() { # $1 file, $2 heading regex, $3 rows: after the last row of the table under the heading
-      local tmp; tmp=$(mktemp)
-      # Rows through the environment: awk -v would turn the escaped pipes (\|) into |.
-      if ! AES_ROWS="$3" awk -v re="$2" '
-        { line[NR] = $0 }
-        END {
-          h = 0; for (i = 1; i <= NR; i++) if (line[i] ~ re) { h = i; break }
-          if (h == 0) { for (i = 1; i <= NR; i++) print line[i]; exit 2 }
-          t = h + 1; while (t <= NR && line[t] !~ /^\|/) t++
-          while (t <= NR && line[t] ~ /^\|/) t++
-          for (i = 1; i < t; i++) print line[i]
-          print ENVIRON["AES_ROWS"]
-          for (i = t; i <= NR; i++) print line[i]
-        }' "$1" > "$tmp"; then
-        rm -f "$tmp"; echo "No table under $2 in ${1#"$root"/}." >&2; return 1
+    # The item's record: its title, then a section per kind, each created the first time it is needed.
+    record() {
+      mkdir -p "$root/docs/records"
+      if [[ ! -f "$rec" ]]; then
+        if [[ $lang == es ]]; then printf '# %s — registro\n\nLo que este elemento enseñó sobre el arnés (AES 09). Un archivo por elemento: dos cierres a la vez no se tocan.\n' "$id" > "$rec"
+        else printf '# %s — record\n\nWhat this item taught about the harness (AES 09). One file per item: two closes at once never touch each other.\n' "$id" > "$rec"; fi
       fi
-      mv "$tmp" "$1"
     }
     f_rows=$(rows "$src/findings-pending.md")
     if [[ -n "$f_rows" ]]; then
-      [[ -f "$hf" ]] || { echo "docs/harness-findings.md does not exist." >&2; exit 1; }
-      insert_rows "$hf" '^## (Log|Registro)' "$f_rows"
-      echo "Findings: $(grep -c . <<< "$f_rows") rows → docs/harness-findings.md"
+      record
+      if [[ $lang == es ]]; then printf '\n## Hallazgos\n\n| Fecha y hora | Elemento / fase / rol | Hallazgo | Tipo | Impacto en AES o en el perfil |\n|---|---|---|---|---|\n' >> "$rec"
+      else printf '\n## Findings\n\n| Date and time | Item / phase / role | Finding | Type | Impact on AES or the profile |\n|---|---|---|---|---|\n' >> "$rec"; fi
+      printf '%s\n' "$f_rows" >> "$rec"
+      echo "Findings: $(grep -c . <<< "$f_rows") rows → docs/records/$id.md"
     fi
     x_rows=$(rows "$src/failures-pending.md")
     if [[ -n "$x_rows" ]]; then
-      [[ -f "$ff" ]] || { echo "docs/agent-failure-log.md does not exist." >&2; exit 1; }
-      n=$( { grep -oE '^## FL-[0-9]+' "$ff" || true; } | grep -oE '[0-9]+' | sort -n | tail -n1 || true); n=$((10#${n:-0}))
+      record
+      if [[ $lang == es ]]; then printf '\n## Fallos\n' >> "$rec"; else printf '\n## Failures\n' >> "$rec"; fi
+      # Numbered within the item (FL-<ID>-N): a global number would make two closes at once both take FL-024.
+      n=$( { grep -oE "^## FL-$id-[0-9]+" "$rec" || true; } | grep -oE '[0-9]+$' | sort -n | tail -n1 || true); n=$((10#${n:-0}))
       while IFS= read -r r; do
         IFS='|' read -r _ when agent symptom detected control _ <<< "$r"
         n=$((n + 1)); trim() { sed -E 's/^ +| +$//g' <<< "$1"; }; when=$(trim "$when")
         if [[ $lang == es ]]; then
-          printf '\n## FL-%03d — %s\n- **Agente / harness / modelo:** %s\n- **Tarea / historia:** %s\n- **Síntoma:** %s\n- **Detectado por:** %s\n- **Causa probable:** —\n- **Control propuesto:** %s\n- **Aprobado por / fecha:** —\n- **Verificado en:** —\n' \
-            "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "$control")" >> "$ff"
+          printf '\n## FL-%s-%d — %s\n- **Agente / harness / modelo:** %s\n- **Tarea / historia:** %s\n- **Síntoma:** %s\n- **Detectado por:** %s\n- **Causa probable:** —\n- **Control propuesto:** %s\n- **Aprobado por / fecha:** —\n- **Verificado en:** —\n' \
+            "$id" "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "$control")" >> "$rec"
         else
-          printf '\n## FL-%03d — %s\n- **Agent / harness / model:** %s\n- **Task / story:** %s\n- **Symptom:** %s\n- **Detected by:** %s\n- **Probable cause:** —\n- **Proposed control:** %s\n- **Approved by / date:** —\n- **Verified in:** —\n' \
-            "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "$control")" >> "$ff"
+          printf '\n## FL-%s-%d — %s\n- **Agent / harness / model:** %s\n- **Task / story:** %s\n- **Symptom:** %s\n- **Detected by:** %s\n- **Probable cause:** —\n- **Proposed control:** %s\n- **Approved by / date:** —\n- **Verified in:** —\n' \
+            "$id" "$n" "$(trim "${when%% *}")" "$(trim "$agent")" "$id" "$(trim "$symptom")" "$(trim "$detected")" "$(trim "$control")" >> "$rec"
         fi
       done <<< "$x_rows"
-      echo "Failures: $(grep -c . <<< "$x_rows") entries → docs/agent-failure-log.md (up to FL-$(printf '%03d' "$n"))"
+      echo "Failures: $(grep -c . <<< "$x_rows") entries → docs/records/$id.md (FL-$id-1…$n)"
     fi
     [[ -s "$src/decisions-pending.md" ]] && echo "Decisions pending in ${src#"$main"/}/decisions-pending.md: the orchestrator writes them as D-NN in the item."
     [[ -n "$legacy" && -s "$legacy/decisions-pending.md" ]] && echo "Decisions without an item in .aes/decisions-pending.md: check whether they are this item's."

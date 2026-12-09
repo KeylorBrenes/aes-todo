@@ -7,3 +7,4 @@ src/server/src/http/labels.rs
 src/server/src/http/mod.rs
 src/server/tests/labels.rs
 src/server/tests/common/mod.rs
+src/server/tests/tasks.rs

@@ -20,7 +20,8 @@
 #   item     the item's ID (US-002, BUG-004, ST-001...) or empty
 #   task     the task's ID (only kind=task)
 #   wanted   Playwright tags of the item in progress, without @, separated by |
-#   active   closed items in regression (specs/active-stories.txt in the base), separated by |
+#   active   closed items in regression (a file per item in specs/active/ since 2.10.0, and the lines of the
+#            older specs/active-stories.txt), in the base, separated by |
 #   verify_green  verification commands that must PASS (paths in the base), space-separated
 #   verify_red    this branch's new verification commands that must FAIL (paths in the branch)
 set -euo pipefail
@@ -65,7 +66,9 @@ REG_REF="$BASE"
 [[ "$kind" == "release" || "$kind" == "backmerge" ]] && REG_REF=HEAD
 
 # Closed items (regression).
-active=$( { git show "$REG_REF:specs/active-stories.txt" 2>/dev/null || true; } | clean_list | paste -sd'|')
+active=$( { git show "$REG_REF:specs/active-stories.txt" 2>/dev/null || true
+            git ls-tree --name-only "$REG_REF" specs/active/ 2>/dev/null | sed 's#^specs/active/##' | grep -vE '^\.|README' || true; } \
+          | clean_list | sort -u | paste -sd'|')
 
 # The task's criteria, read from the base (like the surface). With no file: the whole item.
 # With "none" (2.1, 04 §3): a single-layer task that only turns technical tests green; acceptance

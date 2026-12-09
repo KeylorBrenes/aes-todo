@@ -76,8 +76,9 @@ CREATE TABLE label (
 ### Pruebas que la tarea obliga a cambiar
 | Prueba | Por qué cambia / por qué no | En la superficie |
 |---|---|---|
-| `src/server/tests/tasks.rs` y las demás de `tests/` | No cambian | No |
-| `src/server/tests/common/mod.rs` | Solo si hace falta un helper nuevo (por ejemplo, para enviar un cuerpo crudo); los existentes no cambian | Sí |
+| `src/server/tests/tasks.rs` | Sus `signed_in_app` y `error_code` locales pasan a `tests/common/mod.rs` (las usa también `labels.rs`; el guardián rechaza los helpers repetidos). Solo un commit `struct:` que borra las copias y las importa; ninguna aserción cambia (amplía la superficie con aprobación del humano, 2026-12-09) | Sí |
+| Las demás de `tests/` | No cambian | No |
+| `src/server/tests/common/mod.rs` | Recibe `signed_in_app` y `error_code`, y lo que haga falta para las pruebas de etiquetas; los existentes no cambian | Sí |
 
 ### Nivel 1 donde no es obvio
 `name` y `name_key` salen de la misma `LabelName`: nunca se calcula la clave en otro lugar (convención de `CLAUDE.md`: se compara con la misma normalización con que se guardó).

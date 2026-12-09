@@ -23,7 +23,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-003 | Historia | Acceder | Como dueño de la app, quiero cerrar sesión, para que nadie use mi cuenta en un equipo que no es mío | US-002 | 1 | P1 | REL-001 | — | Accepted |
 | US-004 | Historia | Gestionar tareas | Como dueño de la app, quiero crear una tarea con un texto, para no olvidar lo que tengo que hacer | US-002 | 3 | P1 | REL-001 | — | Accepted |
 | US-005 | Historia | Gestionar tareas | Como dueño de la app, quiero ver mis tareas con su fecha de creación, para saber qué tengo pendiente y desde cuándo | US-004 | 2 | P1 | REL-001 | — | Accepted |
-| US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 2 | P1 | REL-001 | — | Draft |
+| US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 3 | P1 | REL-001 | — | Ready |
 | US-007 | Historia | Gestionar tareas | Como dueño de la app, quiero eliminar una tarea, para quitar de mi lista lo que ya no aplica sin perderlo del todo | US-005 | 2 | P1 | REL-001 | — | Draft |
 | US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Ready |
 | US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 3 | P1 | REL-001 | — | Draft |
@@ -55,7 +55,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-004 | Defecto | — | La comprobación de tiempo de la suite de US-001 (`CH-001.verify`) falla a veces en local cuando varios roles corren pruebas a la vez | CH-001 | 1 | P2 | REL-001 | Menor | Accepted |
 | BUG-005 | Defecto | — | Un comentario de documentación de `credentials_match` mide 118 columnas, contra las 100 del resto del código | US-002 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-006 | Defecto | — | Si la base falla al cerrar la sesión, el registro del servidor dice «no se pudo consultar la sesión» | US-003 | 1 | P3 | REL-001 | Menor | Accepted |
-| BUG-007 | Defecto | — | Si la cuenta regresiva llega a 0 con un intento en curso y ese intento falla, el texto oculto «Ya se puede intentar de nuevo.» queda desactualizado | US-025 | 1 | P3 | REL-001 | Menor | Ready |
+| BUG-007 | Defecto | — | Si la cuenta regresiva llega a 0 con un intento en curso y ese intento falla, el texto oculto «Ya se puede intentar de nuevo.» queda desactualizado | US-025 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-008 | Defecto | — | La prueba del redondeo de los segundos de bloqueo falla a veces en la CI, porque depende de que dos consultas ocurran con menos de 200 ms de diferencia | US-002 | 1 | P1 | REL-001 | Media | Accepted |
 | ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Accepted |
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
@@ -81,6 +81,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-021 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.8.1 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-022 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.9.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-023 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.9.2 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
+| CH-024 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.10.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |
