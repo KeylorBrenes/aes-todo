@@ -1,4 +1,0 @@
-src/server/src/store/task.rs
-src/server/src/http/tasks.rs
-src/server/src/http/mod.rs
-src/server/tests/tasks.rs
