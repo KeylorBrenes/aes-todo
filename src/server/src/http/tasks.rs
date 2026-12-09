@@ -17,6 +17,11 @@ pub(crate) struct CreateTaskBody {
     text: String,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct UpdateTaskBody {
+    text: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TaskBody {
@@ -72,6 +77,29 @@ pub(crate) async fn create_task(
     })?;
 
     Ok((StatusCode::CREATED, Json(TaskBody::from(created))))
+}
+
+/// `PATCH /api/tasks/{id}`: cambia el texto de la tarea con las reglas de la creación.
+pub(crate) async fn update_task(
+    _: SignedIn,
+    State(state): State<AppState>,
+    Path(raw): Path<String>,
+    body: Result<Json<UpdateTaskBody>, JsonRejection>,
+) -> Result<Json<TaskBody>, ApiError> {
+    let id = task_id(&raw)?;
+    let Json(body) = body.map_err(|_| ApiError::invalid_body())?;
+    let text = TaskText::parse(&body.text).map_err(text_error)?;
+
+    let updated = task::update(&state.pool, id, &text)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "no se pudo guardar el texto de la tarea");
+            ApiError::database_unavailable("La base de datos no responde")
+        })?;
+
+    updated
+        .map(|task| Json(TaskBody::from(task)))
+        .ok_or_else(task_not_found)
 }
 
 /// `POST /api/tasks/{id}/start`: inicia la tarea con la hora de la base; si ya estaba iniciada,
