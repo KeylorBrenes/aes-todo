@@ -122,13 +122,17 @@ test(
     const text = uniqueText('AC-02 doble clic');
     await enterApp(page, [previous]);
 
-    // La respuesta del POST se retiene hasta que la prueba la suelta.
+    // La respuesta del POST se retiene hasta que la prueba la suelta. Se cuentan los POST de la
+    // pantalla que llegan al interceptor; el de sondeo (cabecera propia) se contesta en el acto.
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let screenPosts = 0;
     await page.route(`**${TASKS_PATH}`, async (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
+      if (route.request().headers()['x-aes-probe']) return route.fulfill({ status: 204 });
+      screenPosts += 1;
       await gate;
       return route.continue();
     });
@@ -139,7 +143,19 @@ test(
     await addButton(page)
       .click({ force: true, timeout: 2_000 })
       .catch(() => undefined);
-    await page.waitForTimeout(300);
+
+    // Sin esperar tiempo real: el sondeo es una petición al mismo interceptor, enviada después de
+    // los dos pulsos. Cuando vuelve, cualquier POST de la pantalla anterior a él ya pasó por el
+    // interceptor y está contado: solo debe haber uno.
+    const probe = await page.evaluate(
+      (path) =>
+        fetch(path, { method: 'POST', headers: { 'x-aes-probe': '1' }, body: '{}' }).then(
+          (response) => response.status,
+        ),
+      TASKS_PATH,
+    );
+    expect(probe).toBe(204);
+    expect(screenPosts, 'la pantalla envió más de una petición para una sola tarea').toBe(1);
     release();
 
     await expect(taskItems(page).first()).toHaveText(text);

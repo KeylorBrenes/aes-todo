@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# CH-015 — La aceptación corre en paralelo, con los puertos de la corrida y sin esperar el reloj real.
+# Estática y corta (queda en la regresión): solo lo que debe seguir siendo cierto.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
+fail=0
+no() { echo "CH-015 NO se cumple: $*"; fail=1; }
+# Código de un archivo, sin comentarios de línea ni de bloque.
+code() { sed -E 's:(^|[[:space:]])//.*$::' "$1" | { grep -vE '^[[:space:]]*(/\*|\*)' || true; }; }
+
+# AC-01 / AC-03: varios workers, en paralelo, y la compilación en el globalSetup.
+cfg=tests/acceptance/playwright.config.ts
+if [[ ! -f "$cfg" ]]; then
+  no "no existe $cfg."
+else
+  workers=$(code "$cfg" | sed -nE 's/^[[:space:]]*workers:[[:space:]]*([0-9]+).*/\1/p' | head -n1)
+  [[ "${workers:-1}" -gt 1 ]] || no "playwright.config.ts no tiene más de un worker (tiene ${workers:-ninguno})."
+  code "$cfg" | grep -Eq 'fullyParallel:[[:space:]]*true' || no "playwright.config.ts no tiene fullyParallel: true."
+  code "$cfg" | grep -Eq '^[[:space:]]*globalSetup:' || no "playwright.config.ts no tiene globalSetup (la compilación, una vez, antes de los workers)."
+fi
+
+# AC-02: ningún puerto fijo; los dos lugares leen AES_PORT_5080; el servidor de las pruebas manuales recibe el suyo.
+for f in $(find tests/acceptance -path '*/node_modules' -prune -o -type f \( -name '*.ts' -o -name '*.js' -o -name '*.mjs' \) -print) src/web/vite.config.ts; do
+  [[ -f "$f" ]] || continue
+  bad=$(code "$f" | sed 's/AES_PORT_5080//g' | grep -nE '(^|[^0-9])5080([^0-9]|$)')
+  if [[ -n "$bad" ]]; then
+    # Una línea con 5080 y con AES_PORT_5080 a la vez es la lectura de la variable con su valor por defecto.
+    while IFS= read -r n; do
+      line=$(code "$f" | sed -n "${n%%:*}p")
+      grep -q 'AES_PORT_5080' <<<"$line" || no "$f escribe 5080 sin leer AES_PORT_5080: ${line//[[:space:]]+/ }"
+    done <<<"$bad"
+  fi
+done
+grep -rqE 'AES_PORT_5080' --include='*.ts' --exclude-dir=node_modules tests/acceptance || no "las pruebas de aceptación no leen AES_PORT_5080."
+code src/web/vite.config.ts | grep -q 'AES_PORT_5080' || no "src/web/vite.config.ts no lee AES_PORT_5080 para el proxy de /api."
+grep -E '^AES_SERVER_ENV=' .claude/aes.env | grep -q '{port:5080}' || no ".claude/aes.env no pasa {port:5080} al servidor en AES_SERVER_ENV."
+
+# AC-04: ninguna espera de tiempo real en las pruebas.
+for f in $(find tests/acceptance/tests tests/acceptance/support tests/acceptance/fixtures -type f -name '*.ts'); do
+  code "$f" | grep -nE 'waitForTimeout\(' | sed "s|^|$f:|" | { grep . && echo "CH-015 NO se cumple: waitForTimeout( en las pruebas de aceptación."; } && fail=1
+done
+for f in $(find src/server/tests -type f -name '*.rs'); do
+  code "$f" | grep -nE '(^|[^A-Za-z_])sleep\(' | sed "s|^|$f:|" | { grep . && echo "CH-015 NO se cumple: sleep( en las pruebas del servidor."; } && fail=1
+done
+
+(( fail == 0 )) && echo "CH-015 OK: workers en paralelo, puertos de la corrida y pruebas sin esperas de tiempo real."
+exit $fail

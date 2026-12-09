@@ -4,14 +4,14 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { BASE_URL, HOST, PORT } from '../support/ports';
 
-export { expect };
+export { expect, BASE_URL };
 
-// Debe coincidir con `BASE_URL` de playwright.config.ts y con el contrato de EN-001.
-export const BASE_URL = 'http://127.0.0.1:5080';
-const HOST = '127.0.0.1';
-const PORT = 5080;
-const STARTUP_TIMEOUT_MS = 200_000;
+// El puerto es el de este worker (support/ports.ts): ningún otro worker lo usa.
+const STARTUP_TIMEOUT_MS = 30_000;
+// Cada cuánto se mira si el servidor ya responde o si el puerto ya quedó libre.
+const POLL_MS = 50;
 
 // Raíz del repositorio: tests/acceptance/fixtures → ../../..
 const repoRoot = resolve(__dirname, '..', '..', '..');
@@ -57,13 +57,11 @@ function tail(text: string, lines = 40): string {
     .join('\n');
 }
 
-// El servidor y la web se compilan una sola vez por corrida (CH-001 AC-01): cada prueba
-// arranca su propio servidor, pero no tiene sentido recompilar en cada una. Cada binario
-// compilado se arranca directamente; `cargo run` volvería a revisar y enlazar en cada prueba.
-let serverBuilt = false;
-function buildServerOnce(): void {
-  if (serverBuilt) return;
-  serverBuilt = true;
+// El servidor y la web se compilan una sola vez por corrida (CH-001 AC-01, CH-015 AC-03), en el
+// `globalSetup` de Playwright y antes de que empiecen los workers: cada prueba arranca su propio
+// servidor, pero no tiene sentido recompilar en cada una ni en cada worker. Cada binario compilado se
+// arranca directamente; `cargo run` volvería a revisar y enlazar en cada prueba.
+export function buildServer(): void {
   const cargo = process.env.CARGO ?? 'cargo';
   try {
     execSync(`${cargo} build --locked --manifest-path ${serverManifest}`, {
@@ -82,10 +80,7 @@ function buildServerOnce(): void {
   }
 }
 
-let webBuilt = false;
-function buildWebOnce(): void {
-  if (webBuilt) return;
-  webBuilt = true;
+export function buildWeb(): void {
   // El contrato solo compila la web si existe: TASK-001 aún no tiene web.
   if (!existsSync(join(repoRoot, 'src', 'web', 'package.json'))) return;
   execSync('npm --prefix src/web run build', { cwd: repoRoot, stdio: 'inherit', shell: true });
@@ -159,7 +154,7 @@ async function waitForPortFree(timeoutMs: number): Promise<void> {
       });
     });
     if (!busy) return;
-    await new Promise((done) => setTimeout(done, 200));
+    await new Promise((done) => setTimeout(done, POLL_MS));
   }
   throw new Error(`El puerto ${PORT} sigue ocupado: la prueba anterior no terminó su servidor.`);
 }
@@ -193,7 +188,7 @@ async function waitForHealth(
     } catch (error) {
       lastError = `GET /api/health → ${(error as Error).message}`;
     }
-    await new Promise((done) => setTimeout(done, 500));
+    await new Promise((done) => setTimeout(done, POLL_MS));
   }
 
   throw new Error(
@@ -211,12 +206,12 @@ async function waitForHealth(
  * implementar), la prueba falla con esa causa.
  */
 export const test = base.extend<AppOptions & { app: AppHandle }>({
+  // La URL de la app es la del servidor de este worker, no la de otro (support/ports.ts).
+  baseURL: [BASE_URL, { option: true }],
   loginLockoutSeconds: [null, { option: true }],
   app: [
     async ({ loginLockoutSeconds }, use) => {
-      buildServerOnce();
-      buildWebOnce();
-      await waitForPortFree(30_000);
+      await waitForPortFree(STARTUP_TIMEOUT_MS);
 
       const tempDir = mkdtempSync(join(tmpdir(), 'aes-todo-'));
       const dbPath = join(tempDir, 'aes-todo.db');

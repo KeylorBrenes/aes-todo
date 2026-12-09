@@ -1,20 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
+import { BASE_URL } from './support/ports';
 
-// Un solo servidor por ejecución: la app (Axum) sirve la web y la API en el mismo origen.
-// Las pruebas de EN-001 comparten ese servidor, pero cada una es independiente en sus datos
-// (ninguna depende de datos creados por otra). Ver fixtures/app.ts.
-export const BASE_URL = 'http://127.0.0.1:5080';
+// Cada prueba arranca su propio servidor (la app, Axum, sirve la web y la API en el mismo origen) con una
+// base nueva, en el puerto de su worker (support/ports.ts). Ver fixtures/app.ts.
+export { BASE_URL };
 
 export default defineConfig({
   testDir: './tests',
   outputDir: './test-results',
-  // Un único worker: todas las pruebas hablan con el mismo servidor en el puerto fijo 5080.
-  fullyParallel: false,
-  workers: 1,
+  // En paralelo (CH-015): 4 workers, uno por CPU de la CI (en local, dos corridas suman 8); `--workers`
+  // lo cambia. Cada worker tiene su propio puerto, y el servidor y la web se compilan antes, una vez.
+  fullyParallel: true,
+  workers: 4,
+  globalSetup: './fixtures/global-setup.ts',
   forbidOnly: !!process.env.CI,
   retries: 0,
-  // Margen para la primera compilación de Rust (el fixture arranca el servidor).
-  timeout: 240_000,
+  // La compilación ya no ocurre en la prueba (globalSetup): solo arranca el binario.
+  timeout: 60_000,
   // En RED la espera se acorta con AES_EXPECT_TIMEOUT (la CI pasa 3000 ms); sin la
   // variable, la espera de las aserciones sigue siendo 15 s (CH-009, AC-04).
   expect: { timeout: Number(process.env.AES_EXPECT_TIMEOUT ?? 15_000) },
