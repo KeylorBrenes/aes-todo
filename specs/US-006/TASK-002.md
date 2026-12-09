@@ -41,28 +41,29 @@ Sin dependencias nuevas.
 | `taskRules.ts`, `normalizeTaskText(text: string): string` | Nueva | La normalización del servidor (`TaskText::parse`): `\r\n` y `\r` → `\n`, sin blancos Unicode (`\p{White_Space}`) en los extremos |
 | `taskRules.ts`, `checkTaskText` | Existente | Pasa a medir sobre `normalizeTaskText(text)` en vez de `text.trim()`. Misma firma |
 | `api/updateTask.ts`, `updateTask(id: number, text: string): Promise<UpdateTaskResult>` | Nueva | `PATCH /api/tasks/{id}` con `{"text"}` tal como se escribió. 200 con `isTask` → `{kind:'saved', task}`; 401 → `{kind:'unauthorized'}`; cualquier otra cosa (400, 404, 503, red, cuerpo inesperado o no JSON) → `{kind:'failed'}`. Igual que `addTask` |
-| `TaskItem.tsx`, `TaskItem` | Nueva | Una tarea de la lista, en vista o en edición |
+| `TaskItem.tsx`, `TaskItem` | Existente (US-008) | Una tarjeta de tarea: suma la edición del texto a lo que ya tiene (texto, fechas, «Iniciar»)
 | `TaskPanel.tsx` | Existente | Pinta cada tarea con `TaskItem`, reemplaza en la lista la tarea guardada (por `id`, mismo lugar) y tiene la región que anuncia «Tarea guardada» |
 | `App.tsx` | Existente | Guarda lo escrito en edición por `id` (`edits`), como `draft`; «Cerrar sesión» lo vacía, un 401 no |
 | `i18n/es/tasks.ts` | Existente | Los textos nuevos (abajo) |
 | `styles/tasks.css` | Existente | La fila de acciones de la tarjeta y el campo en edición |
-| `test/responses.ts` | Existente | `savedTask(id, text, createdAt?)`: un 200 con la tarea, como `createdTask` |
+| `test/responses.ts` | Existente | `savedTask(id, text, …)`: un 200 con `apiTask(…)` (con `startedAt`, de US-008), como `startedTask` |
 
 **Estado de edición = presencia en `edits`.** `App` tiene `const [edits, setEdits] = useState<ReadonlyMap<number, string>>(new Map())` y lo pasa a `TaskPanel` con `onEditChange(id: number, text: string | null)` (`null` quita la entrada). Una tarea está en edición si y solo si `edits.has(task.id)`; el valor es lo escrito. Así, cuando `TaskPanel` se desmonta por un 401 y vuelve a montarse al entrar, las tareas que estaban en edición se ven en edición con lo escrito (D-02). `signOutDone` hace `setEdits(new Map())` junto a `setDraft('')`. Una entrada cuya tarea ya no está en la lista no se muestra y no molesta.
 
-**`TaskItem`**, props: `task: Task`, `edit: string | undefined`, `onEditChange(text: string | null)`, `onSaveStart()`, `onSaved(task: Task)`, `onSessionLost()`. Estado local: `error: TaskTextError | null`, `failed: boolean`, `sending: boolean`; refs: `fieldRef`, `editButtonRef`, `submitting` (ignora un segundo envío, como `NewTaskForm`) y `focusTarget: 'field' | 'edit' | null` (ref de origen del foco).
-- **Vista** (`edit === undefined`): `<p className="task-text">`, `<time className="task-meta">` (sin cambios de US-005) y, en `<div className="task-actions">`, `<button type="button" className="secondary-button" ref={editButtonRef}>Editar</button>`. Pulsarlo: `focusTarget = 'field'`, `onEditChange(task.text)`.
-- **Edición** (`edit !== undefined`): un `<form noValidate className="task-edit">` con `<label htmlFor="task-edit-{id}" className="visually-hidden">Texto de la tarea</label>`, `<textarea id="task-edit-{id}" rows={3} value={edit} readOnly={sending}>` con `aria-invalid`/`aria-describedby="task-edit-{id}-error"` solo con error; el error en `<p id=… className="field-error">`; la `<time>`; en `.task-actions`, `<button type="submit" className="action-button">Guardar</button>` y `<button type="button" className="secondary-button">Cancelar</button>`; y, si `failed`, `<p role="alert" className="notice-text">No se pudo guardar la tarea. Intentar de nuevo.</p>` después de los botones (el `alert` no contiene controles).
-- **Guardar** (submit): si `submitting`, nada. Limpiar `error` y `failed`. `checkTaskText(edit)` ≠ `null` → `error`, foco al campo, sin llamada. `normalizeTaskText(edit) === task.text` → `focusTarget = 'edit'`, `onEditChange(null)`, sin llamada. Si no: `onSaveStart()`, `sending`, `updateTask(task.id, edit)`. `saved` → `onSaved(result.task)`, `focusTarget = 'edit'`, `onEditChange(null)`; `unauthorized` → `onSessionLost()` (la entrada de `edits` se queda); `failed` → `failed = true`, el foco no se mueve (sigue en «Guardar»).
-- **Cancelar** o **Escape** en el campo (`onKeyDown`, `event.key === 'Escape'`, con `preventDefault`): si `submitting`, nada. Si no, limpiar `error` y `failed`, `focusTarget = 'edit'`, `onEditChange(null)`.
-- **Foco**: un `useEffect` sobre `edit === undefined` que, si `focusTarget` es `'field'` y hay campo, lo enfoca; si es `'edit'` y hay botón, lo enfoca; y deja `focusTarget = null`. Sin `focusTarget` (la carga, el remontaje tras volver a entrar) no se mueve nada.
+**`TaskItem`** (de US-008: lo que ya hace, «Iniciar», su aviso y su foco, no cambia). Props nuevas: `edit: string | undefined`, `onEditChange(text: string | null)`, `onSaveStart()`, `onSaved(task: Task)`; `onSessionLost` ya existe. Estado local nuevo: `error: TaskTextError | null`, `saveFailed: boolean`, `sending: boolean`; refs: `fieldRef`, `editButtonRef` y `submitting` (ignora un segundo envío, como `NewTaskForm`). El ref `active` de US-008 (desmontada) vale también para el guardado.
+- **Vista** (`edit === undefined`): `.task-body` como hoy (texto y fechas). En la columna de acciones, un `<div className="task-actions">` con el «Iniciar» de US-008 (si la tarea no está iniciada, sin cambios) y `<button type="button" className="secondary-button" ref={editButtonRef}>Editar</button>` (nombre accesible exacto «Editar», el del contrato). Pulsarlo: `flushSync(() => onEditChange(task.text))` y después `fieldRef.current?.focus()`.
+- **Edición** (`edit !== undefined`): en lugar de `<p className="task-text">`, dentro de `.task-body`, un `<form noValidate className="task-edit">` con `<label htmlFor="task-edit-{id}" className="visually-hidden">Texto de la tarea</label>`, `<textarea id="task-edit-{id}" rows={3} value={edit} readOnly={sending}>` con `aria-invalid`/`aria-describedby="task-edit-{id}-error"` solo con error, el error en `<p id=… className="field-error">` y un `<div className="task-edit-actions">` con `<button type="submit" className="action-button">Guardar</button>` y `<button type="button" className="secondary-button">Cancelar</button>`. Las fechas siguen debajo, como en la vista. En la columna de acciones queda solo «Iniciar» (si corresponde); «Editar» no se muestra. Si `saveFailed`, `<p role="alert" className="task-alert">No se pudo guardar la tarea. Intentar de nuevo.</p>`, hermano del aviso de US-008 (el `alert` no contiene controles).
+- **Guardar** (submit): si `submitting`, nada. Limpiar `error` y `saveFailed`. `checkTaskText(edit)` ≠ `null` → `error`, foco al campo, sin llamada. `normalizeTaskText(edit) === task.text` → cerrar (abajo), sin llamada. Si no: `onSaveStart()`, `sending`, `updateTask(task.id, edit)`; si `!active.current` al volver, nada más. `saved` → `flushSync(() => { onSaved(result.task); onEditChange(null); })` y foco a «Editar»; `unauthorized` → `onSessionLost()` (la entrada de `edits` se queda); `failed` → `saveFailed = true`, el foco no se mueve (sigue en «Guardar»).
+- **Cancelar** o **Escape** en el campo (`onKeyDown`, `event.key === 'Escape'`, con `preventDefault`): si `submitting`, nada. Si no, cerrar.
+- **Cerrar**: limpiar `error` y `saveFailed`, `flushSync(() => onEditChange(null))` y `editButtonRef.current?.focus()`.
+- **Foco**: siempre en el manejador, con `flushSync`, como el «Iniciar» de US-008 (el control nuevo nace en el mismo render que desmonta el anterior). Sin `useEffect` de foco: al cargar la lista o al remontarla tras volver a entrar, nada se mueve.
 
 **`TaskPanel`**: props nuevas `edits` y `onEditChange(id, text | null)`. `showSaved(task)` reemplaza la tarea con el mismo `id` en su posición. Estado `saved: boolean` para `<p aria-live="polite" className="visually-hidden">{saved ? 'Tarea guardada' : ''}</p>`, montado siempre (después de la lista, fuera de ella); `onSaveStart` lo pone en `false` y `onSaved` en `true`, para que dos guardados seguidos se anuncien.
 
 **Textos** (`tasksTexts`, claves que no existen en otros catálogos): `editTask: 'Editar'`, `editTaskLabel: 'Texto de la tarea'`, `saveTask: 'Guardar'`, `cancelEdit: 'Cancelar'`, `saveTaskFailed: 'No se pudo guardar la tarea. Intentar de nuevo.'`, `taskSaved: 'Tarea guardada'`. Los errores de regla reutilizan `taskRequired` y `taskTooLong`.
 
 ### Patrón (nivel 2)
-- **Componente `TaskItem`** — razón presente: cada tarea tiene ahora su propio estado (error, fallo, envío, foco) y varias pueden estar en edición a la vez (D-03). US-007 a US-009 suman sus acciones aquí.
+- **Ninguno nuevo.** `TaskItem` ya existe (US-008) y es donde el catálogo espera las acciones de la tarjeta; la edición se suma ahí.
 - **Lo escrito en edición en `App`**, mismo patrón que `draft` de US-004 (D-02).
 
 ### Lo que no se hace
@@ -77,19 +78,21 @@ Sin dependencias nuevas.
 - Sin cambiar `NewTaskForm.tsx`.
 
 ### Estilos
-- `.task-actions`: `display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px`. Los botones usan las clases existentes; a 360 px se parten en líneas, nunca desplazamiento horizontal.
+- `.task-actions`: `display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px`, en la columna de acciones de `.task-item` (US-008); a 480 px o menos, `justify-content: flex-start`, como `.task-action`. Su `justify-self` pasa al contenedor.
+- `.task-edit-actions`: `display: flex; flex-wrap: wrap; gap: 8px`. Los botones usan las clases existentes; a 360 px se parten en líneas, nunca desplazamiento horizontal.
 - `.task-edit`: rejilla de una columna `minmax(0, 1fr)` con `gap: 8px`. El `textarea` toma el estilo de los campos existentes (el mismo que «Nueva tarea»), `width: 100%`, `min-width: 0`, `resize: vertical`.
 - Ningún anillo de foco propio (regla global `:focus-visible`).
 
 ### Pruebas que la tarea obliga a cambiar
 | Prueba | Por qué cambia / por qué no | En la superficie |
 |---|---|---|
+| `src/web/src/TaskItem.test.tsx` | De US-008: sus `render(<TaskItem …/>)` necesitan las props nuevas (`edit` `undefined`); sus casos de «Iniciar» siguen valiendo sin cambiar lo que comprueban. Los casos nuevos de la edición van aquí | Sí |
 | `src/web/src/TaskPanel.test.tsx` | Todos los `render(<TaskPanel …/>)` necesitan `edits` y `onEditChange`; `items()` ya compara `.task-text`. Casos nuevos de reemplazo y anuncio | Sí |
 | `src/web/src/App.test.tsx` | Los casos de tareas siguen valiendo; casos nuevos: lo escrito sobrevive al 401 y «Cerrar sesión» lo descarta | Sí |
 | `src/web/src/taskRules.test.ts` | Casos de `normalizeTaskText` y de `checkTaskText` con U+FEFF y U+0085 | Sí |
 | `src/web/src/NewTaskForm.test.tsx` | No cambia: sus blancos (espacio, tabulador, saltos) siguen siendo `required` | No |
 | `src/web/src/i18n/es.test.ts` | No cambia: comprueba que ninguna clave se repita, y las nuevas no se repiten | No |
-| `tests/acceptance/tests/us-004.spec.ts`, `us-005.spec.ts` | QA las deja neutrales en el PR de la historia si hace falta | No (protegidas) |
+| `tests/acceptance/tests/us-004.spec.ts`, `us-005.spec.ts`, `us-008.spec.ts` | La tarjeta suma «Editar»: `readItems` ya quita los botones de la lectura; la regresión de esas historias debe seguir verde con la columna de acciones nueva | No (protegidas) |
 
 ### Nivel 1 donde no es obvio
 Solo `updateTask.ts` conoce la URL y la forma de la respuesta. `normalizeTaskText` es la única copia en la web de la normalización de `TaskText::parse`: la comparación «sin cambios» usa **esa** función contra `task.text`, que el servidor guardó con la misma regla. `\p{White_Space}` es la propiedad que usa `char::is_whitespace` de Rust; `String.prototype.trim` no lo es (difiere en U+FEFF y U+0085).
@@ -114,12 +117,12 @@ Solo `updateTask.ts` conoce la URL y la forma de la respuesta. `normalizeTaskTex
 ### Casos que cubren las pruebas técnicas
 - **`normalizeTaskText`** (propiedades, con muestras generadas o fijas): es idempotente (`n(n(x)) === n(x)`); el resultado no empieza ni termina con un carácter `\p{White_Space}` ni contiene `\r`; para cada punto de código de U+0000 a U+FFFF sin sustitutos, `n(c) === ''` si y solo si `c` es `\p{White_Space}` (la misma propiedad que `para_cada_caracter_de_unicode_vale_si_y_solo_si_no_es_blanco` del servidor). Ejemplos, en notación de escape: `"uno\r\ndos\rtres"` → `"uno\ndos\ntres"`; `" hola\u3000"` → `"hola"`; `"\uFEFF"` no cambia; `"\u0085a"` → `"a"`.
 - **`checkTaskText`:** con U+FEFF solo, `null` (el servidor lo acepta); con U+0085 solo, `required`; los casos existentes siguen igual.
-- **`TaskItem`:** cada fila de la tabla anterior, con foco y textos; dos guardados seguidos; Escape y «Cancelar» no hacen nada mientras se envía; un segundo «Guardar» durante el envío no repite la llamada; el campo `readOnly` durante el envío; el valor inicial es el texto guardado.
+- **`TaskItem`:** cada fila de la tabla anterior, con foco y textos; dos guardados seguidos; Escape y «Cancelar» no hacen nada mientras se envía; un segundo «Guardar» durante el envío no repite la llamada; el campo `readOnly` durante el envío; el valor inicial es el texto guardado; «Iniciar» y su aviso funcionan igual en una tarea en edición, y el aviso de guardar y el de iniciar conviven; una tarea iniciada también se edita y conserva su línea «Iniciada el …».
 - **`TaskPanel`:** la tarea guardada reemplaza a la de la lista en el mismo lugar y las demás no cambian; dos tareas en edición a la vez son independientes (AC-07); el anuncio.
 - **`App`:** con un 401 al guardar, «Iniciar sesión»; al volver a entrar, la tarea sigue en edición con lo escrito; «Cerrar sesión» y volver a entrar → sin edición.
 
 ### ¿Cambia el catálogo de diseño?
-Sí, al cierre: `TaskItem` (la tarjeta con acciones), el estado de edición como entradas de `edits` en `App`, `normalizeTaskText` como única normalización del texto en la web, y la región de «Tarea guardada» en `TaskPanel`.
+Sí, al cierre: la columna `.task-actions` de `TaskItem` con varias acciones, el estado de edición como entradas de `edits` en `App`, `normalizeTaskText` como única normalización del texto en la web, y la región de «Tarea guardada» en `TaskPanel`.
 
 ## Commit plan
 1. `fix:` `normalizeTaskText` y `checkTaskText` sobre ella, con sus pruebas.
