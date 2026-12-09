@@ -4,13 +4,16 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startTask, type StartTaskResult } from './api/startTask';
 import type { Task } from './api/task';
+import { updateTask, type UpdateTaskResult } from './api/updateTask';
 import { TaskItem } from './TaskItem';
 import { texts } from './i18n/es';
 import { apiTask, START_DATE } from './test/responses';
 
 vi.mock('./api/startTask', () => ({ startTask: vi.fn() }));
+vi.mock('./api/updateTask', () => ({ updateTask: vi.fn() }));
 
 const startTaskMock = vi.mocked(startTask);
+const updateTaskMock = vi.mocked(updateTask);
 
 afterEach(() => {
   cleanup();
@@ -34,21 +37,51 @@ const startedResult = (id: number, text: string): StartTaskResult => ({
   task: apiTask(id, text, undefined, START_DATE),
 });
 
-function Host({ initial, onSessionLost }: { initial: Task; onSessionLost: () => void }) {
+type HostProps = {
+  initial: Task;
+  initialEdit?: string;
+  onSessionLost: () => void;
+  onSaveStart?: () => void;
+  onSaved?: (task: Task) => void;
+};
+
+function Host({ initial, initialEdit, onSessionLost, onSaveStart, onSaved }: HostProps) {
   const [task, setTask] = useState(initial);
+  const [edit, setEdit] = useState<string | undefined>(initialEdit);
 
   return (
     <ul>
-      <TaskItem task={task} onStarted={setTask} onSessionLost={onSessionLost} />
+      <TaskItem
+        task={task}
+        edit={edit}
+        onEditChange={(text) => setEdit(text ?? undefined)}
+        onSaveStart={onSaveStart ?? (() => undefined)}
+        onSaved={(saved) => {
+          onSaved?.(saved);
+          setTask(saved);
+        }}
+        onStarted={setTask}
+        onSessionLost={onSessionLost}
+      />
     </ul>
   );
 }
 
-function renderItem(initial: Task = apiTask(1, 'comprar pan')) {
+function renderItem(initial: Task = apiTask(1, 'comprar pan'), initialEdit?: string) {
   const onSessionLost = vi.fn();
-  const view = render(<Host initial={initial} onSessionLost={onSessionLost} />);
+  const onSaveStart = vi.fn();
+  const onSaved = vi.fn();
+  const view = render(
+    <Host
+      initial={initial}
+      initialEdit={initialEdit}
+      onSessionLost={onSessionLost}
+      onSaveStart={onSaveStart}
+      onSaved={onSaved}
+    />,
+  );
 
-  return { onSessionLost, ...view };
+  return { onSessionLost, onSaveStart, onSaved, ...view };
 }
 
 const button = (text = 'comprar pan') => screen.getByRole('button', { name: `Iniciar: ${text}` });
@@ -60,7 +93,7 @@ describe('TaskItem', () => {
 
     expect(button()).toHaveTextContent(texts.startTask);
     expect(button()).toHaveAttribute('type', 'button');
-    expect(button()).toHaveClass('secondary-button', 'task-action');
+    expect(button()).toHaveClass('secondary-button');
     expect(button()).not.toHaveAttribute('aria-disabled');
     expect(startedLine()).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -117,7 +150,7 @@ describe('TaskItem', () => {
     expect(line).toHaveAttribute('tabindex', '-1');
     expect(line).toHaveClass('task-meta');
     expect(line).toHaveFocus();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(line.textContent).toMatch(/^Iniciada el \d{1,2} [a-z]{3,4} \d{4}, \d{2}:\d{2}$/);
   });
@@ -140,7 +173,7 @@ describe('TaskItem', () => {
     renderItem(apiTask(1, 'comprar pan', undefined, START_DATE));
 
     expect(startedLine()).toHaveTextContent(texts.taskStarted(START_DATE));
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
     expect(startedLine()).not.toHaveFocus();
   });
 
@@ -207,6 +240,10 @@ describe('TaskItem', () => {
       <ul>
         <TaskItem
           task={apiTask(1, 'comprar pan')}
+          edit={undefined}
+          onEditChange={vi.fn()}
+          onSaveStart={vi.fn()}
+          onSaved={vi.fn()}
           onStarted={onStarted}
           onSessionLost={onSessionLost}
         />
@@ -245,5 +282,397 @@ describe('TaskItem', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(button('otra')).toBeInTheDocument();
     expect(startTaskMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** Un guardado que el test termina cuando quiere. */
+function pendingSave() {
+  let finish: (result: UpdateTaskResult) => void = () => undefined;
+  updateTaskMock.mockReturnValueOnce(
+    new Promise<UpdateTaskResult>((resolve) => {
+      finish = resolve;
+    }),
+  );
+
+  return (result: UpdateTaskResult) => finish(result);
+}
+
+const savedResult = (
+  id: number,
+  text: string,
+  startedAt: string | null = null,
+): UpdateTaskResult => ({
+  kind: 'saved',
+  task: apiTask(id, text, undefined, startedAt),
+});
+
+const editButton = () => screen.getByRole('button', { name: texts.editTask });
+const field = () => screen.getByRole('textbox', { name: texts.editTaskLabel });
+const saveButton = () => screen.getByRole('button', { name: texts.saveTask });
+const cancelButton = () => screen.getByRole('button', { name: texts.cancelEdit });
+const queryField = () => screen.queryByRole('textbox');
+
+describe('TaskItem: editar el texto', () => {
+  it('en la vista muestra «Editar» junto a «Iniciar», sin campo ni botones de edición', () => {
+    renderItem();
+
+    expect(editButton()).toHaveAttribute('type', 'button');
+    expect(editButton()).toHaveClass('secondary-button');
+    expect(editButton().parentElement).toHaveClass('task-actions');
+    expect(button().parentElement).toBe(editButton().parentElement);
+    expect(queryField()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: texts.saveTask })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: texts.cancelEdit })).not.toBeInTheDocument();
+    expect(screen.getByText('comprar pan')).toHaveClass('task-text');
+  });
+
+  it('«Editar» abre el campo con el texto guardado, lo enfoca y quita «Editar»', async () => {
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'uno\ndos'));
+
+    await user.click(editButton());
+
+    expect(field()).toHaveValue('uno\ndos');
+    expect(field()).toHaveFocus();
+    expect(field()).not.toHaveAttribute('readonly');
+    expect(field()).not.toHaveAttribute('aria-invalid');
+    expect(field()).not.toHaveAttribute('aria-describedby');
+    expect(field().closest('form')).toHaveAttribute('novalidate');
+    expect(saveButton()).toHaveAttribute('type', 'submit');
+    expect(saveButton()).toHaveClass('action-button');
+    expect(cancelButton()).toHaveAttribute('type', 'button');
+    expect(cancelButton()).toHaveClass('secondary-button');
+    expect(screen.queryByRole('button', { name: texts.editTask })).not.toBeInTheDocument();
+    expect(document.querySelector('.task-text')).toBeNull();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(/^Creada el/)).toBeInTheDocument();
+  });
+
+  it('lo que se escribe queda en el campo', async () => {
+    const user = userEvent.setup();
+    renderItem();
+    await user.click(editButton());
+
+    await user.type(field(), ' y más');
+
+    expect(field()).toHaveValue('comprar pan y más');
+  });
+
+  it('una tarea que llega en edición muestra lo escrito y no mueve el foco', () => {
+    renderItem(apiTask(1, 'comprar pan'), 'a medias');
+
+    expect(field()).toHaveValue('a medias');
+    expect(field()).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('«Iniciar» sigue disponible mientras la tarea está en edición y «Editar» no se muestra', () => {
+    renderItem(apiTask(1, 'comprar pan'), 'a medias');
+
+    expect(button()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: texts.editTask })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['vacío', '', texts.taskRequired],
+    ['de solo blancos', ' \n\t ', texts.taskRequired],
+    ['de más de 500 caracteres', 'a'.repeat(501), texts.taskTooLong],
+  ])(
+    '«Guardar» con un texto %s explica el error en el campo, sin llamada ni región viva',
+    async (_name, text, message) => {
+      const user = userEvent.setup();
+      const { onSaveStart } = renderItem(apiTask(1, 'comprar pan'), text);
+
+      await user.click(saveButton());
+
+      expect(field()).toHaveAttribute('aria-invalid', 'true');
+      expect(field()).toHaveAccessibleDescription(message);
+      expect(screen.getByText(message)).toHaveClass('field-error');
+      expect(field()).toHaveFocus();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(updateTaskMock).not.toHaveBeenCalled();
+      expect(onSaveStart).not.toHaveBeenCalled();
+    },
+  );
+
+  it('el error de regla se quita al volver a guardar con un texto válido', async () => {
+    updateTaskMock.mockResolvedValueOnce(savedResult(1, 'nuevo'));
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), '');
+    await user.click(saveButton());
+    await user.type(field(), 'nuevo');
+
+    await user.click(saveButton());
+
+    await screen.findByText('nuevo');
+    expect(screen.queryByText(texts.taskRequired)).not.toBeInTheDocument();
+  });
+
+  it.each(['comprar pan', '  comprar pan \r\n', '\ncomprar pan\u3000'])(
+    '«Guardar» sin cambios (%j) cierra la edición sin llamada y enfoca «Editar»',
+    async (text) => {
+      const user = userEvent.setup();
+      const { onSaveStart, onSaved } = renderItem(apiTask(1, 'comprar pan'), text);
+
+      await user.click(saveButton());
+
+      expect(queryField()).not.toBeInTheDocument();
+      expect(editButton()).toHaveFocus();
+      expect(screen.getByText('comprar pan')).toHaveClass('task-text');
+      expect(updateTaskMock).not.toHaveBeenCalled();
+      expect(onSaveStart).not.toHaveBeenCalled();
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    },
+  );
+
+  it('«Guardar» envía el texto tal como se escribió y, con éxito, muestra el guardado y enfoca «Editar»', async () => {
+    updateTaskMock.mockResolvedValueOnce(savedResult(5, 'nuevo texto'));
+    const user = userEvent.setup();
+    const { onSaveStart, onSaved } = renderItem(apiTask(5, 'comprar pan'));
+    await user.click(editButton());
+    await user.clear(field());
+    await user.type(field(), '  nuevo texto ');
+
+    await user.click(saveButton());
+
+    expect(await screen.findByText('nuevo texto')).toHaveClass('task-text');
+    expect(updateTaskMock).toHaveBeenCalledExactlyOnceWith(5, '  nuevo texto ');
+    expect(onSaveStart).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(apiTask(5, 'nuevo texto'));
+    expect(queryField()).not.toBeInTheDocument();
+    expect(editButton()).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('mientras guarda el campo es de solo lectura, «Guardar» conserva el foco y un segundo envío no repite la llamada', async () => {
+    pendingSave();
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), 'otro texto');
+
+    await user.click(saveButton());
+    await user.click(saveButton());
+    await user.keyboard('{Enter}');
+
+    expect(field()).toHaveAttribute('readonly');
+    expect(saveButton()).not.toBeDisabled();
+    expect(saveButton()).toHaveFocus();
+    expect(updateTaskMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('mientras guarda, «Cancelar» y Escape no hacen nada', async () => {
+    const finish = pendingSave();
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), 'otro texto');
+    await user.click(saveButton());
+
+    await user.click(cancelButton());
+    field().focus();
+    await user.keyboard('{Escape}');
+
+    expect(field()).toHaveValue('otro texto');
+    finish(savedResult(1, 'otro texto'));
+    await waitFor(() => expect(queryField()).not.toBeInTheDocument());
+    expect(screen.getByText('otro texto')).toHaveClass('task-text');
+  });
+
+  it('un fallo avisa dentro de la tarjeta, conserva lo escrito y deja el foco en «Guardar»', async () => {
+    updateTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    const { onSaved } = renderItem(apiTask(1, 'comprar pan'), 'otro texto');
+
+    await user.click(saveButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(texts.saveTaskFailed);
+    expect(alert).toHaveClass('task-alert');
+    expect(alert.closest('li')).toBe(screen.getByRole('listitem'));
+    expect(alert.querySelector('button')).toBeNull();
+    expect(field()).toHaveValue('otro texto');
+    expect(field()).not.toHaveAttribute('readonly');
+    expect(saveButton()).toHaveFocus();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('al volver a guardar tras un fallo quita el aviso al empezar y termina con éxito', async () => {
+    updateTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const finish = pendingSave();
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), 'otro texto');
+    await user.click(saveButton());
+    await screen.findByRole('alert');
+
+    await user.click(saveButton());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    finish(savedResult(1, 'otro texto'));
+    await waitFor(() => expect(queryField()).not.toBeInTheDocument());
+    expect(screen.getByText('otro texto')).toHaveClass('task-text');
+    expect(editButton()).toHaveFocus();
+  });
+
+  it('un 401 avisa de la sesión perdida y no pierde lo escrito ni muestra aviso', async () => {
+    updateTaskMock.mockResolvedValueOnce({ kind: 'unauthorized' });
+    const user = userEvent.setup();
+    const { onSessionLost, onSaved } = renderItem(apiTask(1, 'comprar pan'), 'otro texto');
+
+    await user.click(saveButton());
+
+    await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    expect(field()).toHaveValue('otro texto');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('si la tarea desaparece mientras guarda, el resultado no cambia nada', async () => {
+    const finish = pendingSave();
+    const onSaved = vi.fn();
+    const onEditChange = vi.fn();
+    const onSessionLost = vi.fn();
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <ul>
+        <TaskItem
+          task={apiTask(1, 'comprar pan')}
+          edit="otro texto"
+          onEditChange={onEditChange}
+          onSaveStart={vi.fn()}
+          onSaved={onSaved}
+          onStarted={vi.fn()}
+          onSessionLost={onSessionLost}
+        />
+      </ul>,
+    );
+    await user.click(saveButton());
+
+    unmount();
+    finish(savedResult(1, 'otro texto'));
+    await Promise.resolve();
+
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onEditChange).not.toHaveBeenCalled();
+    expect(onSessionLost).not.toHaveBeenCalled();
+  });
+
+  it('«Cancelar» descarta lo escrito, enfoca «Editar» y no llama al servidor', async () => {
+    const user = userEvent.setup();
+    renderItem();
+    await user.click(editButton());
+    await user.type(field(), ' de más');
+
+    await user.click(cancelButton());
+
+    expect(queryField()).not.toBeInTheDocument();
+    expect(editButton()).toHaveFocus();
+    expect(screen.getByText('comprar pan')).toHaveClass('task-text');
+    expect(updateTaskMock).not.toHaveBeenCalled();
+    await user.click(editButton());
+    expect(field()).toHaveValue('comprar pan');
+  });
+
+  it('Escape en el campo cancela igual que «Cancelar»', async () => {
+    const user = userEvent.setup();
+    renderItem();
+    await user.click(editButton());
+    await user.type(field(), ' de más');
+
+    await user.keyboard('{Escape}');
+
+    expect(queryField()).not.toBeInTheDocument();
+    expect(editButton()).toHaveFocus();
+    expect(screen.getByText('comprar pan')).toHaveClass('task-text');
+    expect(updateTaskMock).not.toHaveBeenCalled();
+  });
+
+  it('cancelar tras un fallo o un error de regla quita el aviso y el error', async () => {
+    updateTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), 'otro texto');
+    await user.click(saveButton());
+    await screen.findByRole('alert');
+
+    await user.click(cancelButton());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(editButton());
+    await user.clear(field());
+    await user.click(saveButton());
+    expect(screen.getByText(texts.taskRequired)).toBeInTheDocument();
+    await user.click(cancelButton());
+    expect(screen.queryByText(texts.taskRequired)).not.toBeInTheDocument();
+    await user.click(editButton());
+    expect(field()).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('dos guardados seguidos funcionan cada uno con su llamada', async () => {
+    updateTaskMock
+      .mockResolvedValueOnce(savedResult(1, 'segundo'))
+      .mockResolvedValueOnce(savedResult(1, 'tercero'));
+    const user = userEvent.setup();
+    const { onSaveStart, onSaved } = renderItem();
+    await user.click(editButton());
+    await user.clear(field());
+    await user.type(field(), 'segundo');
+    await user.click(saveButton());
+    await screen.findByText('segundo');
+
+    await user.click(editButton());
+    expect(field()).toHaveValue('segundo');
+    await user.clear(field());
+    await user.type(field(), 'tercero');
+    await user.click(saveButton());
+
+    expect(await screen.findByText('tercero')).toHaveClass('task-text');
+    expect(updateTaskMock.mock.calls).toEqual([
+      [1, 'segundo'],
+      [1, 'tercero'],
+    ]);
+    expect(onSaveStart).toHaveBeenCalledTimes(2);
+    expect(onSaved).toHaveBeenCalledTimes(2);
+  });
+
+  it('«Iniciar» funciona igual en una tarea en edición y no pierde lo escrito', async () => {
+    startTaskMock.mockResolvedValueOnce(startedResult(1, 'comprar pan'));
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), 'a medias');
+
+    await user.click(button());
+
+    const line = await screen.findByText(texts.taskStarted(START_DATE));
+    expect(line).toHaveFocus();
+    expect(field()).toHaveValue('a medias');
+  });
+
+  it('el aviso de iniciar y el de guardar conviven en la misma tarjeta', async () => {
+    startTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    updateTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), 'otro texto');
+
+    await user.click(button());
+    await user.click(saveButton());
+
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    expect(screen.getByText(texts.startTaskFailed)).toBeInTheDocument();
+    expect(screen.getByText(texts.saveTaskFailed)).toBeInTheDocument();
+  });
+
+  it('una tarea iniciada también se edita y conserva su línea «Iniciada el …»', async () => {
+    updateTaskMock.mockResolvedValueOnce(savedResult(1, 'nuevo', START_DATE));
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan', undefined, START_DATE));
+    await user.click(editButton());
+    expect(startedLine()).toHaveTextContent(texts.taskStarted(START_DATE));
+    expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
+    expect(document.querySelector('.task-actions')).toBeNull();
+    await user.clear(field());
+    await user.type(field(), 'nuevo');
+
+    await user.click(saveButton());
+
+    expect(await screen.findByText('nuevo')).toHaveClass('task-text');
+    expect(startedLine()).toHaveTextContent(texts.taskStarted(START_DATE));
+    expect(editButton()).toHaveFocus();
   });
 });

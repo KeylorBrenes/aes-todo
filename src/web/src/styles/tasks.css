@@ -45,8 +45,26 @@
   gap: 4px;
 }
 
-.task-action {
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   justify-self: end;
+  gap: 8px;
+}
+
+.task-edit {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.task-edit textarea {
+  min-width: 0;
+}
+
+.task-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .task-alert {
@@ -63,7 +81,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .task-action {
+  .task-actions {
+    justify-content: flex-start;
     justify-self: start;
   }
 }
