@@ -29,7 +29,7 @@ Dentro de cada `listitem` de la lista «Tareas»:
 | En edición | En lugar del texto, un campo de varias líneas con nombre accesible «Texto de la tarea» y el texto guardado como valor inicial; botones «Guardar» y «Cancelar». La línea `<time>` sigue visible |
 | Errores de regla | Los textos de US-004 («Escribir el texto de la tarea.», «El texto de la tarea no puede pasar de 500 caracteres.») como descripción del campo (`aria-describedby`, `aria-invalid`), sin llamar a la API; el foco vuelve al campo |
 | Fallo al guardar | Un `role="alert"` dentro del `listitem` con «No se pudo guardar la tarea. Intentar de nuevo.»; el campo sigue con lo escrito. Al volver a guardar, el aviso desaparece |
-| Éxito | Vuelve la vista con el texto de la respuesta del 200; «Tarea guardada» en una región `aria-live="polite"` oculta, sin `role` (sigue habiendo un solo `role="status"`) |
+| Éxito | Vuelve la vista con el texto de la respuesta del 200; «Tarea guardada» en una región `aria-live="polite"` oculta, sin `role` (sigue habiendo un solo `role="status"`), montada siempre y **fuera de los `listitem`** |
 | Foco | «Editar» → el campo. «Guardar» con éxito, «Cancelar» o Escape en el campo → el «Editar» de esa tarea |
 | Sin cambios | Guardar con el texto normalizado igual al guardado cierra la edición sin `PATCH` |
 | Sesión vencida | Un 401 al guardar lleva a la pantalla de inicio de sesión; lo escrito en cada tarea en edición se conserva y, al volver a entrar, esas tareas se ven en edición con lo escrito. «Cerrar sesión» lo descarta. Nunca en el almacenamiento del navegador |
