@@ -106,6 +106,10 @@ export function TaskPanel({ draft, onDraftChange, onSessionLost }: Props) {
         </div>
       )}
 
+      {loadState === 'loaded' && tasks.length === 0 && (
+        <p className="empty-text">{texts.noTasks}</p>
+      )}
+
       {tasks.length > 0 && (
         <ul className="task-list" role="list" aria-labelledby="tasks-heading">
           {tasks.map((task) => (

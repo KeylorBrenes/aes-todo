@@ -92,6 +92,99 @@ describe('TaskPanel', () => {
     expect(screen.getByRole('heading', { name: texts.tasksHeading })).toBeVisible();
   });
 
+  describe('lista vacía', () => {
+    const emptyText = () => screen.queryByText(texts.noTasks);
+
+    it('con la carga terminada y sin tareas dice «No hay tareas pendientes.» después del encabezado', async () => {
+      stubTasksApi({ get: [listed()] });
+
+      renderPanel();
+
+      const message = await screen.findByText('No hay tareas pendientes.');
+      expect(message).toHaveClass('empty-text');
+      expect(message).not.toHaveAttribute('role');
+      expect(message).not.toHaveAttribute('aria-live');
+      expect(message.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+      const heading = screen.getByRole('heading', { name: texts.tasksHeading });
+      expect(
+        heading.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    });
+
+    it('mientras carga no aparece', async () => {
+      stubTasksApi({ get: [() => new Promise<Response>(() => undefined)] });
+
+      renderPanel();
+
+      await screen.findByRole('heading', { name: texts.tasksHeading });
+      expect(emptyText()).not.toBeInTheDocument();
+    });
+
+    it('con tareas no aparece', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'una'))] });
+
+      renderPanel();
+
+      await screen.findByRole('list');
+      expect(emptyText()).not.toBeInTheDocument();
+    });
+
+    it('si la carga falla no aparece, ni mientras se reintenta', async () => {
+      let finish: (response: Response) => void = () => undefined;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      stubTasksApi({ get: [serverError, () => pending] });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('alert');
+      expect(emptyText()).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: texts.retry }));
+
+      expect(emptyText()).not.toBeInTheDocument();
+      finish(jsonResponse({ tasks: [] }));
+      expect(await screen.findByText(texts.noTasks)).toBeInTheDocument();
+    });
+
+    it('al agregar la primera tarea desaparece en el mismo render', async () => {
+      stubTasksApi({ get: [listed()], post: [createdTask(1, 'primera')] });
+      const user = userEvent.setup();
+      renderPanel('primera');
+      await screen.findByText(texts.noTasks);
+
+      await user.click(addButton());
+
+      await waitFor(() => expect(items()).toEqual(['primera']));
+      expect(emptyText()).not.toBeInTheDocument();
+    });
+
+    it('si falla agregar sigue, junto al aviso', async () => {
+      stubTasksApi({ get: [listed()], post: [serverError] });
+      const user = userEvent.setup();
+      renderPanel('pendiente');
+      await screen.findByText(texts.noTasks);
+
+      await user.click(addButton());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(texts.addTaskFailed);
+      expect(emptyText()).toBeInTheDocument();
+    });
+
+    it('«Reintentar» que carga una lista vacía la muestra y lleva el foco al encabezado', async () => {
+      stubTasksApi({ get: [serverError, listed()] });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('alert');
+
+      await user.click(screen.getByRole('button', { name: texts.retry }));
+
+      expect(await screen.findByText(texts.noTasks)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: texts.tasksHeading })).toHaveFocus();
+    });
+  });
+
   it('conserva las líneas del texto de una tarea', async () => {
     stubTasksApi({ get: [listed(apiTask(1, 'uno\ndos'))] });
 

@@ -9,5 +9,6 @@ export const tasksTexts = {
   taskAdded: 'Tarea agregada',
   tasksHeading: 'Tareas',
   loadTasksFailed: 'No se pudieron cargar las tareas.',
+  noTasks: 'No hay tareas pendientes.',
   taskCreated: (createdAt: string) => `Creada el ${formatDateTime(new Date(createdAt))}`,
 } as const;
