@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 mod common;
-use common::{LOCKOUT_SECONDS, Reply, TestApp, send, start_with_account};
+use common::{LOCKOUT_SECONDS, Reply, TestApp, error_code, send, shape, start_with_account};
 
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
 const OLD_DATE: &str = "2001-02-03T04:05:06.789Z";
@@ -79,19 +79,6 @@ async fn started_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
 
 fn started_at_of(body: &Value) -> Result<&str, Box<dyn Error>> {
     Ok(body["startedAt"].as_str().ok_or("falta startedAt")?)
-}
-
-fn shape(date: &str) -> String {
-    date.chars()
-        .map(|c| if c.is_ascii_digit() { '9' } else { c })
-        .collect()
-}
-
-fn error_code(reply: &Reply) -> Result<String, Box<dyn Error>> {
-    Ok(reply.json()?["error"]["code"]
-        .as_str()
-        .ok_or("falta error.code")?
-        .to_string())
 }
 
 #[tokio::test]
