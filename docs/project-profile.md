@@ -124,7 +124,7 @@ Añadida en CH-001 (2026-11-29). Antes, la suite de US-002 tardaba 240 s en loca
   - Fixture de aceptación: el servidor y la web se compilan una sola vez por corrida, antes de los workers (`globalSetup`), y cada prueba arranca el binario ya compilado `src/server/target/debug/aes-todo(.exe)`, nunca `cargo run`.
   - Corridas enfocadas: un criterio con `npm --prefix tests/acceptance test -- --grep "@<ID>-AC-NN(?![\w-])"`; un archivo de pruebas del servidor con `cargo test --manifest-path src/server/Cargo.toml --test <archivo>`; uno de la web con `npm --prefix src/web test -- --run <archivo, desde src/web>`. La suite completa (`bash ci/validate.sh` y la aceptación del elemento) corre una sola vez, al final.
   - Paralelismo: 4 workers de Playwright. Cada prueba tiene su servidor y su base nueva (una sola cuenta por base), y cada worker, su puerto (CH-015).
-  - Reloj: ninguna prueba espera tiempo real. El del navegador se detiene con `page.clock`; el del servidor es el de SQLite, y se mueve cambiando la fecha guardada en la base de la prueba.
+  - Reloj: ninguna prueba espera tiempo real, salvo una de US-025 AC-02 (D-05 de CH-015). El del navegador se detiene con `page.clock`; el del servidor es el de SQLite, y se mueve cambiando la fecha guardada en la base de la prueba.
   - Roles en paralelo (04 §5): dos corridas con servidores a la vez por máquina, cada una con sus puertos (`AES_PORT_5080`, `AES_PORT_5173`), que da el candado `bash .claude/scripts/aes-lock.sh servers -- <comando>`; una tercera espera. Cada worktree compila en su propio `target/`.
   - Pendiente: compartir la compilación entre worktrees con un `CARGO_TARGET_DIR` común (no se hace en CH-001).
 
