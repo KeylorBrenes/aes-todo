@@ -97,6 +97,7 @@ Sin dependencias nuevas, ni en Rust ni en la web.
 | `src/web/src/api/task.test.ts`, `listTasks.test.ts`, `addTask.test.ts` | Una tarea sin `startedAt` deja de ser válida: los datos con `apiTask`; los casos con `startedAt` inválido → `failed` | Sí |
 | `src/web/src/TaskPanel.test.tsx` | Los datos; `items()` sigue comparando `.task-text`. La lista ahora tiene un botón por tarea sin iniciar | Sí |
 | `src/web/src/NewTaskForm.test.tsx`, `App.test.tsx` | Solo los datos, si arman tareas a mano | Sí |
+| `src/server/tests/common/mod.rs` | Enmienda (D-12): `shape` y `error_code`, que hoy son de `tests/tasks.rs`, pasan aquí para que `tests/task_start.rs` los use sin duplicarlos; un commit `struct:` antes del de las pruebas que los usan | Sí |
 | `tests/acceptance/tests/us-004.spec.ts`, `us-005.spec.ts` | QA las deja neutrales en el PR de la historia | No (protegidas) |
 
 ### Nivel 1 donde no es obvio
