@@ -48,7 +48,7 @@ function renderLabelPanel() {
 const region = () => screen.getByRole('region', { name: texts.labelsHeading });
 const labelField = () => screen.getByRole('textbox', { name: texts.newLabelLabel });
 const createLabelButton = () => screen.getByRole('button', { name: texts.createLabelButton });
-const names = () =>
+const pillNames = () =>
   within(region())
     .queryAllByRole('listitem')
     .map((item) => item.textContent);
@@ -62,7 +62,7 @@ describe('LabelPanel', () => {
     renderLabelPanel();
 
     expect(await within(region()).findByRole('list', { name: texts.labelsHeading })).toBeVisible();
-    expect(names()).toEqual(['árbol', 'compras', 'Éxito']);
+    expect(pillNames()).toEqual(['árbol', 'compras', 'Éxito']);
     expect(region()).toHaveClass('labels');
     expect(screen.getByRole('heading', { name: texts.labelsHeading, level: 2 })).toBeVisible();
     expect(labelField()).toBeVisible();
@@ -129,7 +129,7 @@ describe('LabelPanel', () => {
       await user.type(labelField(), 'Casa');
       await user.click(createLabelButton());
 
-      await waitFor(() => expect(names()).toEqual(['Casa']));
+      await waitFor(() => expect(pillNames()).toEqual(['Casa']));
       expect(screen.queryByText(texts.noLabels)).not.toBeInTheDocument();
     });
   });
@@ -146,7 +146,7 @@ describe('LabelPanel', () => {
     await user.type(labelField(), ' marta ');
     await user.click(createLabelButton());
 
-    await waitFor(() => expect(names()).toEqual(['Ana', 'Marta', 'Zoe']));
+    await waitFor(() => expect(pillNames()).toEqual(['Ana', 'Marta', 'Zoe']));
     expect(within(region()).getAllByRole('listitem')[1]).toHaveAttribute('data-color', 'olive');
     expect(labelField()).toHaveFocus();
   });
@@ -160,7 +160,7 @@ describe('LabelPanel', () => {
     await user.click(createLabelButton());
 
     expect(screen.getByText(texts.labelRequired)).toBeVisible();
-    expect(names()).toEqual(['Ana']);
+    expect(pillNames()).toEqual(['Ana']);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -174,7 +174,7 @@ describe('LabelPanel', () => {
     await user.click(createLabelButton());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(texts.createLabelFailed);
-    expect(names()).toEqual([]);
+    expect(pillNames()).toEqual([]);
     expect(screen.getByText(texts.noLabels)).toBeVisible();
   });
 
@@ -210,7 +210,7 @@ describe('LabelPanel', () => {
       await user.type(labelField(), 'Casa');
       await user.click(createLabelButton());
 
-      await waitFor(() => expect(names()).toEqual(['Casa']));
+      await waitFor(() => expect(pillNames()).toEqual(['Casa']));
       expect(screen.getByRole('alert')).toHaveTextContent(texts.loadLabelsFailed);
     });
 
@@ -230,7 +230,7 @@ describe('LabelPanel', () => {
 
       await user.click(screen.getByRole('button', { name: texts.retry }));
 
-      await waitFor(() => expect(names()).toEqual(['Ana', 'Beto']));
+      await waitFor(() => expect(pillNames()).toEqual(['Ana', 'Beto']));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: texts.retry })).not.toBeInTheDocument();
       const heading = screen.getByRole('heading', { name: texts.labelsHeading });
@@ -312,7 +312,7 @@ describe('LabelPanel', () => {
       await within(region()).findByRole('listitem');
       finish(jsonResponse({ labels: [apiLabel(1, 'Ana'), apiLabel(2, 'Zoe')] }));
 
-      await waitFor(() => expect(names()).toEqual(['Ana', 'Beto', 'Zoe']));
+      await waitFor(() => expect(pillNames()).toEqual(['Ana', 'Beto', 'Zoe']));
     });
 
     it('no se duplica si la respuesta ya la trae', async () => {
@@ -325,7 +325,7 @@ describe('LabelPanel', () => {
       await within(region()).findByRole('listitem');
       finish(jsonResponse({ labels: [apiLabel(2, 'Beto'), apiLabel(1, 'Ana')] }));
 
-      await waitFor(() => expect(names()).toEqual(['Ana', 'Beto']));
+      await waitFor(() => expect(pillNames()).toEqual(['Ana', 'Beto']));
     });
   });
 });
