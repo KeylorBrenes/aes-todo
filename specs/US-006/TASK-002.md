@@ -93,6 +93,7 @@ Sin dependencias nuevas.
 | `src/web/src/NewTaskForm.test.tsx` | No cambia: sus blancos (espacio, tabulador, saltos) siguen siendo `required` | No |
 | `src/web/src/i18n/es.test.ts` | No cambia: comprueba que ninguna clave se repita, y las nuevas no se repiten | No |
 | `tests/acceptance/tests/us-004.spec.ts`, `us-005.spec.ts`, `us-008.spec.ts` | La tarjeta suma «Editar»: `readItems` ya quita los botones de la lectura; la regresión de esas historias debe seguir verde con la columna de acciones nueva | No (protegidas) |
+| `tests/acceptance/support/start.ts`, `startButton` | Buscaba «el único botón» de la tarjeta; con «Editar» eran dos. QA lo dejó neutral (por su nombre accesible) en `spec/US-006-start-helper`, que se integra antes que esta tarea | No (protegida) |
 
 ### Nivel 1 donde no es obvio
 Solo `updateTask.ts` conoce la URL y la forma de la respuesta. `normalizeTaskText` es la única copia en la web de la normalización de `TaskText::parse`: la comparación «sin cambios» usa **esa** función contra `task.text`, que el servidor guardó con la misma regla. `\p{White_Space}` es la propiedad que usa `char::is_whitespace` de Rust; `String.prototype.trim` no lo es (difiere en U+FEFF y U+0085).
