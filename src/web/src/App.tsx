@@ -149,9 +149,7 @@ export function App() {
         )}
       </section>
 
-      {signedIn && (
-        <TaskPanel draft={draft} onDraftChange={setDraft} onSessionLost={showSignIn} />
-      )}
+      {signedIn && <TaskPanel draft={draft} onDraftChange={setDraft} onSessionLost={showSignIn} />}
     </main>
   );
 }

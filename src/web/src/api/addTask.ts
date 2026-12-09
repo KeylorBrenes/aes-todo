@@ -1,9 +1,7 @@
 import { isTask, type Task } from './task';
 
 export type AddTaskResult =
-  | { kind: 'added'; task: Task }
-  | { kind: 'unauthorized' }
-  | { kind: 'failed' };
+  { kind: 'added'; task: Task } | { kind: 'unauthorized' } | { kind: 'failed' };
 
 /**
  * Agrega una tarea con el texto tal como se escribió. 201 con una tarea válida → `added`;

@@ -4,7 +4,13 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskPanel } from './TaskPanel';
 import { texts } from './i18n/es';
-import { createdTask, jsonResponse, serverError, unauthorized, type ResponseHandler } from './test/responses';
+import {
+  createdTask,
+  jsonResponse,
+  serverError,
+  unauthorized,
+  type ResponseHandler,
+} from './test/responses';
 
 type Routes = { get: ResponseHandler[]; post?: ResponseHandler[] };
 
@@ -264,7 +270,14 @@ describe('TaskPanel', () => {
 
       await user.click(addButton());
       await screen.findByRole('listitem');
-      finish(jsonResponse({ tasks: [{ id: 2, text: 'b' }, { id: 1, text: 'a' }] }));
+      finish(
+        jsonResponse({
+          tasks: [
+            { id: 2, text: 'b' },
+            { id: 1, text: 'a' },
+          ],
+        }),
+      );
 
       await waitFor(() => expect(items()).toEqual(['local', 'b', 'a']));
     });
@@ -276,7 +289,14 @@ describe('TaskPanel', () => {
 
       await user.click(addButton());
       await screen.findByRole('listitem');
-      finish(jsonResponse({ tasks: [{ id: 2, text: 'dos' }, { id: 1, text: 'uno' }] }));
+      finish(
+        jsonResponse({
+          tasks: [
+            { id: 2, text: 'dos' },
+            { id: 1, text: 'uno' },
+          ],
+        }),
+      );
 
       await waitFor(() => expect(items()).toEqual(['dos', 'uno']));
     });

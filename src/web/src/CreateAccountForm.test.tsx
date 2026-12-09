@@ -276,7 +276,10 @@ describe('CreateAccountForm: resultados del servidor', () => {
       jsonResponse({ error: { code: 'validation_failed', fields: { password: 'length' } } }, 400),
       jsonResponse({ error: { code: 'validation_failed', fields: { username: 'invalid' } } }, 400),
     ];
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(responses.shift() as Response)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(responses.shift() as Response)),
+    );
     renderForm();
     const user = userEvent.setup();
     const { username, password } = fields();
@@ -304,7 +307,10 @@ describe('CreateAccountForm: resultados del servidor', () => {
       jsonResponse({ error: { code: 'internal', message: 'm' } }, 500),
       jsonResponse({ username: 'ana' }, 201),
     ];
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(responses.shift() as Response)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(responses.shift() as Response)),
+    );
     const { onCreated } = renderForm();
     const user = userEvent.setup();
 

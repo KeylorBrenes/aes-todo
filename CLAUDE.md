@@ -25,7 +25,7 @@ Proyecto gestionado con **AES 2.8.1** (https://github.com/KeylorBrenes/AES---Age
 - `docs/`: brief, arquitectura, ADRs, catálogo de diseño, perfil, backlog (con severidad de defectos), mapa de funcionalidades (`docs/feature-map.md`), hallazgos, `docs/aes/` (DoR/DoD).
 
 ## Comandos
-- Validaciones: `bash ci/validate.sh` (el adaptador del stack, `ci/stack.sh`: servidor `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web lint, typecheck, test, build). Su contrato: `bash ci/stack-check.sh --tools`. Un ecosistema o lenguaje nuevo cambia primero el adaptador, en un PR `spec/` (skill `aes-stack`)
+- Validaciones: `bash ci/validate.sh` (el adaptador del stack, `ci/stack.sh`: comentarios de 100 columnas como máximo, nombre de las migraciones (`AAAAMMDDHHMMSS_descripcion.sql`, en UTC) y `domain` sin Axum ni SQLx; servidor `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`; web lint con Prettier, typecheck, test, build). El formato de la web se corrige con `npm --prefix src/web run format`. Su contrato: `bash ci/stack-check.sh --tools`. Un ecosistema o lenguaje nuevo cambia primero el adaptador, en un PR `spec/` (skill `aes-stack`)
 - Aceptación de un elemento (el candado da a cada corrida sus propios puertos, `AES_PORT_<default>`: varias pueden correr a la vez): `bash .claude/scripts/aes-lock.sh servers -- npm --prefix tests/acceptance test -- --grep "@US-001(?![\w-])"`
 - CI de un PR: `bash .claude/scripts/aes-ci.sh <n>` (espera y dice verde o rojo; deja fuera `aes/verifier`, el resultado propio del verificador. No `gh pr checks --watch`, que lo espera para siempre)
 - La lista de revisión del arnés (velocidad del CI, comprobaciones locales, pruebas inestables, colisiones): `bash .claude/scripts/aes-harness.sh` (también corre en cada actualización, release y cierre que excede el presupuesto; la skill `aes-harness` para el resto)
@@ -44,7 +44,6 @@ Proyecto gestionado con **AES 2.8.1** (https://github.com/KeylorBrenes/AES---Age
 ## Convenciones que el linter no detecta
 - [Una línea por convención real del proyecto: formato de fechas y montos en la API, errores, patrones prohibidos.]
 - Un valor guardado se compara con la misma normalización con la que se guardó (mayúsculas, acentos, reglas ASCII o Unicode).
-- Las migraciones nuevas usan como versión la fecha y hora en UTC (`AAAAMMDDHHMMSS_descripcion.sql`), nunca el siguiente número a mano. `0001` a `0003` no se renombran.
 - Commits: `struct:` (sin cambio de comportamiento) o `feat:` / `fix:` / `test:` / `docs:` / `chore:`. Nunca se mezclan.
 - Historias atómicas y verticales, con título «Como… quiero… para…»; nada de código provisional ni «refactorizar después».
 - Pruebas de aceptación: etiqueta del elemento y del criterio (`{ tag: ['@US-001', '@US-001-AC-03'] }`) y el ID del criterio al inicio del título.

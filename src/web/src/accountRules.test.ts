@@ -37,19 +37,21 @@ describe('checkAccountForm: usuario', () => {
 
 describe('checkAccountForm: contraseña', () => {
   it('acepta los límites de 12 y 128 caracteres', () => {
-    expect(checkAccountForm(form({ password: '123456789012', repeat: '123456789012' }))).toEqual({});
-    expect(
-      checkAccountForm(form({ password: 'p'.repeat(128), repeat: 'p'.repeat(128) })),
-    ).toEqual({});
+    expect(checkAccountForm(form({ password: '123456789012', repeat: '123456789012' }))).toEqual(
+      {},
+    );
+    expect(checkAccountForm(form({ password: 'p'.repeat(128), repeat: 'p'.repeat(128) }))).toEqual(
+      {},
+    );
   });
 
   it('rechaza 11 y 129 caracteres', () => {
     expect(checkAccountForm(form({ password: '12345678901', repeat: '12345678901' }))).toEqual({
       password: true,
     });
-    expect(
-      checkAccountForm(form({ password: 'p'.repeat(129), repeat: 'p'.repeat(129) })),
-    ).toEqual({ password: true });
+    expect(checkAccountForm(form({ password: 'p'.repeat(129), repeat: 'p'.repeat(129) }))).toEqual({
+      password: true,
+    });
   });
 
   it('cuenta puntos de código Unicode: 11 emojis no llegan y 12 sí', () => {
@@ -69,9 +71,10 @@ describe('checkAccountForm: repetición', () => {
   });
 
   it('marca también la contraseña cuando la repetición distinta acompaña a una inválida', () => {
-    expect(
-      checkAccountForm(form({ password: '12345678901', repeat: '12345678902' })),
-    ).toEqual({ password: true, repeat: true });
+    expect(checkAccountForm(form({ password: '12345678901', repeat: '12345678902' }))).toEqual({
+      password: true,
+      repeat: true,
+    });
   });
 
   it('no devuelve errores con un formulario válido', () => {

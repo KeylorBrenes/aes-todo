@@ -1,6 +1,5 @@
 export type SessionResult =
-  | { kind: 'ok'; accountExists: boolean; username: string | null }
-  | { kind: 'error' };
+  { kind: 'ok'; accountExists: boolean; username: string | null } | { kind: 'error' };
 
 type SessionBody = { accountExists: boolean; username: string | null };
 

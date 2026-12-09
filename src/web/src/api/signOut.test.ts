@@ -37,7 +37,10 @@ describe('signOut', () => {
   });
 
   it('la red caída es false', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    );
 
     expect(await signOut()).toBe(false);
   });

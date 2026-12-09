@@ -49,10 +49,7 @@ describe('signIn', () => {
   it('un 429 con «retryAfter» entero y al menos 1 es «locked»', async () => {
     for (const retryAfter of [1, 45]) {
       stubResponse(
-        jsonResponse(
-          { error: { code: 'too_many_attempts', message: 'm', retryAfter } },
-          429,
-        ),
+        jsonResponse({ error: { code: 'too_many_attempts', message: 'm', retryAfter } }, 429),
       );
 
       expect(await signIn('ana', 'x'), String(retryAfter)).toEqual({

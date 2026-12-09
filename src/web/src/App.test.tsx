@@ -43,7 +43,9 @@ function stubServer(routes: Routes = {}) {
 
     if (url === '/api/tasks') {
       if (init?.method === 'POST') {
-        return (routes.addTask ?? (() => Promise.reject(new Error('POST de tareas no simulado'))))();
+        return (
+          routes.addTask ?? (() => Promise.reject(new Error('POST de tareas no simulado')))
+        )();
       }
       return (routes.tasks ?? noTasksResponse)();
     }
@@ -93,7 +95,9 @@ describe('App', () => {
   });
 
   it('avisa cuando el servidor responde 503', async () => {
-    stubFetch(() => Promise.resolve(jsonResponse({ error: { code: 'database_unavailable' } }, 503)));
+    stubFetch(() =>
+      Promise.resolve(jsonResponse({ error: { code: 'database_unavailable' } }, 503)),
+    );
 
     render(<App />);
 
@@ -271,9 +275,7 @@ describe('App con la cuenta y la sesión', () => {
 
     render(<App />);
 
-    expect(
-      await screen.findByRole('heading', { name: texts.createAccountHeading }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { name: texts.createAccountHeading })).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent(texts.connected);
     expect(screen.getByRole('button', { name: texts.createAccountButton })).toBeVisible();
     expect(screen.queryByRole('heading', { name: texts.signInHeading })).not.toBeInTheDocument();
@@ -281,8 +283,7 @@ describe('App con la cuenta y la sesión', () => {
 
   it('con cuenta y sin sesión muestra «Iniciar sesión» con sus campos y botones, sin el formulario de crear cuenta', async () => {
     stubServer({
-      session: () =>
-        Promise.resolve(jsonResponse({ accountExists: true, username: null })),
+      session: () => Promise.resolve(jsonResponse({ accountExists: true, username: null })),
     });
 
     render(<App />);
@@ -300,8 +301,7 @@ describe('App con la cuenta y la sesión', () => {
 
   it('con sesión muestra «Sesión iniciada como <usuario>» sin enfocarlo en la carga', async () => {
     stubServer({
-      session: () =>
-        Promise.resolve(jsonResponse({ accountExists: true, username: 'ana' })),
+      session: () => Promise.resolve(jsonResponse({ accountExists: true, username: 'ana' })),
     });
 
     render(<App />);
@@ -311,13 +311,14 @@ describe('App con la cuenta y la sesión', () => {
     expect(result).toHaveClass('screen-text');
     expect(result).toHaveAttribute('tabindex', '-1');
     expect(result).not.toHaveFocus();
-    expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: texts.createAccountButton }),
+    ).not.toBeInTheDocument();
   });
 
   it('al iniciar sesión muestra «Sesión iniciada como <usuario>» y mueve el foco al resultado', async () => {
     stubServer({
-      session: () =>
-        Promise.resolve(jsonResponse({ accountExists: true, username: null })),
+      session: () => Promise.resolve(jsonResponse({ accountExists: true, username: null })),
       signIn: () => Promise.resolve(jsonResponse({ username: 'keylor' }, 200)),
     });
     const user = userEvent.setup();
@@ -340,7 +341,9 @@ describe('App con la cuenta y la sesión', () => {
     render(<App />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(texts.disconnected);
-    expect(screen.queryByRole('heading', { name: texts.createAccountHeading })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: texts.createAccountHeading }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: texts.retry }));
 
@@ -377,7 +380,9 @@ describe('App con la cuenta y la sesión', () => {
 
     const result = await screen.findByText('Sesión iniciada como ana');
     expect(result).toHaveFocus();
-    expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: texts.createAccountButton }),
+    ).not.toBeInTheDocument();
   });
 
   it('si la cuenta ya existía al enviar muestra «Iniciar sesión» con el foco en «Usuario»', async () => {
@@ -398,7 +403,9 @@ describe('App con la cuenta y la sesión', () => {
     await waitFor(() => {
       expect(screen.getByLabelText(texts.usernameLabel)).toHaveFocus();
     });
-    expect(screen.queryByRole('button', { name: texts.createAccountButton })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: texts.createAccountButton }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -496,7 +503,8 @@ describe('App, tareas', () => {
     Promise.resolve(jsonResponse({ accountExists: true, username: 'ana' }));
   const signedOutSession = () =>
     Promise.resolve(jsonResponse({ accountExists: true, username: null }));
-  const unauthorized = () => Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
+  const unauthorized = () =>
+    Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
   const newTaskField = () => screen.getByRole('textbox', { name: texts.newTaskLabel });
 
   async function signInAgain(user: ReturnType<typeof userEvent.setup>) {
@@ -621,7 +629,10 @@ describe('App, tareas', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.type(await screen.findByRole('textbox', { name: texts.newTaskLabel }), 'comprar pan');
+    await user.type(
+      await screen.findByRole('textbox', { name: texts.newTaskLabel }),
+      'comprar pan',
+    );
     await user.click(screen.getByRole('button', { name: texts.addTaskButton }));
 
     expect(await screen.findByRole('listitem')).toHaveTextContent('comprar pan');
