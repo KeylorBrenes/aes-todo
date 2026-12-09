@@ -122,11 +122,14 @@ test(
     await editField(item).fill(corrected);
     const response = await pressSave(page, item);
     expect(response.status()).toBe(200);
-    // Lo guardado: el mismo id y la misma fecha de creación de la tarea; solo cambia el texto.
+    // Lo guardado: el mismo id, la misma fecha de creación y el mismo inicio (sin iniciar: null)
+    // de la tarea; solo cambia el texto.
+    expect(target.startedAt).toBeNull();
     expect(await response.json()).toEqual({
       id: target.id,
       text: corrected,
       createdAt: target.createdAt,
+      startedAt: target.startedAt,
     });
 
     await expectViewing(item, corrected);
@@ -138,9 +141,9 @@ test(
 
     // En el servidor: el mismo orden, la misma fecha, el texto nuevo.
     expect(await serverList(page)).toEqual([
-      { id: created[2].id, text: third, createdAt: created[2].createdAt },
-      { id: target.id, text: corrected, createdAt: target.createdAt },
-      { id: created[0].id, text: first, createdAt: created[0].createdAt },
+      { ...created[2], text: third },
+      { ...target, text: corrected },
+      { ...created[0], text: first },
     ]);
 
     // Al recargar.
@@ -210,16 +213,20 @@ test(
       });
       expect(response.status()).toBe(200);
       const body = (await response.json()) as Task;
-      expect(Object.keys(body).sort()).toEqual(['createdAt', 'id', 'text']);
-      expect(body).toEqual({ id: second.id, text: corrected, createdAt: second.createdAt });
+      // La forma completa de una tarea (desde US-008 lleva `startedAt`, sin iniciar: null); lo
+      // que viene en el cuerpo de la petición no cambia ni el id, ni las fechas.
+      expect(second.startedAt).toBeNull();
+      expect(Object.keys(body).sort()).toEqual(['createdAt', 'id', 'startedAt', 'text']);
+      expect(body).toEqual({
+        id: second.id,
+        text: corrected,
+        createdAt: second.createdAt,
+        startedAt: second.startedAt,
+      });
 
-      // La lista, ahora y después: el texto nuevo, la misma fecha y el mismo orden.
+      // La lista, ahora y después: el texto nuevo, las mismas fechas y el mismo orden.
       for (let reads = 0; reads < 2; reads += 1) {
-        expect(await apiTaskList(api)).toEqual([
-          { id: third.id, text: third.text, createdAt: third.createdAt },
-          { id: second.id, text: corrected, createdAt: second.createdAt },
-          { id: first.id, text: first.text, createdAt: first.createdAt },
-        ]);
+        expect(await apiTaskList(api)).toEqual([third, { ...second, text: corrected }, first]);
       }
     } finally {
       await api.dispose();
@@ -404,9 +411,7 @@ test(
         expect(body.error.fields).toEqual({ text: 'length' });
       }
 
-      expect(await apiTaskList(api)).toEqual([
-        { id: task.id, text: task.text, createdAt: task.createdAt },
-      ]);
+      expect(await apiTaskList(api)).toEqual([task]);
     } finally {
       await api.dispose();
     }
@@ -498,10 +503,7 @@ test(
 
     // Sin cambios no hay petición, y el servidor lo tiene igual.
     expect(patches()).toBe(0);
-    expect(await serverList(page)).toEqual([
-      { id: created[1].id, text: original, createdAt: created[1].createdAt },
-      { id: created[0].id, text: kept, createdAt: created[0].createdAt },
-    ]);
+    expect(await serverList(page)).toEqual([created[1], created[0]]);
     await page.reload();
     await expectTaskTexts(page, [original, kept]);
   },
@@ -942,11 +944,15 @@ async function checkEveryEditState(page: Page, longText: string): Promise<void> 
   await expectAccessibleEdit(page, item);
 
   // Aviso de que no se pudo guardar.
+  // El texto debe diferir del guardado: guardar el mismo texto cierra la edición sin petición
+  // (AC-04 / D-07) y no habría fallo que avisar.
+  const changed = `${longText.slice(0, -1)}X`;
+  expect(changed).not.toBe(longText);
   setPatch('fail500');
-  await editField(item).fill(longText);
+  await editField(item).fill(changed);
   await saveButton(item).click();
   await expect(item.getByRole('alert')).toHaveText(SAVE_FAILURE);
-  await expect(editField(item)).toHaveValue(longText);
+  await expect(editField(item)).toHaveValue(changed);
   await expectAccessibleEdit(page, item);
 }
 
