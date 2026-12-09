@@ -35,6 +35,24 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Task>, sqlx::Error> {
     Ok(rows.into_iter().map(task_of).collect())
 }
 
+/// Cambia el texto de la tarea y devuelve lo que quedó en la base; `None` si no existe.
+/// Las fechas no cambian.
+pub async fn update(
+    pool: &SqlitePool,
+    id: i64,
+    text: &TaskText,
+) -> Result<Option<Task>, sqlx::Error> {
+    let row: Option<TaskRow> = sqlx::query_as(
+        "UPDATE task SET text = ? WHERE id = ? RETURNING id, text, created_at, started_at",
+    )
+    .bind(text.as_str())
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(task_of))
+}
+
 /// Inicia la tarea con la hora de la base y la devuelve; si ya estaba iniciada conserva su hora.
 /// Una sola sentencia, así que dos inicios a la vez no pueden cambiarla. `None` si no existe.
 pub async fn start(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {

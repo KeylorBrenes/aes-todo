@@ -351,12 +351,373 @@ async fn other_methods_and_paths_return_the_uniform_errors_even_without_a_sessio
             assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
             assert_eq!(error_code(&reply)?, "method_not_allowed");
         }
-        for uri in ["/api/tasks/", "/api/tasks/1"] {
-            let reply = send(&app.router, Method::GET, uri, None, cookie, String::new()).await?;
+        let reply = send(
+            &app.router,
+            Method::GET,
+            "/api/tasks/",
+            None,
+            cookie,
+            String::new(),
+        )
+        .await?;
+
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(error_code(&reply)?, "not_found");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_task_path_accepts_only_patch_and_its_edges_are_uniform() -> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+
+    for cookie in [None, Some(cookie.as_str())] {
+        for method in [Method::GET, Method::POST, Method::PUT, Method::DELETE] {
+            let reply = patch_request(&app.router, cookie, method.clone(), "1", "").await?;
+
+            assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
+            assert_eq!(error_code(&reply)?, "method_not_allowed");
+        }
+        for uri in ["/api/tasks/1/", "/api/tasks/1/x"] {
+            let reply = send(&app.router, Method::PATCH, uri, JSON, cookie, "{}".into()).await?;
 
             assert_eq!(reply.status, StatusCode::NOT_FOUND, "{uri}");
             assert_eq!(error_code(&reply)?, "not_found");
         }
+    }
+    Ok(())
+}
+
+async fn patch_request(
+    router: &Router,
+    cookie: Option<&str>,
+    method: Method,
+    id: &str,
+    body: &str,
+) -> Result<Reply, Box<dyn Error>> {
+    let path = format!("/api/tasks/{id}");
+    let content_type = (!body.is_empty()).then_some("application/json");
+
+    send(
+        router,
+        method,
+        &path,
+        content_type,
+        cookie,
+        body.to_string(),
+    )
+    .await
+}
+
+async fn patch_body(
+    router: &Router,
+    cookie: Option<&str>,
+    id: &str,
+    body: Value,
+) -> Result<Reply, Box<dyn Error>> {
+    patch_request(router, cookie, Method::PATCH, id, &body.to_string()).await
+}
+
+async fn patch_text(
+    router: &Router,
+    cookie: Option<&str>,
+    id: &str,
+    text: &str,
+) -> Result<Reply, Box<dyn Error>> {
+    patch_body(router, cookie, id, json!({ "text": text })).await
+}
+
+async fn stored_text(pool: &SqlitePool, id: i64) -> Result<String, Box<dyn Error>> {
+    Ok(sqlx::query_scalar("SELECT text FROM task WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await?)
+}
+
+#[tokio::test]
+async fn patching_returns_200_with_the_normalized_text_and_the_same_dates()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    let created = post_text(&app.router, Some(&cookie), "antes")
+        .await?
+        .json()?;
+
+    let reply = patch_text(&app.router, Some(&cookie), "1", "  a\r\nb  ").await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let body = reply.json()?;
+    assert_eq!(body["id"], 1);
+    assert_eq!(body["text"], "a\nb");
+    assert_eq!(body["createdAt"], created["createdAt"]);
+    assert_eq!(body["startedAt"], Value::Null);
+    assert_eq!(reply.header(header::SET_COOKIE), None);
+    assert_eq!(stored_text(&app.pool, 1).await?, "a\nb");
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_keeps_the_start_time_of_a_started_task() -> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+    let started = send(
+        &app.router,
+        Method::POST,
+        "/api/tasks/1/start",
+        None,
+        Some(&cookie),
+        String::new(),
+    )
+    .await?
+    .json()?;
+
+    let reply = patch_text(&app.router, Some(&cookie), "1", "después").await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let body = reply.json()?;
+    assert_eq!(body["startedAt"], started["startedAt"]);
+    assert_ne!(body["startedAt"], Value::Null);
+    assert_eq!(body["createdAt"], started["createdAt"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_changes_only_the_requested_task_and_keeps_the_list_order()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    for text in ["primera", "segunda", "tercera"] {
+        post_text(&app.router, Some(&cookie), text).await?;
+    }
+
+    patch_text(&app.router, Some(&cookie), "2", "cambiada").await?;
+
+    let listed = get_tasks(&app.router, Some(&cookie)).await?.json()?;
+    let tasks = listed["tasks"].as_array().ok_or("falta tasks")?;
+    let texts: Vec<&str> = tasks.iter().filter_map(|t| t["text"].as_str()).collect();
+    let ids: Vec<i64> = tasks.iter().filter_map(|t| t["id"].as_i64()).collect();
+    assert_eq!(ids, [3, 2, 1]);
+    assert_eq!(texts, ["tercera", "cambiada", "primera"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_with_the_same_text_returns_200_and_changes_nothing() -> Result<(), Box<dyn Error>>
+{
+    let (app, cookie) = signed_in_app().await?;
+    let created = post_text(&app.router, Some(&cookie), "igual")
+        .await?
+        .json()?;
+
+    let reply = patch_text(&app.router, Some(&cookie), "1", "igual").await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.json()?, created);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_patched_text_with_quotes_html_emoji_and_line_breaks_comes_back_intact()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+    let text = "'; DROP TABLE task; -- \"x\" <script>alert(1)</script> 😀\n\nfin";
+
+    let reply = patch_text(&app.router, Some(&cookie), "1", text).await?;
+    let listed = get_tasks(&app.router, Some(&cookie)).await?;
+
+    assert_eq!(reply.json()?["text"], text);
+    assert_eq!(listed.json()?["tasks"][0]["text"], text);
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_with_500_characters_is_accepted_and_501_is_length() -> Result<(), Box<dyn Error>>
+{
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+
+    let accepted = patch_text(&app.router, Some(&cookie), "1", &"😀".repeat(500)).await?;
+    let rejected = patch_text(&app.router, Some(&cookie), "1", &"a".repeat(501)).await?;
+
+    assert_eq!(accepted.status, StatusCode::OK);
+    assert_eq!(rejected.status, StatusCode::BAD_REQUEST);
+    assert_eq!(error_code(&rejected)?, "validation_failed");
+    assert_eq!(
+        rejected.json()?["error"]["fields"],
+        json!({ "text": "length" })
+    );
+    assert_eq!(stored_text(&app.pool, 1).await?, "😀".repeat(500));
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_with_an_empty_text_is_required_even_for_a_missing_task()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+
+    for id in ["1", "99"] {
+        for text in ["", " \t\r\n\u{3000}"] {
+            let reply = patch_text(&app.router, Some(&cookie), id, text).await?;
+
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{id} {text:?}");
+            assert_eq!(error_code(&reply)?, "validation_failed");
+            assert_eq!(
+                reply.json()?["error"]["fields"],
+                json!({ "text": "required" })
+            );
+        }
+    }
+    assert_eq!(stored_text(&app.pool, 1).await?, "antes");
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_ignores_the_dates_and_the_id_sent_by_the_client() -> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    let created = post_text(&app.router, Some(&cookie), "antes")
+        .await?
+        .json()?;
+    let body = json!({
+        "text": "después",
+        "id": 7,
+        "createdAt": "2001-02-03T04:05:06.789Z",
+        "startedAt": "2001-02-03T04:05:06.789Z",
+    });
+
+    let reply = patch_body(&app.router, Some(&cookie), "1", body).await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(
+        reply.json()?,
+        json!({ "id": 1, "text": "después", "createdAt": created["createdAt"], "startedAt": null })
+    );
+    assert_eq!(task_rows(&app.pool).await?, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_with_bodies_that_are_not_json_with_a_text_returns_invalid_body()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+    let cases: [(Option<&str>, &str); 6] = [
+        (JSON, "no es json"),
+        (JSON, ""),
+        (JSON, "{}"),
+        (JSON, r#"{"text":1}"#),
+        (JSON, r#"{"text":null}"#),
+        (None, r#"{"text":"hola"}"#),
+    ];
+
+    for (content_type, body) in cases {
+        let path = "/api/tasks/1";
+        let (method, cookie) = (Method::PATCH, Some(cookie.as_str()));
+        let reply = send(&app.router, method, path, content_type, cookie, body.into()).await?;
+
+        assert_eq!(
+            reply.status,
+            StatusCode::BAD_REQUEST,
+            "{content_type:?} {body:?}"
+        );
+        assert_eq!(error_code(&reply)?, "invalid_body");
+    }
+    assert_eq!(stored_text(&app.pool, 1).await?, "antes");
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_a_missing_or_invalid_id_returns_404() -> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+
+    for id in ["2", "0", "-1", "abc", "1.5", "99999999999999999999"] {
+        let reply = patch_text(&app.router, Some(&cookie), id, "nuevo").await?;
+
+        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{id}");
+        assert_eq!(error_code(&reply)?, "not_found");
+        assert_eq!(reply.json()?["error"]["message"], "La tarea no existe");
+    }
+    assert_eq!(stored_text(&app.pool, 1).await?, "antes");
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_without_a_valid_session_returns_401_and_changes_nothing()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+    send(
+        &app.router,
+        Method::DELETE,
+        "/api/session",
+        None,
+        Some(&cookie),
+        String::new(),
+    )
+    .await?;
+
+    for cookie in [None, Some("aes_session=desconocida"), Some(cookie.as_str())] {
+        for id in ["1", "99", "abc"] {
+            let reply = patch_text(&app.router, cookie, id, "nuevo").await?;
+
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{cookie:?} {id}");
+            assert_eq!(error_code(&reply)?, "unauthorized");
+        }
+    }
+    assert_eq!(stored_text(&app.pool, 1).await?, "antes");
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_with_the_pool_closed_or_without_the_table_returns_503()
+-> Result<(), Box<dyn Error>> {
+    let (broken, cookie) = signed_in_app().await?;
+    sqlx::query("ALTER TABLE task RENAME TO task_old")
+        .execute(&broken.pool)
+        .await?;
+    let (closed, closed_cookie) = signed_in_app().await?;
+    closed.pool.close().await;
+
+    for (router, cookie) in [(&broken.router, &cookie), (&closed.router, &closed_cookie)] {
+        let reply = patch_text(router, Some(cookie), "1", "nuevo").await?;
+
+        assert_eq!(
+            reply.status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{}",
+            reply.text
+        );
+        assert_eq!(error_code(&reply)?, "database_unavailable");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn patching_and_creating_with_the_same_raw_text_store_the_same_text()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = signed_in_app().await?;
+    post_text(&app.router, Some(&cookie), "antes").await?;
+    let samples = [
+        "tarea",
+        "  tarea  ",
+        "a\r\nb\rc\nd",
+        "\r\n\r\nhola\r\n",
+        "\u{a0}hola\u{3000}",
+        "😀 \r\n 😀",
+        "a\r\r\nb",
+        "  \t uno\t\r dos \n ",
+        "uno\r\ndos\rtres\ncuatro",
+        "  uno   dos\t\ttres  ",
+        "'; DROP TABLE task; -- \"x\" <script>alert(1)</script> 😀\n\nfin",
+    ];
+
+    for raw in samples {
+        let created = post_text(&app.router, Some(&cookie), raw).await?.json()?;
+        let patched = patch_text(&app.router, Some(&cookie), "1", raw)
+            .await?
+            .json()?;
+
+        assert_eq!(patched["text"], created["text"], "{raw:?}");
     }
     Ok(())
 }
