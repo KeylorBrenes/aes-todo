@@ -1,21 +1,25 @@
-export type Task = { id: number; text: string; createdAt: string };
+export type Task = { id: number; text: string; createdAt: string; startedAt: string | null };
+
+function isReadableDate(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
 
 /**
- * La forma de una tarea en la API: `id` entero, `text` cadena y `createdAt` una cadena que se lee
- * como fecha.
+ * La forma de una tarea en la API: `id` entero, `text` cadena, `createdAt` una cadena que se lee
+ * como fecha y `startedAt` `null` o una cadena que se lee como fecha.
  */
 export function isTask(value: unknown): value is Task {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
 
-  const { id, text, createdAt } = value as Record<string, unknown>;
+  const { id, text, createdAt, startedAt } = value as Record<string, unknown>;
 
   return (
     typeof id === 'number' &&
     Number.isInteger(id) &&
     typeof text === 'string' &&
-    typeof createdAt === 'string' &&
-    !Number.isNaN(Date.parse(createdAt))
+    isReadableDate(createdAt) &&
+    (startedAt === null || isReadableDate(startedAt))
   );
 }
