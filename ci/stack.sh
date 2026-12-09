@@ -61,11 +61,36 @@ stack_setup() {
   done
 }
 
+# A new migration's version is its UTC date and time, never the next number by hand (CH-020). The first
+# three are already applied and keep their names.
+check_migrations() {
+  local f name status=0
+  for f in src/server/migrations/*; do
+    name=${f##*/}
+    case "$name" in 0001_init.sql|0002_account.sql|0003_login_attempts.sql) continue ;; esac
+    [[ "$name" =~ ^20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])([01][0-9]|2[0-3])([0-5][0-9]){2}_[a-z0-9_]+\.sql$ ]] && continue
+    echo "FAIL [migrations] $f: its name must be YYYYMMDDHHMMSS_description.sql (UTC date and time)."
+    status=1
+  done
+  return $status
+}
+
+# The domain layer knows neither Axum nor SQLx (CH-020). Comments may mention them.
+check_layers() {
+  local hits
+  hits=$(grep -rnwE 'axum|sqlx' --include='*.rs' src/server/src/domain | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//')
+  [[ -z "$hits" ]] && return 0
+  echo "FAIL [layers] src/server/src/domain must not depend on Axum or SQLx:"
+  echo "$hits"
+  return 1
+}
+
 stack_validate() {
   # One block per part of the product. Every command that exists must pass; none is optional in silence.
-  # Comments past the project's width (formatters do not wrap them; aes-harness, item 7):
-  # bash ci/aes-comment-width.sh 100 src || return 1
+  # First the quick rules about the code (aes-harness, item 7): they fail in a second, before compiling.
+  bash ci/aes-comment-width.sh 100 src || return 1
   if [[ -f src/server/Cargo.toml ]]; then
+    check_migrations && check_layers || return 1
     cargo fmt --check --manifest-path src/server/Cargo.toml \
       && cargo clippy --manifest-path src/server/Cargo.toml --all-targets --locked -- -D warnings \
       && cargo test --manifest-path src/server/Cargo.toml --locked \

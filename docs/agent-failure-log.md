@@ -242,5 +242,5 @@ Registro de fallos observados en agentes y de los controles añadidos para evita
 - **Detectado por:** Orquestador, al ejecutar BUG-005.verify sobre la rama
 - **Causa probable:** El ancho solo lo mide `BUG-005.verify`, que no forma parte de las validaciones de la tarea
 - **Control propuesto:** [lint] Comprobar el ancho de los comentarios en ci/validate.sh, para que falle en local
-- **Aprobado por / fecha:** —
-- **Verificado en:** —
+- **Aprobado por / fecha:** GG_WellCoded, con el PR de CH-020
+- **Verificado en:** CH-020
