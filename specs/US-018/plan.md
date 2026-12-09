@@ -47,7 +47,10 @@ Rutas nuevas, con sesión (`SignedIn`), con el formato de errores del proyecto (
 | ID | Resultado | Criterios que pone en verde | Depende de (04 §5) | Presupuesto de producción | Superficie | Agente |
 |---|---|---|---|---|---|---|
 | TASK-001 | El servidor guarda y entrega etiquetas | `none` (pruebas técnicas de la nota) | none | 180 | `TASK-001.scope` | programmer |
-| TASK-002 | La sección «Etiquetas» en la web | AC-01 a AC-11 (el elemento completo) | TASK-001 (contract) | 290 | `TASK-002.scope` | programmer |
+| TASK-002 | El cliente de la API, las reglas del nombre y del orden, y los textos | `none` (pruebas técnicas de la nota) | TASK-001 (contract) | 150 | `TASK-002.scope` | programmer |
+| TASK-003 | La sección «Etiquetas» en la web | AC-01 a AC-11 (el elemento completo) | TASK-002 | 320 | `TASK-003.scope` | programmer |
+
+El 2026-12-09 la TASK-002 original (toda la web, 290) llegó a 455 líneas de producción: se partió por capa en TASK-002 y TASK-003. TASK-001 sumó `src/server/tests/tasks.rs` a su superficie, con aprobación del humano, para mover dos helpers repetidos al módulo común.
 
 **Criterios que verifican el arnés:** ninguno.
 
