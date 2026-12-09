@@ -19,7 +19,14 @@ export const LENGTH_ERROR = 'El texto de la tarea no puede pasar de 500 caracter
 export const ADD_FAILURE = 'No se pudo agregar la tarea. Intentar de nuevo.';
 export const LOAD_FAILURE = 'No se pudieron cargar las tareas.';
 
-export type Task = { id: number; text: string };
+// Texto de la lista vacía de US-005 (D-03).
+export const EMPTY_LIST = 'No hay tareas pendientes.';
+
+/** Espera de las aserciones hechas con `expect.poll` (la misma de playwright.config). */
+export const EXPECT_TIMEOUT = Number(process.env.AES_EXPECT_TIMEOUT ?? 15_000);
+
+/** Una tarea tal como la entrega la API: desde US-005 lleva `createdAt` (ISO 8601 UTC, ms y Z). */
+export type Task = { id: number; text: string; createdAt: string };
 
 /** Un texto único para la prueba: se encuentra en la lista por él, sin comparar totales. */
 export function uniqueText(label: string): string {
@@ -99,13 +106,98 @@ export async function enterApp(page: Page, previous: string[] = []): Promise<voi
   }
 }
 
-/** El texto tal como se ve: las líneas del elemento, sin líneas vacías. */
-export async function visibleLines(item: Locator): Promise<string[]> {
-  const text = await item.evaluate((el) => (el as HTMLElement).innerText);
-  return text
+// Se ejecuta dentro de la página. Lee cada elemento de la lista como se ve (innerText). Sin `withDate`
+// lo lee sin su elemento `<time>` (US-005): el texto de la tarea, que es lo que comprueba US-004. Para
+// conservar los saltos de línea de lo que se ve, lee una copia sin la fecha puesta fuera de pantalla.
+function readItems(items: Element[], withDate: boolean): string[] {
+  return items.map((el) => {
+    if (withDate) return (el as HTMLElement).innerText;
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('time').forEach((time) => time.remove());
+    clone.style.cssText = `position:absolute;left:-99999px;top:0;width:${el.getBoundingClientRect().width}px`;
+    (el.parentElement ?? document.body).appendChild(clone);
+    const text = clone.innerText;
+    clone.remove();
+    return text;
+  });
+}
+
+/** El texto de cada elemento de `items` sin la fecha, tal como se ve (sin recortar). */
+export async function taskTextsOf(items: Locator): Promise<string[]> {
+  return items.evaluateAll(readItems, false);
+}
+
+/** El texto de la tarea de un elemento de la lista, sin su fecha, tal como se ve (sin recortar). */
+export async function taskTextOf(item: Locator): Promise<string> {
+  return (await taskTextsOf(item.first()))[0] ?? '';
+}
+
+function normalized(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** Los textos de las tareas de la lista, en orden, sin las fechas (con reintentos hasta el plazo). */
+export async function expectTaskTexts(page: Page, expected: string[]): Promise<void> {
+  await expect
+    .poll(async () => (await taskTextsOf(taskItems(page))).map(normalized), {
+      timeout: EXPECT_TIMEOUT,
+    })
+    .toEqual(expected.map(normalized));
+}
+
+/** El texto de un elemento de la lista, sin su fecha (con reintentos hasta el plazo). */
+export async function expectItemText(item: Locator, expected: string): Promise<void> {
+  await expect
+    .poll(async () => normalized((await taskTextsOf(item.first()))[0] ?? '<sin elemento>'), {
+      timeout: EXPECT_TIMEOUT,
+    })
+    .toBe(normalized(expected));
+}
+
+/**
+ * El texto tal como se ve: las líneas del elemento, sin líneas vacías. Por defecto sin la fecha de
+ * US-005 (el texto de la tarea); con `withDate` incluye la línea de la fecha.
+ */
+export async function visibleLines(item: Locator, withDate = false): Promise<string[]> {
+  const [text] = await item.first().evaluateAll(readItems, withDate);
+  return (text ?? '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '');
+}
+
+/** El mensaje de lista vacía de US-005. */
+export function emptyMessage(page: Page): Locator {
+  return page.getByText(EMPTY_LIST, { exact: true });
+}
+
+/** La fecha de creación (elemento `<time>`) de un elemento de la lista. */
+export function createdTime(item: Locator): Locator {
+  return item.locator('time');
+}
+
+export type Held = { arrived: Promise<void>; release: () => void };
+
+/**
+ * Retiene la respuesta del próximo `GET /api/tasks` hasta `release()`. `arrived` se cumple cuando la
+ * petición ya salió de la pantalla: es el ancla positiva de «están cargando».
+ */
+export async function holdTasksLoad(page: Page): Promise<Held> {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let arrive!: () => void;
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(`**${TASKS_PATH}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    arrive();
+    await gate;
+    return route.continue();
+  });
+  return { arrived, release };
 }
 
 export type TasksMode = 'pass' | 'fail500' | 'abort';
