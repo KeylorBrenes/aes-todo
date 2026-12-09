@@ -87,7 +87,8 @@ async fn creating_returns_201_with_the_id_and_the_normalized_text() -> Result<()
     assert_eq!(body["id"], 1);
     assert_eq!(body["text"], "uno\ndos\ntres");
     assert_eq!(shape(created_at_of(&body)?), DATE_SHAPE);
-    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 3);
+    assert_eq!(body["startedAt"], Value::Null);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 4);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
@@ -127,6 +128,7 @@ async fn listing_returns_the_most_recent_first_and_keeps_equal_tasks() -> Result
     assert_eq!(texts, ["repetida", "repetida", "primera"]);
     for task in tasks {
         assert_eq!(shape(created_at_of(task)?), DATE_SHAPE);
+        assert_eq!(task["startedAt"], Value::Null);
     }
     Ok(())
 }

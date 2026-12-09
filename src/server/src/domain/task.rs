@@ -41,6 +41,8 @@ pub struct Task {
     pub text: String,
     /// Instante de creación en ISO 8601 UTC, tal como lo guarda la base.
     pub created_at: String,
+    /// Instante de inicio en ISO 8601 UTC, tal como lo guarda la base, o `None` si no se inició.
+    pub started_at: Option<String>,
 }
 
 #[cfg(test)]

@@ -25,7 +25,7 @@ pub struct AppState {
     pub login: LoginPolicy,
 }
 
-/// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`, el 404
+/// Construye el router: `/api/health`, `/api/session`, `/api/account`, `/api/tasks`, `/api/tasks/{id}/start`, el 404
 /// uniforme de `/api/*` y la web compilada.
 pub fn app(state: AppState) -> Router {
     let index = state.web_dist.join("index.html");
@@ -40,6 +40,7 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/account", post(account::create_account))
         .route("/tasks", get(tasks::list_tasks).post(tasks::create_task))
+        .route("/tasks/{id}/start", post(tasks::start_task))
         .fallback(api_not_found)
         .method_not_allowed_fallback(api_method_not_allowed);
 

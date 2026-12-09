@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use axum::Json;
-use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +23,7 @@ pub(crate) struct TaskBody {
     id: i64,
     text: String,
     created_at: String,
+    started_at: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -36,6 +37,7 @@ impl From<Task> for TaskBody {
             id: task.id,
             text: task.text,
             created_at: task.created_at,
+            started_at: task.started_at,
         }
     }
 }
@@ -76,4 +78,28 @@ pub(crate) async fn create_task(
     })?;
 
     Ok((StatusCode::CREATED, Json(TaskBody::from(created))))
+}
+
+/// `POST /api/tasks/{id}/start`: inicia la tarea con la hora de la base; si ya estaba iniciada,
+/// devuelve la hora de siempre. Un `id` que no es un entero positivo no existe.
+pub(crate) async fn start_task(
+    _: SignedIn,
+    State(state): State<AppState>,
+    Path(raw): Path<String>,
+) -> Result<Json<TaskBody>, ApiError> {
+    let not_found = || ApiError::not_found("La tarea no existe");
+    let id = raw
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(not_found)?;
+
+    let started = task::start(&state.pool, id).await.map_err(|error| {
+        tracing::error!(%error, "no se pudo iniciar la tarea");
+        ApiError::database_unavailable("La base de datos no responde")
+    })?;
+
+    started
+        .map(|task| Json(TaskBody::from(task)))
+        .ok_or_else(not_found)
 }
