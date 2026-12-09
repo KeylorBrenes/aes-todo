@@ -9,8 +9,10 @@ import {
   tabTo,
 } from '../support/screen';
 import {
+  createButton,
   newApiContext,
   passwordField,
+  repeatField,
   showPasswordButton,
   usernameField,
 } from '../support/session';
@@ -35,12 +37,6 @@ async function expectConnected(page: Page): Promise<void> {
   await expect(page.getByRole('status')).toHaveText('Conectado con el servidor');
 }
 
-function repeatField(page: Page) {
-  return page.getByLabel('Repetir la contraseña', { exact: true });
-}
-function createButton(page: Page) {
-  return page.getByRole('button', { name: 'Crear cuenta', exact: true });
-}
 function hidePasswordButton(page: Page) {
   return page.getByRole('button', { name: 'Ocultar contraseña', exact: true });
 }

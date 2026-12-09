@@ -8,6 +8,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { test, expect, BASE_URL } from '../fixtures/app';
+import { BrowserProfile } from '../support/browser';
 import { breakSessionTable } from '../support/database';
 import {
   WCAG_22_AA,
@@ -16,6 +17,7 @@ import {
   tabTo,
 } from '../support/screen';
 import {
+  COOKIE_NAME,
   LOWER_USERNAME,
   PASSWORD,
   SESSION_PATH,
@@ -28,6 +30,7 @@ import {
   passwordField,
   usernameField,
   newApiContext,
+  sessionCookieOf,
   sessionText,
   signIn,
 } from '../support/session';
@@ -42,14 +45,6 @@ import {
 
 // Textos del contrato de interfaz de US-003.
 const LOGOUT_FAILURE = 'No se pudo cerrar la sesión. Intentar de nuevo.';
-
-const COOKIE_NAME = 'aes_session';
-
-async function sessionCookieOf(api: APIRequestContext): Promise<Cookie> {
-  const cookie = (await api.storageState()).cookies.find((c) => c.name === COOKIE_NAME);
-  expect(cookie, 'la sesión iniciada debe dejar la cookie aes_session').toBeTruthy();
-  return cookie as Cookie;
-}
 
 function connectionLine(page: Page): Locator {
   return page.getByRole('status');
@@ -460,6 +455,63 @@ test(
       await anonymous.dispose();
       await unknown.dispose();
       await closed.dispose();
+    }
+  },
+);
+
+// Prueba de caracterización de US-026 (AC-06): lo que ya hace el código y debe seguir igual cuando
+// la sesión se recuerda 400 días. Es de US-003 porque «Cerrar sesión» nació allí; no tiene la
+// etiqueta de US-026 porque pasa antes del cambio.
+test(
+  'AC-02 (US-026 AC-06) tras pulsar «Cerrar sesión», al cerrar el navegador por completo y volver a abrir la app se ve «Iniciar sesión»',
+  { tag: ['@US-003', '@US-003-AC-02'] },
+  async () => {
+    await createAccount();
+    const profile = new BrowserProfile();
+    try {
+      const first = await profile.open();
+      await first.page.goto('/');
+      await expect(loginHeading(first.page)).toBeVisible();
+      await signIn(first.page, USERNAME, PASSWORD);
+      const closed = (await first.context.cookies()).find((c) => c.name === COOKIE_NAME);
+      expect(closed, 'el navegador debe tener la cookie aes_session').toBeTruthy();
+      expect((await pressLogout(first.page)).status()).toBe(204);
+      await expect(loginHeading(first.page)).toBeVisible();
+      await profile.close();
+
+      const second = await profile.open();
+      await second.page.goto('/');
+      await expect(loginHeading(second.page)).toBeVisible();
+      // Ausencias, después del ancla positiva.
+      await expect(sessionText(second.page)).toHaveCount(0);
+      await expect(logoutButton(second.page)).toHaveCount(0);
+      expect((await second.context.cookies()).some((c) => c.name === COOKIE_NAME)).toBe(false);
+
+      const session = await second.context.request.get(SESSION_PATH);
+      expect(await session.json()).toEqual({ accountExists: true, username: null });
+
+      // Una sesión cerrada deja de servir para siempre: ni siquiera con una cookie de 400 días.
+      await second.context.addCookies([
+        {
+          name: COOKIE_NAME,
+          value: (closed as Cookie).value,
+          url: BASE_URL,
+          httpOnly: true,
+          sameSite: 'Strict',
+          expires: Math.floor(Date.now() / 1000) + 400 * 86_400,
+        },
+      ]);
+      const consulted = second.page.waitForResponse(
+        (candidate) =>
+          new URL(candidate.url()).pathname === SESSION_PATH &&
+          candidate.request().method() === 'GET',
+      );
+      await second.page.reload();
+      expect(await (await consulted).json()).toEqual({ accountExists: true, username: null });
+      await expect(loginHeading(second.page)).toBeVisible();
+      await expect(sessionText(second.page)).toHaveCount(0);
+    } finally {
+      await profile.dispose();
     }
   },
 );
