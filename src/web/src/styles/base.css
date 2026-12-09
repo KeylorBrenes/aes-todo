@@ -1,0 +1,32 @@
+:root {
+  --ground: #f6f1eb;
+  --surface: #ffffff;
+  --ink: #2d2a26;
+  --ink-muted: #6e665c;
+  --line: #cfc6ba;
+  --action: #d63d1a;
+  --on-action: #ffffff;
+
+  font-family: 'Nunito', system-ui, sans-serif;
+  color: var(--ink);
+  background-color: var(--ground);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  min-height: 100dvh;
+}
