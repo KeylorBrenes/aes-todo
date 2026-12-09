@@ -35,6 +35,15 @@ export function createdTask(id: number, text: string, createdAt = TASK_DATE): Re
   return () => Promise.resolve(jsonResponse(apiTask(id, text, createdAt), 201));
 }
 
+/** Una etiqueta tal como la entrega la API, con el color por defecto de la paleta. */
+export function apiLabel(id: number, name: string, color = 'tomato') {
+  return { id, name, color };
+}
+
+export function createdLabel(id: number, name: string, color = 'tomato'): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiLabel(id, name, color), 201));
+}
+
 export const serverError: ResponseHandler = () =>
   Promise.resolve(jsonResponse({ error: { code: 'internal' } }, 500));
 
