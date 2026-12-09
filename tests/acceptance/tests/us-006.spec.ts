@@ -18,6 +18,7 @@ import {
   EMPTY_ERROR,
   LENGTH_ERROR,
   apiCreateTask,
+  apiTaskList,
   createdTime,
   expectItemText,
   expectTaskTexts,
@@ -28,7 +29,6 @@ import {
 } from '../support/tasks';
 import {
   SAVE_FAILURE,
-  apiTaskList,
   apiUpdateTask,
   cancelButton,
   dateOf,

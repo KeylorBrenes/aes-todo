@@ -164,10 +164,3 @@ export async function apiUpdateTask(
 ): Promise<APIResponse> {
   return api.patch(taskPath(id), { data });
 }
-
-/** Las tareas guardadas, completas y en el orden de la lista (GET /api/tasks con sesión). */
-export async function apiTaskList(api: APIRequestContext): Promise<Task[]> {
-  const response = await api.get(TASKS_PATH);
-  expect(response.status()).toBe(200);
-  return (await response.json()).tasks as Task[];
-}
