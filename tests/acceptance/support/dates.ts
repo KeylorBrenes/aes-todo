@@ -23,3 +23,8 @@ export function createdLabel(iso: string, timeZone: string): string {
 
 /** ISO 8601 en UTC con milisegundos y Z, como `createdAt` (contrato de interfaz de US-005). */
 export const ISO_UTC_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/** «Iniciada el 9 dic 2026, 08:57»: la hora de inicio de US-008, con el mismo formato que la creación. */
+export function startedLabel(iso: string, timeZone: string): string {
+  return createdLabel(iso, timeZone).replace(/^Creada/, 'Iniciada');
+}

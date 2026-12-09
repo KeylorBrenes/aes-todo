@@ -53,3 +53,49 @@ export function setTaskCreatedAt(dbPath: string, id: number, iso: string): void 
     db.close();
   }
 }
+
+/**
+ * Fija la hora de inicio guardada de una tarea (US-008), sin esperar el tiempo real: pone
+ * `task.started_at` en `iso` (ISO 8601 UTC con milisegundos y Z, el formato que escribe el servidor).
+ */
+export function setTaskStartedAt(dbPath: string, id: number, iso: string): void {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const result = db.prepare('UPDATE task SET started_at = ? WHERE id = ?').run(iso, id);
+    if (result.changes !== 1) {
+      throw new Error(`No hay una tarea con id ${id} (task) que mover en ${dbPath}.`);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/** La hora de inicio que tiene guardada una tarea (`task.started_at`), o `null` si no se inició. */
+export function taskStartedAt(dbPath: string, id: number): string | null {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const row = db.prepare('SELECT started_at FROM task WHERE id = ?').get(id) as
+      | { started_at: string | null }
+      | undefined;
+    if (!row) throw new Error(`No hay una tarea con id ${id} (task) en ${dbPath}.`);
+    return row.started_at;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Vence las sesiones desde fuera, con el servidor en marcha: borra las filas de la tabla `session`.
+ * La cookie del navegador sigue ahí, pero el servidor ya no la reconoce (como una sesión vencida).
+ */
+export function expireSessions(dbPath: string): void {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.exec('DELETE FROM session');
+  } finally {
+    db.close();
+  }
+}
