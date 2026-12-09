@@ -13,7 +13,13 @@
 //   node .claude/scripts/aes-items.mjs claim <ID>            reserves it: fails if another session has it;
 //                                                            an item in progress with no reservation is resumed
 //   node .claude/scripts/aes-items.mjs release <ID>          frees the reservation (at close)
-// Exit: 0, or 1 if claim fails.
+//   node .claude/scripts/aes-items.mjs overlap <ID>          (2.10.0) the files this item touches, or plans to,
+//        that another item in progress touches too. Before delegating QA, a task or a T0: the brief then tells
+//        the role not to edit them (add a function or a file instead), or the PR waits for the other one
+//        ("Depends on: #N"). What each item touches: its open branches' changes against origin/dev, and the
+//        surfaces of its tasks (specs/<ID>/*.scope). docs/ and specs/ are left out: each item writes its own.
+//        Exit 1 if there is an overlap (aes-todo #105: US-006 and US-008 both changed one test helper).
+// Exit: 0, or 1 if claim fails or overlap finds one.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -43,6 +49,7 @@ const items = rows.map((r) => ({
 })).filter((i) => i.id);
 const DONE = new Set(['accepted', 'released', 'done', 'aceptada', 'aceptado']);
 const byId = new Map(items.map((i) => [i.id, i]));
+if (process.argv[2] === 'overlap') git('fetch', '-q', '--prune', 'origin');
 const branches = git('branch', '-a', '--format=%(refname:short)').split('\n');
 const locks = join(root, '.aes/locks');
 const lockOf = (id) => join(locks, `item-${id}`);
@@ -77,6 +84,51 @@ if (cmd === 'claim' || cmd === 'release') {
   writeFileSync(join(lockOf(id), 'owner'), `pid=${process.ppid} since=${new Date().toISOString()}\n`);
   console.log(`aes-items: ${id} reserved for this session. Free it at close: node .claude/scripts/aes-items.mjs release ${id}`);
   process.exit(0);
+}
+
+if (cmd === 'overlap') {
+  const id = arg; if (!id || !byId.has(id)) { console.error(`aes-items: ${id || '(none)'} is not in the backlog.`); process.exit(2); }
+  const skip = (p) => /^(docs|specs)\//.test(p);
+  const toRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/?/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '.*') + '$');
+  const prefix = (g) => g.split(/[*?[]/)[0];
+  const touches = (x) => {
+    const refs = branches.filter((b) => b.startsWith('origin/') && new RegExp(`^origin/((qa|spec)/${x}($|-)|task/${x}/|chore/${x}-)`).test(b));
+    const files = new Set(), globs = new Set(), where = [];
+    for (const r of refs) {
+      const changed = git('diff', '--name-only', `origin/dev...${r}`).split('\n').filter((p) => p && !skip(p));
+      changed.forEach((p) => files.add(p)); if (changed.length) where.push(r.replace('origin/', ''));
+    }
+    for (const r of ['origin/dev', ...refs]) {
+      for (const s of git('ls-tree', '-r', '--name-only', r, `specs/${x}/`).split('\n').filter((p) => p.endsWith('.scope'))) {
+        git('show', `${r}:${s}`).split('\n').map((l) => l.replace(/#.*/, '').trim()).filter((l) => l && !l.startsWith('!') && !skip(l)).forEach((g) => globs.add(g));
+      }
+    }
+    return { files, globs, where };
+  };
+  const hit = (a, b) => {
+    const out = new Set();
+    for (const f of a.files) if (b.files.has(f) || [...b.globs].some((g) => toRe(g).test(f))) out.add(f);
+    for (const f of b.files) if ([...a.globs].some((g) => toRe(g).test(f))) out.add(f);
+    for (const g of a.globs) for (const h of b.globs) {
+      const p = prefix(g), q = prefix(h);
+      if (p && q && (p.startsWith(q) || q.startsWith(p))) out.add(g === h ? g : `${g} ~ ${h}`);
+    }
+    return [...out];
+  };
+  const mine = touches(id);
+  const others = items.filter((i) => i.id !== id && !DONE.has(norm(i.status)) && branchOf(i.id));
+  let found = 0;
+  for (const o of others) {
+    const h = hit(mine, touches(o.id));
+    if (!h.length) continue;
+    found++;
+    console.log(`${id} and ${o.id} (in progress: ${branchOf(o.id).replace('origin/', '')}) touch the same:`);
+    for (const p of h.slice(0, 12)) console.log(`  ${p}`);
+    if (h.length > 12) console.log(`  … ${h.length - 12} more`);
+  }
+  if (!found) { console.log(`aes-items: nothing ${id} touches is being changed by another item in progress.`); process.exit(0); }
+  console.log('Brief the role not to edit those files (add a function or a file instead), or make this PR wait for the other one (Depends on: #N).');
+  process.exit(1);
 }
 
 const open = items.filter((i) => !DONE.has(norm(i.status)) && (!relFilter || i.release === relFilter));

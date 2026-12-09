@@ -35,7 +35,14 @@ gh_read_re='^[[:space:]]*(bash[[:space:]]+\.claude/scripts/agent-gh\.sh|gh)[[:sp
 gh_write_re='(--method|[[:space:]]-X[[:space:]]|[[:space:]]-[fF][[:space:]]|--field|--raw-field|--web|[[:space:]]--edit)'
 verifier_reads_ci=0
 if [[ "$AES_ROLE" == verifier && "$cmd" =~ $gh_read_re && ! "$cmd" =~ $gh_write_re ]]; then verifier_reads_ci=1; fi
-if [[ -n "$AES_ROLE" && $verifier_reads_ci -eq 0 ]]; then
+# Exception (2.9.3): the role that owns a conflicting file resolves it, so it may bring the base into its
+# own branch, in its own worktree: `git merge [--no-edit] origin/dev|main` and `git merge --abort`. Only
+# that, never another branch; the push stays the orchestrator's (aes-todo #105: QA could not merge, the
+# orchestrator could not write the tests, and the conflict had no owner).
+merge_base_re='^[[:space:]]*git[[:space:]]+merge([[:space:]]+--no-edit|[[:space:]]+--no-ff)*[[:space:]]+origin/(dev|main)[[:space:]]*$|^[[:space:]]*git[[:space:]]+merge[[:space:]]+--abort[[:space:]]*$'
+role_merges_base=0
+if [[ "$AES_ROLE" =~ ^(programmer|qa|mechanic)$ && "$cmd" =~ $merge_base_re ]]; then role_merges_base=1; fi
+if [[ -n "$AES_ROLE" && $verifier_reads_ci -eq 0 && $role_merges_base -eq 0 ]]; then
   if [[ "$cmd" =~ (^|[;&|[:space:]])(git[[:space:]]+(push|switch|checkout|reset|rebase|merge|clean|worktree|branch[[:space:]]+-[dDmM])|gh[[:space:]]) || "$cmd" =~ agent-gh\.sh ]]; then
     aes_block "subagents do not publish, switch branches or rewrite history. The orchestrator does that. Command: $cmd"
   fi
