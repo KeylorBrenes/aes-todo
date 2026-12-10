@@ -27,10 +27,8 @@ export function startedTime(item: Locator): Locator {
   return item.locator('time').filter({ hasText: /^Iniciada el / });
 }
 
-/** El aviso de fallo dentro de un elemento de la lista. */
-export function startFailure(item: Locator): Locator {
-  return item.getByRole('alert');
-}
+/** El aviso de fallo dentro de un elemento de la lista (compartido: `actionFailure`). */
+export { actionFailure as startFailure } from './task-action';
 
 /** Espera la respuesta del próximo `POST /api/tasks/{id}/start` con ese estado. Crearla antes de actuar. */
 export function waitForStart(page: Page, id: number, status = 200): Promise<Response> {

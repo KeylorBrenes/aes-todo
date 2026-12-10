@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { TASKS_PATH } from './tasks';
 
 // Interceptor de las acciones de una tarea con reintentos (`POST /api/tasks/{id}/start`, US-008, y
@@ -33,6 +33,11 @@ export type ActionRoute = {
 /** La ruta de una acción sobre una tarea. */
 export function actionPath(action: TaskAction, id: number | string): string {
   return `${TASKS_PATH}/${id}/${action}`;
+}
+
+/** El aviso de fallo (`role="alert"`) dentro de un elemento de la lista, para cualquier acción. */
+export function actionFailure(item: Locator): Locator {
+  return item.getByRole('alert');
 }
 
 /**

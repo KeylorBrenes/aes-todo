@@ -31,10 +31,8 @@ export function durationLine(item: Locator): Locator {
   return item.getByText(/^Duró /);
 }
 
-/** El aviso de fallo dentro de un elemento de la lista. */
-export function completeFailure(item: Locator): Locator {
-  return item.getByRole('alert');
-}
+/** El aviso de fallo dentro de un elemento de la lista (compartido: `actionFailure`). */
+export { actionFailure as completeFailure } from './task-action';
 
 /** El texto de la tarea de un elemento de la lista (el que se tacha al completarla). */
 export function taskTextOfItem(item: Locator): Locator {
