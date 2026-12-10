@@ -7,7 +7,13 @@ import {
   taskCompletedAt,
   taskStartedAt,
 } from '../support/database';
-import { ISO_UTC_MS, completedLabel, createdLabel, startedLabel } from '../support/dates';
+import {
+  COSTA_RICA,
+  ISO_UTC_MS,
+  completedLabel,
+  createdLabel,
+  startedLabel,
+} from '../support/dates';
 import { clearTimers, expectRetryDelays, installClock, pauseClock, retryDelays } from '../support/clock';
 import {
   COMPLETE_FAILURE,
@@ -68,7 +74,6 @@ import {
 // reloj simulado (support/clock.ts), sin esperar tiempo real.
 
 // Costa Rica (UTC−6, sin horario de verano): la zona de las pruebas que no hablan de zonas.
-const COSTA_RICA = 'America/Costa_Rica';
 test.use({ timezoneId: COSTA_RICA });
 
 /** La tarea con «Completar» a la vista y sin ninguna línea de fin. */
