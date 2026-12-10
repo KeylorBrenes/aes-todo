@@ -25,7 +25,6 @@ import {
   deletedText,
   deleteWithKeyboard,
   expectCompletedTexts,
-  expectFocusInside,
   expectNoOverlap,
   expectPendingTexts,
   expireNotice,
@@ -1178,6 +1177,64 @@ test(
 );
 
 // ---------------------------------------------------------------------------------------------
+// AC-13
+// ---------------------------------------------------------------------------------------------
+
+test(
+  'AC-13 si la sesión venció después de eliminar, al pulsar «Deshacer» se vuelve a la pantalla de entrar, sin reintentos, y al entrar de nuevo la tarea sigue eliminada',
+  { tag: ['@US-007', '@US-007-AC-13'] },
+  async ({ page, app }) => {
+    const text = uniqueText('AC-13 sesión vencida al deshacer');
+    const other = uniqueText('AC-13 otra');
+    const [task] = await seedStates(
+      page,
+      app.dbPath,
+      [
+        { text, state: 'new' },
+        { text: other, state: 'new' },
+      ],
+      true,
+    );
+    const net = await routeRestore(page, []);
+    await pressDelete(page, itemOf(page, text), task.id);
+    await expect(deletedText(page)).toBeVisible();
+    await expect(undoDelete(page)).toBeVisible();
+    expect(taskDeletedAt(app.dbPath, task.id)).not.toBeNull();
+
+    // La sesión vence en la base de la prueba; la pantalla todavía no lo sabe.
+    expireSessions(app.dbPath);
+    await clearTimers(page);
+    await undoDelete(page).click();
+
+    await expect(loginHeading(page)).toBeVisible();
+    // Ausencias, después del ancla positiva (la pantalla de entrar).
+    await expect(taskItems(page)).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByText(other)).toHaveCount(0);
+    await expect(deletedText(page)).toHaveCount(0);
+    await expect(undoDelete(page)).toHaveCount(0);
+
+    // Sin reintentos: un solo intento y ninguna espera programada, aunque pase el tiempo.
+    await page.clock.runFor(10_000);
+    await net.settle();
+    expect(net.attempts()).toBe(1);
+    expect(await retryDelays(page)).toEqual([]);
+    await expect(loginHeading(page)).toBeVisible();
+
+    // Al entrar de nuevo, la tarea sigue eliminada (ancla positiva: la otra sigue en la lista).
+    await page.clock.resume();
+    await signIn(page, USERNAME, PASSWORD);
+    await expectPendingTexts(page, [other]);
+    await expect(itemOf(page, text)).toHaveCount(0);
+    await expect(deletedText(page)).toHaveCount(0);
+    expect(taskDeletedAt(app.dbPath, task.id)).not.toBeNull();
+    expect((await apiTaskList(page.request)).map((candidate) => candidate.id)).not.toContain(
+      task.id,
+    );
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
 // AC-10
 // ---------------------------------------------------------------------------------------------
 
@@ -1433,10 +1490,11 @@ for (const { name, size } of VIEWPORTS) {
       expect((await announcementRoles(page, DELETED_TEXT)).every((role) => role === '')).toBe(true);
       await expect(page.getByRole('status')).toHaveCount(1);
       await expect(page.getByRole('status')).toHaveText('Conectado con el servidor');
-      // Deja vencer el aviso: el foco pasa a la tarea siguiente (D-10).
+      // Deja vencer el aviso: el foco pasa al «Eliminar» de la tarea siguiente (D-10).
       await expireNotice(page);
       await expectPendingTexts(page, [top, bottom]);
-      await expectFocusInside(itemOf(page, bottom));
+      await expect(page.locator(`#task-${idOf(bottom)}-delete`)).toBeFocused();
+      await expect(deleteButton(itemOf(page, bottom))).toBeFocused();
 
       // 2. Elimina la última y la recupera con el teclado: el foco queda en su «Eliminar».
       await deleteWithKeyboard(page, itemOf(page, bottom), idOf(bottom));
@@ -1449,18 +1507,20 @@ for (const { name, size } of VIEWPORTS) {
       await expect(deleteButton(itemOf(page, bottom))).toBeFocused();
       await expect(deletedText(page)).toHaveCount(0);
 
-      // 3. Elimina otra vez la última de su sección y deja vencer el aviso: el foco pasa a la anterior.
+      // 3. Elimina otra vez la última de su sección y deja vencer el aviso: el foco pasa al «Eliminar» de la anterior.
       await deleteWithKeyboard(page, itemOf(page, bottom), idOf(bottom));
       await expect(undoDelete(page)).toBeFocused();
       await expireNotice(page);
       await expectPendingTexts(page, [top]);
-      await expectFocusInside(itemOf(page, top));
+      await expect(page.locator(`#task-${idOf(top)}-delete`)).toBeFocused();
+      await expect(deleteButton(itemOf(page, top))).toBeFocused();
 
       // 4. Elimina la que queda y deja vencer el aviso: con la lista vacía, el foco pasa al campo.
       await deleteWithKeyboard(page, itemOf(page, top), idOf(top));
       await expect(undoDelete(page)).toBeFocused();
       await expireNotice(page);
       await expect(emptyMessage(page)).toBeVisible();
+      await expect(page.locator('#new-task')).toBeFocused();
       await expect(taskField(page)).toBeFocused();
     },
   );

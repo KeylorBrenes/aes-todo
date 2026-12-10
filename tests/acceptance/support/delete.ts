@@ -169,15 +169,6 @@ export async function expireNotice(page: Page): Promise<void> {
   await expect(deletedText(page)).toHaveCount(0);
 }
 
-/** El foco está dentro del elemento (con reintentos hasta el plazo). */
-export async function expectFocusInside(item: Locator): Promise<void> {
-  await expect
-    .poll(() => item.evaluate((el) => el.contains(document.activeElement)), {
-      message: 'el foco debe estar dentro de ese elemento',
-    })
-    .toBe(true);
-}
-
 /** El nombre de cada botón de un elemento, en orden (`aria-label` o, si no, su texto). */
 export async function buttonNames(item: Locator): Promise<string[]> {
   return item
