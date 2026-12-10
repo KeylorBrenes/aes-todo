@@ -26,7 +26,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 3 | P1 | REL-001 | — | Accepted |
 | US-007 | Historia | Gestionar tareas | Como dueño de la app, quiero eliminar una tarea, para quitar de mi lista lo que ya no aplica sin perderlo del todo | US-005 | 2 | P1 | REL-001 | — | Draft |
 | US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Accepted |
-| US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 3 | P1 | REL-001 | — | Draft |
+| US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 5 | P1 | REL-001 | — | Draft |
 | US-010 | Historia | Organizar en proyectos | Como dueño de la app, quiero agregar subtareas a una tarea, para dividir un proyecto en pasos pequeños | US-005 | 3 | P2 | REL-002 | — | Draft |
 | US-011 | Historia | Organizar en proyectos | Como dueño de la app, quiero ver cuántas subtareas de un proyecto llevo completas, para saber cuánto me falta | US-010, US-009 | 2 | P2 | REL-002 | — | Draft |
 | US-012 | Historia | Organizar en proyectos | Como dueño de la app, quiero que una tarea padre se complete sola al completar todas sus subtareas, para no tener que marcarla a mano | US-011 | 3 | P2 | REL-002 | — | Draft |
@@ -45,6 +45,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-025 | Historia | Acceder | Como dueño de la app, quiero ver bajar cada segundo el tiempo que falta para volver a intentar, para saber exactamente cuándo puedo entrar | US-002 | 1 | P1 | REL-001 | — | Accepted |
 | US-026 | Historia | Acceder | Como dueño de la app, quiero seguir dentro aunque cierre el navegador por completo, para no escribir mi contraseña cada vez | US-003 | 1 | P2 | REL-002 | — | Accepted |
 | US-027 | Historia | Medir el tiempo | Como dueño de la app, quiero deshacer el inicio de una tarea, para corregir si la inicié por error | US-008 | 2 | P1 | REL-001 | — | Draft |
+| US-028 | Historia | Medir el tiempo | Como dueño de la app, quiero ver correr el tiempo de las tareas que tengo en curso, para saber cuánto llevo sin esperar a completarlas | US-009 | 3 | P2 | REL-002 | — | Draft |
 | SP-001 | Spike | Operar | Para publicar la app, necesitamos decidir dónde corre (plataforma, costo, disco persistente, HTTPS) | EN-001 | 2 | P3 | REL-003 | — | Draft |
 | EN-002 | Enabler | Operar | Para que los datos no se pierdan aunque falle el servidor, necesitamos un respaldo diario automático de la base de datos que se pueda restaurar | SP-001 | 3 | P3 | REL-003 | — | Draft |
 | EN-003 | Enabler | Operar | Para abrir la app desde cualquier equipo, necesitamos publicarla en internet con HTTPS | SP-001, EN-002 | 5 | P3 | REL-003 | — | Draft |
@@ -118,6 +119,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 - US-025: pedida por el responsable del producto al aceptar US-002 (2026-11-29). En US-002, el aviso «Demasiados intentos fallidos. Se puede intentar de nuevo en N segundos.» muestra un número fijo. Aquí el número baja cada segundo hasta 0, y entonces el aviso desaparece. Solo cambia el número: no se recarga la página ni se rehace el formulario.
 - US-026: salió del refinamiento de US-003 (D-04). La sesión dura hasta cerrarla, aunque se cierre el navegador (ADR-003).
 - US-027: salió del refinamiento de US-008 (D-03). La tarea vuelve a quedar sin iniciar.
+- US-028: salió del refinamiento de US-009 (D-09). La tarjeta «En curso» de `DESIGN.md` (contador en vivo HH:MM:SS y «Completar») supone una sola tarea en curso, y puede haber varias a la vez (D-02 de US-008): la historia decide su forma, y cambiar `DESIGN.md` es una decisión del humano.
 - BUG-009: F-2 de la verificación de US-008/TASK-001. `str::parse::<i64>` acepta `+` y ceros a la izquierda: `POST /api/tasks/+2/start` inicia la tarea 2. Sin impacto de seguridad (una sola cuenta, inicio idempotente). Propuesta: el id en forma decimal canónica (`[1-9][0-9]*`); cualquier otra forma → 404.
 - EN-003: antes de publicar, limitar los intentos de crear cuenta e iniciar sesión, porque cada intento calcula un hash Argon2id (D-14 de US-001), y agregar `Secure` a la cookie de sesión.
 - US-005: cada tarea guarda fecha de creación, de inicio y de fin. Textos de la interfaz preparados para traducción desde aquí (lo usa US-023).
