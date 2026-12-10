@@ -9,7 +9,7 @@ vi.mock('./api/restoreTask', () => ({ restoreTask: vi.fn() }));
 
 const restoreTaskMock = vi.mocked(restoreTask);
 const task = apiTask(5, 'comprar pan', undefined, null, null, '2026-12-10T09:30:00.000Z');
-const restoredTask = apiTask(5, 'comprar pan');
+const recoveredTask = apiTask(5, 'comprar pan');
 
 function pendingRestore() {
   let finish: (result: RestoreTaskResult) => void = () => undefined;
@@ -23,19 +23,20 @@ function pendingRestore() {
   return (result: RestoreTaskResult) => act(async () => finish(result));
 }
 
-function renderNotice() {
+function renderDeletedNotice() {
   const callbacks = { onRestored: vi.fn(), onExpired: vi.fn(), onSessionLost: vi.fn() };
   const view = render(<DeletedNotice task={task} {...callbacks} />);
 
   return { ...callbacks, ...view };
 }
 
-const undoButton = () => screen.getByRole('button', { name: texts.undoDeleteLabel('comprar pan') });
+const deleteUndoButton = () =>
+  screen.getByRole('button', { name: texts.undoDeleteLabel('comprar pan') });
 const click = (element: HTMLElement) =>
   act(async () => {
     fireEvent.click(element);
   });
-const advance = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+const advanceClock = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -49,33 +50,33 @@ afterEach(() => {
 
 describe('DeletedNotice', () => {
   it('al montarse dice «Tarea eliminada.» y enfoca «Deshacer», con su nombre y su id', () => {
-    renderNotice();
+    renderDeletedNotice();
 
     expect(screen.getByText(texts.taskDeleted)).toHaveClass('deleted-notice-text');
-    expect(undoButton()).toHaveFocus();
-    expect(undoButton()).toHaveTextContent(texts.undoDelete);
-    expect(undoButton()).toHaveAttribute('id', 'deleted-notice-undo');
-    expect(undoButton()).toHaveClass('secondary-button');
-    expect(undoButton()).not.toHaveAttribute('aria-disabled');
+    expect(deleteUndoButton()).toHaveFocus();
+    expect(deleteUndoButton()).toHaveTextContent(texts.undoDelete);
+    expect(deleteUndoButton()).toHaveAttribute('id', 'deleted-notice-undo');
+    expect(deleteUndoButton()).toHaveClass('secondary-button');
+    expect(deleteUndoButton()).not.toHaveAttribute('aria-disabled');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('a los 7999 ms no vence y a los 8000 ms llama a onExpired una vez', async () => {
-    const { onExpired } = renderNotice();
+    const { onExpired } = renderDeletedNotice();
 
-    await advance(7999);
+    await advanceClock(7999);
     expect(onExpired).not.toHaveBeenCalled();
-    await advance(1);
+    await advanceClock(1);
 
     expect(onExpired).toHaveBeenCalledTimes(1);
   });
 
   it('mientras intenta dice «Deshaciendo…», con aria-disabled, e ignora el segundo clic', async () => {
     pendingRestore();
-    renderNotice();
+    renderDeletedNotice();
 
-    await click(undoButton());
+    await click(deleteUndoButton());
     await click(screen.getByRole('button'));
 
     const pending = screen.getByRole('button', { name: texts.undoingDeleteLabel('comprar pan') });
@@ -87,65 +88,65 @@ describe('DeletedNotice', () => {
 
   it('mientras intenta no vence aunque pasen 8 s', async () => {
     pendingRestore();
-    const { onExpired } = renderNotice();
+    const { onExpired } = renderDeletedNotice();
 
-    await click(undoButton());
-    await advance(8000);
-    await advance(8000);
+    await click(deleteUndoButton());
+    await advanceClock(8000);
+    await advanceClock(8000);
 
     expect(onExpired).not.toHaveBeenCalled();
   });
 
   it('si la recupera, llama a onRestored con la tarea de la respuesta', async () => {
     const finish = pendingRestore();
-    const { onRestored, onExpired } = renderNotice();
+    const { onRestored, onExpired } = renderDeletedNotice();
 
-    await click(undoButton());
-    await finish({ kind: 'restored', task: restoredTask });
+    await click(deleteUndoButton());
+    await finish({ kind: 'restored', task: recoveredTask });
 
-    expect(onRestored).toHaveBeenCalledExactlyOnceWith(restoredTask);
+    expect(onRestored).toHaveBeenCalledExactlyOnceWith(recoveredTask);
     expect(onExpired).not.toHaveBeenCalled();
   });
 
   it('si falla, avisa con una alerta, deja el foco en «Deshacer» y cuenta otros 8000 ms', async () => {
     const finish = pendingRestore();
-    const { onExpired, onRestored } = renderNotice();
-    await advance(5000);
+    const { onExpired, onRestored } = renderDeletedNotice();
+    await advanceClock(5000);
 
-    await click(undoButton());
+    await click(deleteUndoButton());
     await finish({ kind: 'failed' });
 
     expect(screen.getByRole('alert')).toHaveTextContent(texts.undoDeleteFailed);
     expect(screen.getByRole('alert')).toHaveClass('task-alert');
-    expect(undoButton()).toHaveTextContent(texts.undoDelete);
-    expect(undoButton()).not.toHaveAttribute('aria-disabled');
-    expect(undoButton()).toHaveFocus();
-    await advance(7999);
+    expect(deleteUndoButton()).toHaveTextContent(texts.undoDelete);
+    expect(deleteUndoButton()).not.toHaveAttribute('aria-disabled');
+    expect(deleteUndoButton()).toHaveFocus();
+    await advanceClock(7999);
     expect(onExpired).not.toHaveBeenCalled();
-    await advance(1);
+    await advanceClock(1);
     expect(onExpired).toHaveBeenCalledTimes(1);
     expect(onRestored).not.toHaveBeenCalled();
   });
 
   it('un nuevo intento quita la alerta y puede recuperar la tarea', async () => {
     const failing = pendingRestore();
-    const { onRestored } = renderNotice();
-    await click(undoButton());
+    const { onRestored } = renderDeletedNotice();
+    await click(deleteUndoButton());
     await failing({ kind: 'failed' });
     const succeeding = pendingRestore();
 
-    await click(undoButton());
+    await click(deleteUndoButton());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    await succeeding({ kind: 'restored', task: restoredTask });
+    await succeeding({ kind: 'restored', task: recoveredTask });
 
-    expect(onRestored).toHaveBeenCalledExactlyOnceWith(restoredTask);
+    expect(onRestored).toHaveBeenCalledExactlyOnceWith(recoveredTask);
   });
 
   it('un 401 avisa de la sesión perdida', async () => {
     const finish = pendingRestore();
-    const { onSessionLost, onRestored } = renderNotice();
+    const { onSessionLost, onRestored } = renderDeletedNotice();
 
-    await click(undoButton());
+    await click(deleteUndoButton());
     await finish({ kind: 'unauthorized' });
 
     expect(onSessionLost).toHaveBeenCalledTimes(1);
@@ -154,21 +155,21 @@ describe('DeletedNotice', () => {
   });
 
   it('desmontado, el temporizador no llama a nada', async () => {
-    const { onExpired, unmount } = renderNotice();
+    const { onExpired, unmount } = renderDeletedNotice();
 
     unmount();
-    await advance(10_000);
+    await advanceClock(10_000);
 
     expect(onExpired).not.toHaveBeenCalled();
   });
 
   it('desmontado mientras intenta, el resultado no llama a nada', async () => {
     const finish = pendingRestore();
-    const { onRestored, unmount } = renderNotice();
-    await click(undoButton());
+    const { onRestored, unmount } = renderDeletedNotice();
+    await click(deleteUndoButton());
 
     unmount();
-    await finish({ kind: 'restored', task: restoredTask });
+    await finish({ kind: 'restored', task: recoveredTask });
 
     expect(onRestored).not.toHaveBeenCalled();
   });
