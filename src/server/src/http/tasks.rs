@@ -147,12 +147,16 @@ fn task_not_found() -> ApiError {
     ApiError::not_found("La tarea no existe")
 }
 
-/// El `id` de una tarea en la ruta: un entero mayor que 0; cualquier otro valor no existe.
+/// El `id` de una tarea en la ruta: solo `[1-9][0-9]*`; cualquier otra forma no existe.
 fn task_id(raw: &str) -> Result<i64, ApiError> {
-    raw.parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0)
-        .ok_or_else(task_not_found)
+    let starts_with_nonzero_digit = raw
+        .bytes()
+        .next()
+        .is_some_and(|b| (b'1'..=b'9').contains(&b));
+    if !starts_with_nonzero_digit || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(task_not_found());
+    }
+    raw.parse::<i64>().map_err(|_| task_not_found())
 }
 
 /// El error de validación de un texto de tarea, con el código que ve el cliente.
