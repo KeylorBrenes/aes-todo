@@ -143,6 +143,28 @@ pub(crate) async fn complete_task(
         .ok_or_else(task_not_found)
 }
 
+/// `POST /api/tasks/{id}/unstart`: borra la hora de inicio de una tarea sin completar; una tarea
+/// completada responde 409 y no cambia. Un `id` que no es un entero positivo no existe.
+pub(crate) async fn unstart_task(
+    _: SignedIn,
+    State(state): State<AppState>,
+    Path(raw): Path<String>,
+) -> Result<Json<TaskBody>, ApiError> {
+    let id = task_id(&raw)?;
+
+    let unstarted = task::unstart(&state.pool, id).await.map_err(|error| {
+        tracing::error!(%error, "no se pudo deshacer el inicio de la tarea");
+        ApiError::database_unavailable("La base de datos no responde")
+    })?;
+
+    let task = unstarted.ok_or_else(task_not_found)?;
+    if task.completed_at.is_some() {
+        return Err(ApiError::task_completed());
+    }
+
+    Ok(Json(TaskBody::from(task)))
+}
+
 fn task_not_found() -> ApiError {
     ApiError::not_found("La tarea no existe")
 }

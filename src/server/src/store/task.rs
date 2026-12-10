@@ -92,3 +92,20 @@ pub async fn complete(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::
 
     Ok(row.map(task_of))
 }
+
+/// Borra la hora de inicio de la tarea y la devuelve como quedó. Una tarea completada se devuelve
+/// sin cambiar. Una sola sentencia, así que un completado a la vez no puede dejar una tarea
+/// completada sin inicio. `None` si no existe.
+pub async fn unstart(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
+    let row: Option<TaskRow> = sqlx::query_as(
+        "UPDATE task \
+         SET started_at = CASE WHEN completed_at IS NULL THEN NULL ELSE started_at END \
+         WHERE id = ? \
+         RETURNING id, text, created_at, started_at, completed_at",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(task_of))
+}
