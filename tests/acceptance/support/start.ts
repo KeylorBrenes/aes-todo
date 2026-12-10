@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
+import { actionPath, routeTaskAction, type ActionRoute, type ActionStep } from './task-action';
 import { TASKS_PATH, type Task } from './tasks';
 
 // Helpers de la pantalla y la API de «Iniciar una tarea» (US-008). Solo usan el contrato de
@@ -7,11 +8,9 @@ import { TASKS_PATH, type Task } from './tasks';
 /** Texto del aviso cuando los tres intentos de iniciar fallan (contrato de interfaz). */
 export const START_FAILURE = 'No se pudo iniciar la tarea. Intentar de nuevo.';
 
-const START_GLOB = '**/api/tasks/*/start';
-
 /** La ruta de inicio de una tarea. */
 export function startPath(id: number | string): string {
-  return `${TASKS_PATH}/${id}/start`;
+  return actionPath('start', id);
 }
 
 /**
@@ -43,89 +42,14 @@ export function waitForStart(page: Page, id: number, status = 200): Promise<Resp
   );
 }
 
-/**
- * Qué hace la prueba con cada intento de iniciar: `pass` lo deja llegar al servidor; `abort` corta la
- * conexión sin que llegue; `503` responde 503; `404` responde 404; `lost` lo deja llegar al servidor
- * (que guarda el inicio) y corta la conexión antes de que la respuesta llegue a la pantalla; `hold` lo
- * retiene hasta `release()` y después lo deja llegar.
- */
-export type StartStep = 'pass' | 'abort' | '503' | '404' | 'lost' | 'hold';
+/** Qué hace la prueba con cada intento de iniciar (ver `ActionStep`). */
+export type StartStep = ActionStep;
 
-export type StartRoute = {
-  /** Cuántos intentos de iniciar (de la pantalla) han llegado al interceptor. */
-  attempts: () => number;
-  /** Qué hace con los intentos que no tienen paso en la lista (por defecto `pass`). */
-  setFallback: (step: StartStep) => void;
-  /** Suelta el intento retenido con `hold`. */
-  release: () => void;
-  /**
-   * Una petición de sondeo, enviada desde la pantalla después de lo que se haya pulsado: cuando
-   * vuelve, cualquier intento anterior a ella ya pasó por el interceptor y está contado.
-   */
-  settle: () => Promise<void>;
-};
+export type StartRoute = ActionRoute;
 
-/**
- * Intercepta `POST /api/tasks/{id}/start` y cuenta los intentos de la pantalla. El paso de cada intento
- * es `steps[n]`; el que no tiene paso usa el de reserva.
- */
+/** Intercepta `POST /api/tasks/{id}/start` y cuenta los intentos de la pantalla. */
 export async function routeStart(page: Page, steps: StartStep[]): Promise<StartRoute> {
-  let attempts = 0;
-  let fallback: StartStep = 'pass';
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(START_GLOB, async (route) => {
-    const request = route.request();
-    if (request.method() !== 'POST') return route.fallback();
-    if (request.headers()['x-aes-probe']) return route.fulfill({ status: 204 });
-    attempts += 1;
-    const step = steps[attempts - 1] ?? fallback;
-    switch (step) {
-      case 'abort':
-        return route.abort('connectionreset');
-      case '503':
-        return route.fulfill({
-          status: 503,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            error: { code: 'database_unavailable', message: 'Servicio no disponible.' },
-          }),
-        });
-      case '404':
-        return route.fulfill({
-          status: 404,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: { code: 'not_found', message: 'No existe.' } }),
-        });
-      case 'lost':
-        await route.fetch();
-        return route.abort('connectionreset');
-      case 'hold':
-        await gate;
-        return route.continue();
-      default:
-        return route.continue();
-    }
-  });
-  return {
-    attempts: () => attempts,
-    setFallback: (step) => {
-      fallback = step;
-    },
-    release: () => release(),
-    settle: async () => {
-      const status = await page.evaluate(
-        (path) =>
-          fetch(path, { method: 'POST', headers: { 'x-aes-probe': '1' }, body: '{}' }).then(
-            (response) => response.status,
-          ),
-        startPath(0),
-      );
-      expect(status).toBe(204);
-    },
-  };
+  return routeTaskAction(page, 'start', steps);
 }
 
 /** La tarea con ese id tal como la entrega ahora `GET /api/tasks` (sesión de la página). */

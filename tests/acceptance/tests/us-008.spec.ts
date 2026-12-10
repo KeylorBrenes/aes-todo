@@ -24,12 +24,12 @@ import {
   startedTime,
   waitForStart,
 } from '../support/start';
+import { VIEWPORTS, expectInsideViewport, seed, seedWithClock } from '../support/seed';
 import {
   TASKS_PATH,
   apiCreateTask,
   apiTaskList,
   createdTime,
-  enterApp,
   expectTaskTexts,
   itemOf,
   taskItems,
@@ -52,27 +52,6 @@ import {
 // Costa Rica (UTC−6, sin horario de verano): la zona de las pruebas que no hablan de zonas.
 const COSTA_RICA = 'America/Costa_Rica';
 test.use({ timezoneId: COSTA_RICA });
-
-/**
- * Parte de una cuenta nueva con la sesión iniciada y las tareas guardadas por la API (en ese orden: la
- * última queda arriba), con la pantalla ya recargada y las tareas a la vista. Devuelve lo guardado.
- */
-async function seed(page: Page, texts: string[]): Promise<Task[]> {
-  await enterApp(page);
-  const saved: Task[] = [];
-  for (const text of texts) saved.push(await apiCreateTask(page.request, text));
-  await page.reload();
-  await expect(taskItems(page)).toHaveCount(texts.length);
-  return saved;
-}
-
-/** Lo mismo con el reloj simulado: instalado antes de abrir la app y detenido ya con las tareas a la vista. */
-async function seedWithClock(page: Page, texts: string[]): Promise<Task[]> {
-  await installClock(page);
-  const saved = await seed(page, texts);
-  await pauseClock(page);
-  return saved;
-}
 
 /** La tarea ya iniciada en la pantalla: su línea «Iniciada el …», con su `datetime`, y sin el botón. */
 async function expectStarted(item: Locator, iso: string, zone = COSTA_RICA): Promise<void> {
@@ -103,22 +82,6 @@ async function pressStart(page: Page, item: Locator, id: number): Promise<Task> 
   const task = (await (await response).json()) as Task;
   expect(String(task.startedAt), 'startedAt de la respuesta 200').toMatch(ISO_UTC_MS);
   return task;
-}
-
-/** Cada elemento está entero dentro del ancho de la pantalla. */
-async function expectInsideViewport(page: Page, targets: Locator[]): Promise<void> {
-  const width = await page.evaluate(() => document.documentElement.clientWidth);
-  for (const target of targets) {
-    const count = await target.count();
-    expect(count).toBeGreaterThan(0);
-    for (let index = 0; index < count; index += 1) {
-      await expect(target.nth(index)).toBeVisible();
-      const box = await target.nth(index).boundingBox();
-      expect(box, 'el elemento tiene caja').not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -197,7 +160,13 @@ test(
       });
       expect(response.status()).toBe(200);
       const started = (await response.json()) as Task;
-      expect(started).toEqual({
+      // Neutral ante US-009 (que agrega `completedAt`): se comparan solo los campos de US-008.
+      expect({
+        id: started.id,
+        text: started.text,
+        createdAt: started.createdAt,
+        startedAt: started.startedAt,
+      }).toEqual({
         id: created.id,
         text: created.text,
         createdAt: created.createdAt,
@@ -728,11 +697,6 @@ test(
 // ---------------------------------------------------------------------------------------------
 // AC-08
 // ---------------------------------------------------------------------------------------------
-
-const VIEWPORTS = [
-  { name: 'escritorio', size: { width: 1280, height: 800 } },
-  { name: 'un celular de 360 px', size: { width: 360, height: 740 } },
-] as const;
 
 for (const { name, size } of VIEWPORTS) {
   test(

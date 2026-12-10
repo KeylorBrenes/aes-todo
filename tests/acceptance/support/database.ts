@@ -87,6 +87,39 @@ export function taskStartedAt(dbPath: string, id: number): string | null {
 }
 
 /**
+ * Fija la hora de fin guardada de una tarea (US-009), sin esperar el tiempo real: pone
+ * `task.completed_at` en `iso` (ISO 8601 UTC con milisegundos y Z, el formato que escribe el servidor).
+ * Con ella la tarea cuenta como completada.
+ */
+export function setTaskCompletedAt(dbPath: string, id: number, iso: string): void {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const result = db.prepare('UPDATE task SET completed_at = ? WHERE id = ?').run(iso, id);
+    if (result.changes !== 1) {
+      throw new Error(`No hay una tarea con id ${id} (task) que mover en ${dbPath}.`);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/** La hora de fin que tiene guardada una tarea (`task.completed_at`), o `null` si no se completó. */
+export function taskCompletedAt(dbPath: string, id: number): string | null {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const row = db.prepare('SELECT completed_at FROM task WHERE id = ?').get(id) as
+      | { completed_at: string | null }
+      | undefined;
+    if (!row) throw new Error(`No hay una tarea con id ${id} (task) en ${dbPath}.`);
+    return row.completed_at;
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Vence las sesiones desde fuera, con el servidor en marcha: borra las filas de la tabla `session`.
  * La cookie del navegador sigue ahí, pero el servidor ya no la reconoce (como una sesión vencida).
  */

@@ -26,10 +26,16 @@ export const EMPTY_LIST = 'No hay tareas pendientes.';
 export const EXPECT_TIMEOUT = Number(process.env.AES_EXPECT_TIMEOUT ?? 15_000);
 
 /**
- * Una tarea tal como la entrega la API: desde US-005 lleva `createdAt` y desde US-008 `startedAt`
- * (ISO 8601 UTC, ms y Z; `startedAt` es `null` mientras no se inicia).
+ * Una tarea tal como la entrega la API: desde US-005 lleva `createdAt`, desde US-008 `startedAt` y
+ * desde US-009 `completedAt` (ISO 8601 UTC, ms y Z; `null` mientras no se inicia o no se completa).
  */
-export type Task = { id: number; text: string; createdAt: string; startedAt?: string | null };
+export type Task = {
+  id: number;
+  text: string;
+  createdAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+};
 
 /** Un texto único para la prueba: se encuentra en la lista por él, sin comparar totales. */
 export function uniqueText(label: string): string {
