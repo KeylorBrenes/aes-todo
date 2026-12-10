@@ -1,4 +1,5 @@
 import { formatDateTime } from './dateTime';
+import { formatDuration } from './duration';
 
 export const tasksTexts = {
   newTaskLabel: 'Nueva tarea',
@@ -16,6 +17,12 @@ export const tasksTexts = {
   startTaskLabel: (text: string) => `Iniciar: ${text}`,
   startingTaskLabel: (text: string) => `Iniciando…: ${text}`,
   startTaskFailed: 'No se pudo iniciar la tarea. Intentar de nuevo.',
+  completedHeading: 'Completadas',
+  completeTask: 'Completar',
+  completingTask: 'Completando…',
+  completeTaskLabel: (text: string) => `Completar: ${text}`,
+  completingTaskLabel: (text: string) => `Completando…: ${text}`,
+  completeTaskFailed: 'No se pudo completar la tarea. Intentar de nuevo.',
   editTask: 'Editar',
   editTaskLabel: 'Texto de la tarea',
   saveTask: 'Guardar',
@@ -23,4 +30,7 @@ export const tasksTexts = {
   saveTaskFailed: 'No se pudo guardar la tarea. Intentar de nuevo.',
   taskSaved: 'Tarea guardada',
   taskStarted: (startedAt: string) => `Iniciada el ${formatDateTime(new Date(startedAt))}`,
+  taskCompleted: (completedAt: string) => `Completada el ${formatDateTime(new Date(completedAt))}`,
+  taskDuration: (startedAt: string, completedAt: string) =>
+    `Duró ${formatDuration(Date.parse(completedAt) - Date.parse(startedAt))}`,
 } as const;

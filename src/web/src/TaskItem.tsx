@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { completeTask } from './api/completeTask';
 import { startTask } from './api/startTask';
 import type { Task } from './api/task';
 import { updateTask } from './api/updateTask';
@@ -13,10 +14,12 @@ type Props = {
   onSaveStart: () => void;
   onSaved: (task: Task) => void;
   onStarted: (task: Task) => void;
+  onCompleted: (task: Task) => void;
   onSessionLost: () => void;
 };
 
 type Phase = 'idle' | 'starting' | 'failed';
+type CompletePhase = 'idle' | 'completing' | 'failed';
 
 const errorText: Record<TaskTextError, string> = {
   required: texts.taskRequired,
@@ -24,9 +27,9 @@ const errorText: Record<TaskTextError, string> = {
 };
 
 /**
- * Una tarjeta de tarea: su texto, sus fechas, la acción de iniciarla y la edición del texto, cada
- * una con su propio estado. Lo escrito en edición vive fuera (`edit`): está en edición si y solo
- * si `edit` no es `undefined`.
+ * Una tarjeta de tarea: su texto, sus fechas, las acciones de iniciarla y completarla y la edición
+ * del texto, cada una con su propio estado. Lo escrito en edición vive fuera (`edit`): está en
+ * edición si y solo si `edit` no es `undefined`.
  */
 export function TaskItem({
   task,
@@ -35,9 +38,11 @@ export function TaskItem({
   onSaveStart,
   onSaved,
   onStarted,
+  onCompleted,
   onSessionLost,
 }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
+  const [completePhase, setCompletePhase] = useState<CompletePhase>('idle');
   const [error, setError] = useState<TaskTextError | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -45,6 +50,7 @@ export function TaskItem({
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const starting = useRef(false);
+  const completing = useRef(false);
   const submitting = useRef(false);
   const active = useRef(true);
 
@@ -79,6 +85,35 @@ export function TaskItem({
       onSessionLost();
     } else {
       setPhase('failed');
+    }
+  }
+
+  async function complete() {
+    if (completing.current) {
+      return;
+    }
+
+    completing.current = true;
+    setCompletePhase('completing');
+
+    const result = await completeTask(task.id);
+
+    if (!active.current) {
+      return;
+    }
+
+    if (result.kind === 'completed') {
+      onCompleted(result.task);
+      return;
+    }
+
+    completing.current = false;
+
+    if (result.kind === 'unauthorized') {
+      setCompletePhase('idle');
+      onSessionLost();
+    } else {
+      setCompletePhase('failed');
     }
   }
 
@@ -155,7 +190,12 @@ export function TaskItem({
   }
 
   const isStarting = phase === 'starting';
+  const isCompleting = completePhase === 'completing';
   const editing = edit !== undefined;
+  const done = task.completedAt !== null;
+  const canStart = !task.startedAt && !done;
+  const canComplete = !done && !editing;
+  const canEdit = !editing;
 
   return (
     <li className="task-item">
@@ -191,7 +231,7 @@ export function TaskItem({
             </div>
           </form>
         ) : (
-          <p className="task-text">{task.text}</p>
+          <p className={done ? 'task-text task-text--done' : 'task-text'}>{task.text}</p>
         )}
         <time className="task-meta" dateTime={task.createdAt}>
           {texts.taskCreated(task.createdAt)}
@@ -201,11 +241,24 @@ export function TaskItem({
             {texts.taskStarted(task.startedAt)}
           </time>
         )}
+        {task.completedAt !== null && (
+          <time
+            className="task-meta"
+            id={`task-${task.id}-completed`}
+            dateTime={task.completedAt}
+            tabIndex={-1}
+          >
+            {texts.taskCompleted(task.completedAt)}
+          </time>
+        )}
+        {task.completedAt !== null && task.startedAt && (
+          <p className="task-meta">{texts.taskDuration(task.startedAt, task.completedAt)}</p>
+        )}
       </div>
 
-      {(!editing || !task.startedAt) && (
+      {(canStart || canComplete || canEdit) && (
         <div className="task-actions">
-          {!task.startedAt && (
+          {canStart && (
             <button
               type="button"
               className="secondary-button"
@@ -218,7 +271,22 @@ export function TaskItem({
               {isStarting ? texts.startingTask : texts.startTask}
             </button>
           )}
-          {!editing && (
+          {canComplete && (
+            <button
+              type="button"
+              className="secondary-button"
+              aria-label={
+                isCompleting
+                  ? texts.completingTaskLabel(task.text)
+                  : texts.completeTaskLabel(task.text)
+              }
+              aria-disabled={isCompleting ? 'true' : undefined}
+              onClick={() => void complete()}
+            >
+              {isCompleting ? texts.completingTask : texts.completeTask}
+            </button>
+          )}
+          {canEdit && (
             <button
               type="button"
               className="secondary-button"
@@ -234,6 +302,12 @@ export function TaskItem({
       {phase === 'failed' && (
         <p role="alert" className="task-alert">
           {texts.startTaskFailed}
+        </p>
+      )}
+
+      {completePhase === 'failed' && (
+        <p role="alert" className="task-alert">
+          {texts.completeTaskFailed}
         </p>
       )}
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { listTasks } from './api/listTasks';
 import type { Task } from './api/task';
 import { NewTaskForm } from './NewTaskForm';
@@ -20,6 +21,13 @@ function mergeLoaded(current: Task[], loaded: Task[]): Task[] {
   const added = current.filter((task) => !loaded.some((other) => other.id === task.id));
 
   return [...added, ...loaded];
+}
+
+/** La de `completedAt` más reciente primero; con la misma hora, la de `id` mayor. */
+function byCompletion(first: Task, second: Task): number {
+  const difference = Date.parse(second.completedAt ?? '') - Date.parse(first.completedAt ?? '');
+
+  return difference !== 0 ? difference : second.id - first.id;
 }
 
 export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSessionLost }: Props) {
@@ -88,9 +96,33 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
     setTasks((current) => current.map((task) => (task.id === started.id ? started : task)));
   }
 
+  function showCompleted(completed: Task) {
+    flushSync(() => showStarted(completed));
+    document.getElementById(`task-${completed.id}-completed`)?.focus();
+  }
+
   function showSaved(task: Task) {
     showStarted(task);
     setSaved(true);
+  }
+
+  const pending = tasks.filter((task) => task.completedAt === null);
+  const completed = tasks.filter((task) => task.completedAt !== null).sort(byCompletion);
+
+  function renderTask(task: Task) {
+    return (
+      <TaskItem
+        key={task.id}
+        task={task}
+        edit={edits.get(task.id)}
+        onEditChange={(text) => onEditChange(task.id, text)}
+        onSaveStart={() => setSaved(false)}
+        onSaved={showSaved}
+        onStarted={showStarted}
+        onCompleted={showCompleted}
+        onSessionLost={onSessionLost}
+      />
+    );
   }
 
   return (
@@ -119,25 +151,25 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
         </div>
       )}
 
-      {loadState === 'loaded' && tasks.length === 0 && (
+      {loadState === 'loaded' && pending.length === 0 && (
         <p className="empty-text">{texts.noTasks}</p>
       )}
 
-      {tasks.length > 0 && (
+      {pending.length > 0 && (
         <ul className="task-list" role="list" aria-labelledby="tasks-heading">
-          {tasks.map((task) => (
-            <TaskItem
-              key={task.id}
-              task={task}
-              edit={edits.get(task.id)}
-              onEditChange={(text) => onEditChange(task.id, text)}
-              onSaveStart={() => setSaved(false)}
-              onSaved={showSaved}
-              onStarted={showStarted}
-              onSessionLost={onSessionLost}
-            />
-          ))}
+          {pending.map(renderTask)}
         </ul>
+      )}
+
+      {completed.length > 0 && (
+        <>
+          <h2 className="section-title" id="completed-heading">
+            {texts.completedHeading}
+          </h2>
+          <ul className="task-list" role="list" aria-labelledby="completed-heading">
+            {completed.map(renderTask)}
+          </ul>
+        </>
       )}
 
       <p aria-live="polite" className="visually-hidden">

@@ -2,16 +2,19 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { completeTask, type CompleteTaskResult } from './api/completeTask';
 import { startTask, type StartTaskResult } from './api/startTask';
 import type { Task } from './api/task';
 import { updateTask, type UpdateTaskResult } from './api/updateTask';
 import { TaskItem } from './TaskItem';
 import { texts } from './i18n/es';
-import { apiTask, START_DATE } from './test/responses';
+import { apiTask, COMPLETE_DATE, START_DATE } from './test/responses';
 
+vi.mock('./api/completeTask', () => ({ completeTask: vi.fn() }));
 vi.mock('./api/startTask', () => ({ startTask: vi.fn() }));
 vi.mock('./api/updateTask', () => ({ updateTask: vi.fn() }));
 
+const completeTaskMock = vi.mocked(completeTask);
 const startTaskMock = vi.mocked(startTask);
 const updateTaskMock = vi.mocked(updateTask);
 
@@ -32,6 +35,27 @@ function pendingStart() {
   return (result: StartTaskResult) => finish(result);
 }
 
+/** Una petición de completar que el test termina cuando quiere. */
+function pendingComplete() {
+  let finish: (result: CompleteTaskResult) => void = () => undefined;
+  completeTaskMock.mockReturnValueOnce(
+    new Promise<CompleteTaskResult>((resolve) => {
+      finish = resolve;
+    }),
+  );
+
+  return (result: CompleteTaskResult) => finish(result);
+}
+
+const completedResult = (
+  id: number,
+  text: string,
+  startedAt: string | null = null,
+): CompleteTaskResult => ({
+  kind: 'completed',
+  task: apiTask(id, text, undefined, startedAt, COMPLETE_DATE),
+});
+
 const startedResult = (id: number, text: string): StartTaskResult => ({
   kind: 'started',
   task: apiTask(id, text, undefined, START_DATE),
@@ -43,9 +67,17 @@ type HostProps = {
   onSessionLost: () => void;
   onSaveStart?: () => void;
   onSaved?: (task: Task) => void;
+  onCompleted?: (task: Task) => void;
 };
 
-function Host({ initial, initialEdit, onSessionLost, onSaveStart, onSaved }: HostProps) {
+function Host({
+  initial,
+  initialEdit,
+  onSessionLost,
+  onSaveStart,
+  onSaved,
+  onCompleted,
+}: HostProps) {
   const [task, setTask] = useState(initial);
   const [edit, setEdit] = useState<string | undefined>(initialEdit);
 
@@ -61,6 +93,10 @@ function Host({ initial, initialEdit, onSessionLost, onSaveStart, onSaved }: Hos
           setTask(saved);
         }}
         onStarted={setTask}
+        onCompleted={(completed) => {
+          onCompleted?.(completed);
+          setTask(completed);
+        }}
         onSessionLost={onSessionLost}
       />
     </ul>
@@ -71,6 +107,7 @@ function renderItem(initial: Task = apiTask(1, 'comprar pan'), initialEdit?: str
   const onSessionLost = vi.fn();
   const onSaveStart = vi.fn();
   const onSaved = vi.fn();
+  const onCompleted = vi.fn();
   const view = render(
     <Host
       initial={initial}
@@ -78,10 +115,11 @@ function renderItem(initial: Task = apiTask(1, 'comprar pan'), initialEdit?: str
       onSessionLost={onSessionLost}
       onSaveStart={onSaveStart}
       onSaved={onSaved}
+      onCompleted={onCompleted}
     />,
   );
 
-  return { onSessionLost, onSaveStart, onSaved, ...view };
+  return { onSessionLost, onSaveStart, onSaved, onCompleted, ...view };
 }
 
 const button = (text = 'comprar pan') => screen.getByRole('button', { name: `Iniciar: ${text}` });
@@ -245,6 +283,7 @@ describe('TaskItem', () => {
           onSaveStart={vi.fn()}
           onSaved={vi.fn()}
           onStarted={onStarted}
+          onCompleted={vi.fn()}
           onSessionLost={onSessionLost}
         />
       </ul>,
@@ -282,6 +321,254 @@ describe('TaskItem', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(button('otra')).toBeInTheDocument();
     expect(startTaskMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+const completeButton = (text = 'comprar pan') =>
+  screen.getByRole('button', { name: `Completar: ${text}` });
+const completedLine = () => screen.queryByText(/^Completada el/);
+const durationLine = () => screen.queryByText(/^Duró/);
+
+describe('TaskItem: completar', () => {
+  it('pendiente muestra «Completar» con el texto en su nombre, entre «Iniciar» y «Editar», sin fin ni aviso', () => {
+    renderItem();
+
+    expect(completeButton()).toHaveTextContent(texts.completeTask);
+    expect(completeButton()).toHaveAttribute('type', 'button');
+    expect(completeButton()).toHaveClass('secondary-button');
+    expect(completeButton()).not.toHaveAttribute('aria-disabled');
+    expect(screen.getAllByRole('button').map((item) => item.textContent)).toEqual([
+      texts.startTask,
+      texts.completeTask,
+      texts.editTask,
+    ]);
+    expect(completedLine()).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('comprar pan')).not.toHaveClass('task-text--done');
+  });
+
+  it('una tarea iniciada también se completa', () => {
+    renderItem(apiTask(1, 'comprar pan', undefined, START_DATE));
+
+    expect(completeButton()).toBeInTheDocument();
+  });
+
+  it('pulsar pide completar la tarea por su id', async () => {
+    completeTaskMock.mockResolvedValueOnce(completedResult(5, 'comprar pan'));
+    const user = userEvent.setup();
+    renderItem(apiTask(5, 'comprar pan'));
+
+    await user.click(completeButton());
+
+    expect(completeTaskMock).toHaveBeenCalledExactlyOnceWith(5);
+  });
+
+  it('mientras intenta dice «Completando…», con aria-disabled, sin aviso y con el foco en el botón', async () => {
+    pendingComplete();
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(completeButton());
+
+    const pending = screen.getByRole('button', { name: 'Completando…: comprar pan' });
+    expect(pending).toHaveTextContent(texts.completingTask);
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    expect(pending).not.toBeDisabled();
+    expect(pending).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(completedLine()).not.toBeInTheDocument();
+  });
+
+  it('otra pulsación mientras intenta no pide nada más', async () => {
+    pendingComplete();
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(completeButton());
+    await user.click(screen.getByRole('button', { name: /^Completando/ }));
+    await user.keyboard('{Enter}');
+
+    expect(completeTaskMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('al completar avisa con la tarea completada y la tarjeta muestra su fin, tachada y sin botones de acción', async () => {
+    completeTaskMock.mockResolvedValueOnce(completedResult(1, 'comprar pan'));
+    const user = userEvent.setup();
+    const { onCompleted } = renderItem();
+
+    await user.click(completeButton());
+
+    const line = await screen.findByText(texts.taskCompleted(COMPLETE_DATE));
+    expect(onCompleted).toHaveBeenCalledExactlyOnceWith(
+      apiTask(1, 'comprar pan', undefined, null, COMPLETE_DATE),
+    );
+    expect(line.tagName).toBe('TIME');
+    expect(line).toHaveAttribute('datetime', COMPLETE_DATE);
+    expect(line).toHaveAttribute('tabindex', '-1');
+    expect(line).toHaveAttribute('id', 'task-1-completed');
+    expect(line).toHaveClass('task-meta');
+    expect(line.textContent).toMatch(/^Completada el \d{1,2} [a-z]{3,4} \d{4}, \d{2}:\d{2}$/);
+    expect(screen.getByText('comprar pan')).toHaveClass('task-text', 'task-text--done');
+    expect(screen.queryByRole('button', { name: /^Completar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
+    expect(durationLine()).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('una completada que se había iniciado muestra «Duró …» después de su fin', async () => {
+    completeTaskMock.mockResolvedValueOnce(completedResult(1, 'comprar pan', START_DATE));
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan', undefined, START_DATE));
+
+    await user.click(completeButton());
+
+    const line = await screen.findByText(texts.taskCompleted(COMPLETE_DATE));
+    const duration = screen.getByText(texts.taskDuration(START_DATE, COMPLETE_DATE));
+    expect(duration).toHaveTextContent('Duró 1 h 17 min 52 s');
+    expect(duration).toHaveClass('task-meta');
+    expect(line.compareDocumentPosition(duration) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('una completada que llega sin inicio no muestra «Duró» ni «Iniciar», pero sí «Editar»', () => {
+    renderItem(apiTask(1, 'comprar pan', undefined, null, COMPLETE_DATE));
+
+    expect(completedLine()).toHaveTextContent(texts.taskCompleted(COMPLETE_DATE));
+    expect(durationLine()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Completar/ })).not.toBeInTheDocument();
+    expect(editButton()).toBeInTheDocument();
+    expect(completedLine()).not.toHaveFocus();
+  });
+
+  it('una completada que llega iniciada muestra «Iniciada el …», su fin y su duración', () => {
+    renderItem(apiTask(1, 'comprar pan', undefined, START_DATE, COMPLETE_DATE));
+
+    expect(startedLine()).toBeInTheDocument();
+    expect(completedLine()).toBeInTheDocument();
+    expect(durationLine()).toHaveTextContent('Duró 1 h 17 min 52 s');
+  });
+
+  it('tras un fallo muestra el aviso, el botón vuelve a «Completar» y el foco sigue en él', async () => {
+    completeTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(completeButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(texts.completeTaskFailed);
+    expect(screen.getByRole('alert')).toHaveClass('task-alert');
+    expect(screen.getByRole('alert').closest('li')).toBe(screen.getByRole('listitem'));
+    expect(completeButton()).toHaveTextContent(texts.completeTask);
+    expect(completeButton()).not.toHaveAttribute('aria-disabled');
+    expect(completeButton()).toHaveFocus();
+    expect(completedLine()).not.toBeInTheDocument();
+  });
+
+  it('al pulsar de nuevo tras el fallo quita el aviso y vuelve a intentar', async () => {
+    completeTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const finish = pendingComplete();
+    const user = userEvent.setup();
+    renderItem();
+    await user.click(completeButton());
+    await screen.findByRole('alert');
+
+    await user.click(completeButton());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Completando…: comprar pan' })).toHaveFocus();
+    expect(completeTaskMock).toHaveBeenCalledTimes(2);
+    finish(completedResult(1, 'comprar pan'));
+    expect(await screen.findByText(texts.taskCompleted(COMPLETE_DATE))).toBeInTheDocument();
+  });
+
+  it('un 401 avisa de la sesión perdida, sin aviso de fallo ni fin', async () => {
+    completeTaskMock.mockResolvedValueOnce({ kind: 'unauthorized' });
+    const user = userEvent.setup();
+    const { onSessionLost, onCompleted } = renderItem();
+
+    await user.click(completeButton());
+
+    await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    expect(onCompleted).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(completedLine()).not.toBeInTheDocument();
+  });
+
+  it('si la tarea desaparece mientras intenta, el resultado no cambia nada', async () => {
+    const finish = pendingComplete();
+    const onCompleted = vi.fn();
+    const onSessionLost = vi.fn();
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <ul>
+        <TaskItem
+          task={apiTask(1, 'comprar pan')}
+          edit={undefined}
+          onEditChange={vi.fn()}
+          onSaveStart={vi.fn()}
+          onSaved={vi.fn()}
+          onStarted={vi.fn()}
+          onCompleted={onCompleted}
+          onSessionLost={onSessionLost}
+        />
+      </ul>,
+    );
+    await user.click(completeButton());
+
+    unmount();
+    finish(completedResult(1, 'comprar pan'));
+    await Promise.resolve();
+
+    expect(onCompleted).not.toHaveBeenCalled();
+    expect(onSessionLost).not.toHaveBeenCalled();
+  });
+
+  it('iniciar y completar a la vez la misma tarea: cada acción con su estado y su aviso', async () => {
+    const finishStart = pendingStart();
+    completeTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(button());
+    await user.click(completeButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(texts.completeTaskFailed);
+    expect(screen.getByRole('button', { name: 'Iniciando…: comprar pan' })).toBeInTheDocument();
+    finishStart({ kind: 'failed' });
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      texts.startTaskFailed,
+      texts.completeTaskFailed,
+    ]);
+  });
+
+  it('en edición «Completar» no se ve, y vuelve al cancelar', async () => {
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan'), 'comprar pan');
+
+    expect(screen.queryByRole('button', { name: /^Completar/ })).not.toBeInTheDocument();
+    await user.click(cancelButton());
+
+    expect(completeButton()).toBeInTheDocument();
+  });
+
+  it('una completada también se edita y conserva su fin y su duración', async () => {
+    const user = userEvent.setup();
+    renderItem(apiTask(1, 'comprar pan', undefined, START_DATE, COMPLETE_DATE));
+
+    await user.click(editButton());
+
+    expect(textField()).toHaveValue('comprar pan');
+    expect(completedLine()).toBeInTheDocument();
+    expect(durationLine()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Completar/ })).not.toBeInTheDocument();
+  });
+
+  it('una completada iniciada en edición no muestra ningún botón de acción', () => {
+    renderItem(apiTask(1, 'comprar pan', undefined, START_DATE, COMPLETE_DATE), 'comprar pan');
+
+    expect(screen.getByRole('button', { name: texts.saveTask })).toBeInTheDocument();
+    expect(document.querySelector('.task-actions')).toBeNull();
   });
 });
 
@@ -540,6 +827,7 @@ describe('TaskItem: editar el texto', () => {
           onSaveStart={vi.fn()}
           onSaved={onSaved}
           onStarted={vi.fn()}
+          onCompleted={vi.fn()}
           onSessionLost={onSessionLost}
         />
       </ul>,

@@ -6,6 +6,8 @@ import { TaskPanel } from './TaskPanel';
 import { texts } from './i18n/es';
 import {
   apiTask,
+  COMPLETE_DATE,
+  completedTask,
   createdTask,
   jsonResponse,
   savedTask,
@@ -21,6 +23,7 @@ type Routes = {
   get: ResponseHandler[];
   post?: ResponseHandler[];
   start?: ResponseHandler[];
+  complete?: ResponseHandler[];
   patch?: ResponseHandler[];
 };
 
@@ -34,6 +37,7 @@ function stubTasksApi(routes: Routes) {
     GET: [...routes.get],
     POST: [...(routes.post ?? [])],
     START: [...(routes.start ?? [])],
+    COMPLETE: [...(routes.complete ?? [])],
     PATCH: [...(routes.patch ?? [])],
   };
   const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -43,6 +47,8 @@ function stubTasksApi(routes: Routes) {
 
     if (/^\/api\/tasks\/\d+\/start$/.test(url)) {
       queue = queues.START;
+    } else if (/^\/api\/tasks\/\d+\/complete$/.test(url)) {
+      queue = queues.COMPLETE;
     } else if (/^\/api\/tasks\/\d+$/.test(url) && method === 'PATCH') {
       queue = queues.PATCH;
     } else if (url === '/api/tasks' && method !== 'PATCH') {
@@ -585,6 +591,209 @@ describe('TaskPanel', () => {
       expect(screen.getByRole('button', { name: 'Iniciando…: nueva' })).toBeInTheDocument();
       finishStart(jsonResponse(apiTask(2, 'nueva', TASK_DATE, START_DATE)));
       expect(await screen.findByText(texts.taskStarted(START_DATE))).toHaveFocus();
+    });
+  });
+
+  describe('completar una tarea', () => {
+    const completeButton = (text: string) =>
+      screen.getByRole('button', { name: texts.completeTaskLabel(text) });
+    const completedList = () => screen.getByRole('list', { name: texts.completedHeading });
+    const pendingList = () => screen.getByRole('list', { name: texts.tasksHeading });
+
+    it('cada pendiente tiene su botón y las completadas, ninguno', async () => {
+      stubTasksApi({
+        get: [
+          listed(
+            apiTask(3, 'tres'),
+            apiTask(2, 'dos', TASK_DATE, null, COMPLETE_DATE),
+            apiTask(1, 'uno', TASK_DATE, START_DATE),
+          ),
+        ],
+      });
+
+      renderPanel();
+
+      await screen.findByRole('list', { name: texts.tasksHeading });
+      expect(screen.getAllByRole('button', { name: /^Completar: / })).toHaveLength(2);
+      expect(completeButton('tres')).toBeVisible();
+      expect(completeButton('uno')).toBeVisible();
+    });
+
+    it('completar mueve la tarea a «Completadas», con el foco en su «Completada el …»', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        complete: [completedTask(2, 'dos')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(completeButton('dos'));
+
+      const line = await screen.findByText(texts.taskCompleted(COMPLETE_DATE));
+      expect(line).toHaveFocus();
+      expect(within(completedList()).getByText('dos')).toHaveClass('task-text--done');
+      expect(completedList()).toContainElement(line);
+      expect(within(pendingList()).queryByText('dos')).not.toBeInTheDocument();
+      expect(items()).toEqual(['tres', 'uno', 'dos']);
+      expect(screen.getByRole('heading', { name: texts.completedHeading, level: 2 })).toHaveClass(
+        'section-title',
+      );
+    });
+
+    it('la sección «Completadas» va debajo de la lista de pendientes', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno', TASK_DATE, null, COMPLETE_DATE))],
+      });
+
+      renderPanel();
+
+      await screen.findByRole('list', { name: texts.completedHeading });
+      expect(
+        pendingList().compareDocumentPosition(completedList()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        screen
+          .getByRole('heading', { name: texts.completedHeading })
+          .compareDocumentPosition(completedList()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('las completadas van por completedAt descendente y, con la misma hora, por id descendente', async () => {
+      const early = '2026-12-09T10:00:00.000Z';
+      const late = '2026-12-09T12:00:00.000Z';
+      stubTasksApi({
+        get: [
+          listed(
+            apiTask(4, 'cuatro', TASK_DATE, null, early),
+            apiTask(3, 'tres', TASK_DATE, null, late),
+            apiTask(2, 'dos', TASK_DATE, null, early),
+            apiTask(1, 'uno', TASK_DATE, null, late),
+          ),
+        ],
+      });
+
+      renderPanel();
+
+      await screen.findByRole('list', { name: texts.completedHeading });
+      expect(
+        within(completedList())
+          .getAllByRole('listitem')
+          .map((item) => item.querySelector('.task-text')?.textContent),
+      ).toEqual(['tres', 'uno', 'cuatro', 'dos']);
+    });
+
+    it('el orden se compara por instante y no por texto, con zonas distintas', async () => {
+      stubTasksApi({
+        get: [
+          listed(
+            apiTask(2, 'dos', TASK_DATE, null, '2026-12-09T11:30:00.000+02:00'),
+            apiTask(1, 'uno', TASK_DATE, null, '2026-12-09T10:00:00.000Z'),
+          ),
+        ],
+      });
+
+      renderPanel();
+
+      await screen.findByRole('list', { name: texts.completedHeading });
+      expect(items()).toEqual(['uno', 'dos']);
+    });
+
+    it('las pendientes no cambian de orden al completar otra', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        complete: [completedTask(3, 'tres')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(completeButton('tres'));
+      await screen.findByText(texts.taskCompleted(COMPLETE_DATE));
+
+      expect(
+        within(pendingList())
+          .getAllByRole('listitem')
+          .map((item) => item.querySelector('.task-text')?.textContent),
+      ).toEqual(['dos', 'uno']);
+    });
+
+    it('sin completadas no hay segundo encabezado ni segunda lista', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))] });
+
+      renderPanel();
+
+      await screen.findByRole('list');
+      expect(screen.getAllByRole('list')).toHaveLength(1);
+      expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+      expect(screen.queryByText(texts.completedHeading)).not.toBeInTheDocument();
+    });
+
+    it('si todas están completadas dice «No hay tareas pendientes.» y muestra las completadas', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno', TASK_DATE, null, COMPLETE_DATE))] });
+
+      renderPanel();
+
+      expect(await screen.findByText(texts.noTasks)).toBeVisible();
+      expect(screen.queryByRole('list', { name: texts.tasksHeading })).not.toBeInTheDocument();
+      expect(completedList()).toBeVisible();
+    });
+
+    it('completar la última pendiente sustituye la lista por «No hay tareas pendientes.»', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))], complete: [completedTask(1, 'uno')] });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(completeButton('uno'));
+
+      expect(await screen.findByText(texts.noTasks)).toBeVisible();
+      expect(screen.queryByRole('list', { name: texts.tasksHeading })).not.toBeInTheDocument();
+      expect(screen.getByText(texts.taskCompleted(COMPLETE_DATE))).toHaveFocus();
+    });
+
+    it('una iniciada que se completa muestra su duración en «Completadas»', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(1, 'uno', TASK_DATE, START_DATE))],
+        complete: [completedTask(1, 'uno', COMPLETE_DATE, START_DATE)],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(completeButton('uno'));
+
+      expect(await screen.findByText(texts.taskDuration(START_DATE, COMPLETE_DATE))).toBeVisible();
+    });
+
+    it('un fallo al completar avisa dentro de esa tarea y las demás siguen igual', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        complete: [() => Promise.resolve(jsonResponse({ error: { code: 'not_found' } }, 404))],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(completeButton('dos'));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(texts.completeTaskFailed);
+      expect(alert.closest('li')).toHaveTextContent('dos');
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(completeButton('dos')).toHaveFocus();
+      expect(screen.queryByRole('list', { name: texts.completedHeading })).not.toBeInTheDocument();
+    });
+
+    it('un 401 al completar avisa de la sesión perdida', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))], complete: [unauthorized] });
+      const user = userEvent.setup();
+      const { onSessionLost } = renderPanel();
+      await screen.findByRole('list');
+
+      await user.click(completeButton('uno'));
+
+      await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
     });
   });
 

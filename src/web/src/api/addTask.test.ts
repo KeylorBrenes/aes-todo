@@ -39,13 +39,25 @@ describe('addTask', () => {
   });
 
   it.each([
-    ['sin id', { text: 'a', createdAt: TASK_DATE, startedAt: null }],
-    ['un id que no es entero', { id: 'x', text: 'a', createdAt: TASK_DATE, startedAt: null }],
-    ['un texto que no es cadena', { id: 1, text: 1, createdAt: TASK_DATE, startedAt: null }],
+    ['sin id', { text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null }],
+    [
+      'un id que no es entero',
+      { id: 'x', text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null },
+    ],
+    [
+      'un texto que no es cadena',
+      { id: 1, text: 1, createdAt: TASK_DATE, startedAt: null, completedAt: null },
+    ],
     ['sin fecha', { id: 1, text: 'a' }],
-    ['una fecha inválida', { id: 1, text: 'a', createdAt: 'ayer', startedAt: null }],
+    [
+      'una fecha inválida',
+      { id: 1, text: 'a', createdAt: 'ayer', startedAt: null, completedAt: null },
+    ],
     ['sin startedAt', { id: 1, text: 'a', createdAt: TASK_DATE }],
-    ['un startedAt inválido', { id: 1, text: 'a', createdAt: TASK_DATE, startedAt: 'ayer' }],
+    [
+      'un startedAt inválido',
+      { id: 1, text: 'a', createdAt: TASK_DATE, startedAt: 'ayer', completedAt: null },
+    ],
     ['una lista', []],
     ['null', null],
   ])('un 201 con %s es failed', async (_name, body) => {
