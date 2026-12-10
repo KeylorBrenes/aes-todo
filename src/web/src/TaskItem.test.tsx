@@ -295,6 +295,7 @@ describe('TaskItem', () => {
           onSaveStart={vi.fn()}
           onSaved={vi.fn()}
           onStarted={onStarted}
+          onUnstarted={vi.fn()}
           onCompleted={vi.fn()}
           onSessionLost={onSessionLost}
         />
@@ -520,6 +521,7 @@ describe('TaskItem: completar', () => {
           onSaveStart={vi.fn()}
           onSaved={vi.fn()}
           onStarted={vi.fn()}
+          onUnstarted={vi.fn()}
           onCompleted={onCompleted}
           onSessionLost={onSessionLost}
         />
@@ -839,6 +841,7 @@ describe('TaskItem: editar el texto', () => {
           onSaveStart={vi.fn()}
           onSaved={onSaved}
           onStarted={vi.fn()}
+          onUnstarted={vi.fn()}
           onCompleted={vi.fn()}
           onSessionLost={onSessionLost}
         />
