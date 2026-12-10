@@ -1,9 +1,10 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskPanel } from './TaskPanel';
 import { texts } from './i18n/es';
+import { stubDialog } from './test/dialog';
 import {
   apiTask,
   COMPLETE_DATE,
@@ -16,6 +17,7 @@ import {
   startedTask,
   TASK_DATE,
   unauthorized,
+  unstartedTask,
   type ResponseHandler,
 } from './test/responses';
 
@@ -23,6 +25,7 @@ type Routes = {
   get: ResponseHandler[];
   post?: ResponseHandler[];
   start?: ResponseHandler[];
+  unstart?: ResponseHandler[];
   complete?: ResponseHandler[];
   patch?: ResponseHandler[];
 };
@@ -37,6 +40,7 @@ function stubTasksApi(routes: Routes) {
     GET: [...routes.get],
     POST: [...(routes.post ?? [])],
     START: [...(routes.start ?? [])],
+    UNSTART: [...(routes.unstart ?? [])],
     COMPLETE: [...(routes.complete ?? [])],
     PATCH: [...(routes.patch ?? [])],
   };
@@ -47,6 +51,8 @@ function stubTasksApi(routes: Routes) {
 
     if (/^\/api\/tasks\/\d+\/start$/.test(url)) {
       queue = queues.START;
+    } else if (/^\/api\/tasks\/\d+\/unstart$/.test(url)) {
+      queue = queues.UNSTART;
     } else if (/^\/api\/tasks\/\d+\/complete$/.test(url)) {
       queue = queues.COMPLETE;
     } else if (/^\/api\/tasks\/\d+$/.test(url) && method === 'PATCH') {
@@ -63,9 +69,16 @@ function stubTasksApi(routes: Routes) {
   return mock;
 }
 
+let restoreDialog: () => void;
+
+beforeEach(() => {
+  restoreDialog = stubDialog();
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  restoreDialog();
 });
 
 function renderPanel(initialDraft = '') {
@@ -984,5 +997,84 @@ describe('TaskPanel', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(onSessionLost).not.toHaveBeenCalled();
+  });
+
+  describe('deshacer el inicio de una tarea', () => {
+    const undoButton = (text: string) =>
+      screen.getByRole('button', { name: texts.undoStartLabel(text) });
+    const startButton = (text: string) =>
+      screen.getByRole('button', { name: texts.startTaskLabel(text) });
+
+    async function confirmUndo(user: ReturnType<typeof userEvent.setup>, text: string) {
+      await user.click(undoButton(text));
+      await user.click(
+        within(screen.getByRole('dialog', { name: texts.undoStartTitle })).getByRole('button', {
+          name: texts.undoStartConfirm,
+        }),
+      );
+    }
+
+    it('deshacer una de dos tareas iniciadas deja la otra con su hora y el orden igual', async () => {
+      const otherStart = '2026-12-09T10:00:00.000Z';
+      stubTasksApi({
+        get: [
+          listed(
+            apiTask(2, 'dos', TASK_DATE, START_DATE),
+            apiTask(1, 'uno', TASK_DATE, otherStart),
+          ),
+        ],
+        unstart: [unstartedTask(2, 'dos')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await confirmUndo(user, 'dos');
+
+      await waitFor(() => expect(startButton('dos')).toHaveFocus());
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(screen.getAllByText(/^Iniciada el/)).toHaveLength(1);
+      expect(screen.getByText(texts.taskStarted(otherStart))).toBeInTheDocument();
+      expect(undoButton('uno')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: texts.undoStartLabel('dos') })).toBeNull();
+    });
+
+    it('un fallo al deshacer avisa dentro de esa tarea y las demás siguen igual', async () => {
+      stubTasksApi({
+        get: [
+          listed(
+            apiTask(2, 'dos', TASK_DATE, START_DATE),
+            apiTask(1, 'uno', TASK_DATE, START_DATE),
+          ),
+        ],
+        unstart: [() => Promise.resolve(jsonResponse({ error: { code: 'task_completed' } }, 409))],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await confirmUndo(user, 'dos');
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(texts.undoStartFailed);
+      expect(alert.closest('li')).toHaveTextContent('dos');
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(screen.getAllByText(/^Iniciada el/)).toHaveLength(2);
+      expect(undoButton('dos')).toHaveFocus();
+    });
+
+    it('un 401 al deshacer avisa de la sesión perdida', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(1, 'uno', TASK_DATE, START_DATE))],
+        unstart: [unauthorized],
+      });
+      const user = userEvent.setup();
+      const { onSessionLost } = renderPanel();
+      await screen.findByRole('list');
+
+      await confirmUndo(user, 'uno');
+
+      await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    });
   });
 });

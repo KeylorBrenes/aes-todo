@@ -83,3 +83,8 @@ export const serverError: ResponseHandler = () =>
 
 export const unauthorized: ResponseHandler = () =>
   Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
+
+/** La respuesta 200 de deshacer el inicio de una tarea: la tarea sin hora de inicio. */
+export function unstartedTask(id: number, text: string): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE)));
+}

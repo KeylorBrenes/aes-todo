@@ -3,8 +3,10 @@ import { flushSync } from 'react-dom';
 import { completeTask } from './api/completeTask';
 import { startTask } from './api/startTask';
 import type { Task } from './api/task';
+import { unstartTask } from './api/unstartTask';
 import { updateTask } from './api/updateTask';
 import { texts } from './i18n/es';
+import { UndoStartDialog } from './UndoStartDialog';
 import { checkTaskText, normalizeTaskText, type TaskTextError } from './taskRules';
 
 type Props = {
@@ -14,12 +16,14 @@ type Props = {
   onSaveStart: () => void;
   onSaved: (task: Task) => void;
   onStarted: (task: Task) => void;
+  onUnstarted: (task: Task) => void;
   onCompleted: (task: Task) => void;
   onSessionLost: () => void;
 };
 
 type Phase = 'idle' | 'starting' | 'failed';
 type CompletePhase = 'idle' | 'completing' | 'failed';
+type UndoPhase = 'idle' | 'confirming' | 'undoing';
 
 const errorText: Record<TaskTextError, string> = {
   required: texts.taskRequired,
@@ -38,19 +42,25 @@ export function TaskItem({
   onSaveStart,
   onSaved,
   onStarted,
+  onUnstarted,
   onCompleted,
   onSessionLost,
 }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [completePhase, setCompletePhase] = useState<CompletePhase>('idle');
+  const [undoPhase, setUndoPhase] = useState<UndoPhase>('idle');
+  const [undoFailed, setUndoFailed] = useState(false);
   const [error, setError] = useState<TaskTextError | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [sending, setSending] = useState(false);
   const startedRef = useRef<HTMLTimeElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  const undoButtonRef = useRef<HTMLButtonElement>(null);
   const starting = useRef(false);
   const completing = useRef(false);
+  const undoing = useRef(false);
   const submitting = useRef(false);
   const active = useRef(true);
 
@@ -85,6 +95,54 @@ export function TaskItem({
       onSessionLost();
     } else {
       setPhase('failed');
+    }
+  }
+
+  function openUndoDialog() {
+    if (!undoing.current) {
+      setUndoPhase('confirming');
+    }
+  }
+
+  function cancelUndo() {
+    flushSync(() => setUndoPhase('idle'));
+    undoButtonRef.current?.focus();
+  }
+
+  async function undoStart() {
+    if (undoing.current) {
+      return;
+    }
+
+    undoing.current = true;
+    flushSync(() => {
+      setUndoFailed(false);
+      setUndoPhase('undoing');
+    });
+    undoButtonRef.current?.focus();
+
+    const result = await unstartTask(task.id);
+    undoing.current = false;
+
+    if (!active.current) {
+      return;
+    }
+
+    if (result.kind === 'unstarted') {
+      flushSync(() => {
+        onUnstarted(result.task);
+        setUndoPhase('idle');
+      });
+      startButtonRef.current?.focus();
+      return;
+    }
+
+    setUndoPhase('idle');
+
+    if (result.kind === 'unauthorized') {
+      onSessionLost();
+    } else {
+      setUndoFailed(true);
     }
   }
 
@@ -190,10 +248,12 @@ export function TaskItem({
   }
 
   const isStarting = phase === 'starting';
+  const isUndoing = undoPhase === 'undoing';
   const isCompleting = completePhase === 'completing';
   const editing = edit !== undefined;
   const done = task.completedAt !== null;
   const canStart = !task.startedAt && !done;
+  const canUndoStart = task.startedAt !== null && !done && !editing;
   const canComplete = !done && !editing;
   const canEdit = !editing;
 
@@ -256,12 +316,13 @@ export function TaskItem({
         )}
       </div>
 
-      {(canStart || canComplete || canEdit) && (
+      {(canStart || canUndoStart || canComplete || canEdit) && (
         <div className="task-actions">
           {canStart && (
             <button
               type="button"
               className="secondary-button"
+              ref={startButtonRef}
               aria-label={
                 isStarting ? texts.startingTaskLabel(task.text) : texts.startTaskLabel(task.text)
               }
@@ -269,6 +330,20 @@ export function TaskItem({
               onClick={() => void start()}
             >
               {isStarting ? texts.startingTask : texts.startTask}
+            </button>
+          )}
+          {canUndoStart && (
+            <button
+              type="button"
+              className="secondary-button"
+              ref={undoButtonRef}
+              aria-label={
+                isUndoing ? texts.undoingStartLabel(task.text) : texts.undoStartLabel(task.text)
+              }
+              aria-disabled={isUndoing ? 'true' : undefined}
+              onClick={openUndoDialog}
+            >
+              {isUndoing ? texts.undoingStart : texts.undoStart}
             </button>
           )}
           {canComplete && (
@@ -303,6 +378,16 @@ export function TaskItem({
         <p role="alert" className="task-alert">
           {texts.startTaskFailed}
         </p>
+      )}
+
+      {undoFailed && (
+        <p role="alert" className="task-alert">
+          {texts.undoStartFailed}
+        </p>
+      )}
+
+      {undoPhase === 'confirming' && (
+        <UndoStartDialog onConfirm={() => void undoStart()} onCancel={cancelUndo} />
       )}
 
       {completePhase === 'failed' && (

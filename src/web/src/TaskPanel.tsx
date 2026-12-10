@@ -92,17 +92,17 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
     );
   }
 
-  function showStarted(started: Task) {
-    setTasks((current) => current.map((task) => (task.id === started.id ? started : task)));
+  function replaceTask(replacement: Task) {
+    setTasks((current) => current.map((task) => (task.id === replacement.id ? replacement : task)));
   }
 
   function showCompleted(completed: Task) {
-    flushSync(() => showStarted(completed));
+    flushSync(() => replaceTask(completed));
     document.getElementById(`task-${completed.id}-completed`)?.focus();
   }
 
   function showSaved(task: Task) {
-    showStarted(task);
+    replaceTask(task);
     setSaved(true);
   }
 
@@ -118,7 +118,8 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
         onEditChange={(text) => onEditChange(task.id, text)}
         onSaveStart={() => setSaved(false)}
         onSaved={showSaved}
-        onStarted={showStarted}
+        onStarted={replaceTask}
+        onUnstarted={replaceTask}
         onCompleted={showCompleted}
         onSessionLost={onSessionLost}
       />
