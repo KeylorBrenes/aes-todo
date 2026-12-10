@@ -14,16 +14,8 @@ use common::{
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
 const OLD_DATE: &str = "2001-02-03T04:05:06.789Z";
 
-async fn call(
-    router: &Router,
-    cookie: Option<&str>,
-    method: Method,
-    id: &str,
-    body: String,
-) -> Result<Reply, Box<dyn Error>> {
-    let path = format!("/api/tasks/{id}/complete");
-
-    task_action(router, cookie, method, &path, body).await
+fn complete_path(id: &str) -> String {
+    format!("/api/tasks/{id}/complete")
 }
 
 async fn complete_request(
@@ -31,27 +23,23 @@ async fn complete_request(
     cookie: Option<&str>,
     id: &str,
 ) -> Result<Reply, Box<dyn Error>> {
-    call(router, cookie, Method::POST, id, String::new()).await
+    let path = complete_path(id);
+
+    task_action(router, cookie, Method::POST, &path, String::new()).await
 }
 
-async fn start_request(router: &Router, cookie: &str, id: &str) -> Result<Reply, Box<dyn Error>> {
+async fn start_as(router: &Router, cookie: &str, id: &str) -> Result<Reply, Box<dyn Error>> {
     let path = format!("/api/tasks/{id}/start");
 
     task_action(router, Some(cookie), Method::POST, &path, String::new()).await
 }
 
-async fn stored_started_at(pool: &SqlitePool, id: i64) -> Result<Option<String>, Box<dyn Error>> {
-    Ok(
-        sqlx::query_scalar("SELECT started_at FROM task WHERE id = ?")
-            .bind(id)
-            .fetch_one(pool)
-            .await?,
-    )
-}
+/// Lo que guarda la base de una tarea: su inicio y su fin.
+type StoredDates = (Option<String>, Option<String>);
 
-async fn stored_completed_at(pool: &SqlitePool, id: i64) -> Result<Option<String>, Box<dyn Error>> {
+async fn stored_dates(pool: &SqlitePool, id: i64) -> Result<StoredDates, Box<dyn Error>> {
     Ok(
-        sqlx::query_scalar("SELECT completed_at FROM task WHERE id = ?")
+        sqlx::query_as("SELECT started_at, completed_at FROM task WHERE id = ?")
             .bind(id)
             .fetch_one(pool)
             .await?,
@@ -75,8 +63,8 @@ async fn completing_a_started_task_returns_200_with_the_stored_completed_at()
 -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
-    let started = start_request(&app.router, &cookie, "1").await?.json()?;
-    let started_before = stored_started_at(&app.pool, 1).await?;
+    let started = start_as(&app.router, &cookie, "1").await?.json()?;
+    let (started_before, _) = stored_dates(&app.pool, 1).await?;
 
     let reply = complete_request(&app.router, Some(&cookie), "1").await?;
 
@@ -84,12 +72,10 @@ async fn completing_a_started_task_returns_200_with_the_stored_completed_at()
     let body = reply.json()?;
     let completed_at = completed_at_of(&body)?;
     assert_eq!(shape(completed_at), DATE_SHAPE);
-    assert_eq!(
-        stored_completed_at(&app.pool, 1).await?.as_deref(),
-        Some(completed_at)
-    );
+    let (started_after, completed_stored) = stored_dates(&app.pool, 1).await?;
+    assert_eq!(completed_stored.as_deref(), Some(completed_at));
     assert_eq!(body["startedAt"], started["startedAt"]);
-    assert_eq!(stored_started_at(&app.pool, 1).await?, started_before);
+    assert_eq!(started_after, started_before);
     assert_eq!(body["id"], 1);
     assert_eq!(body["text"], "pendiente");
     assert_eq!(body["createdAt"], started["createdAt"]);
@@ -110,7 +96,7 @@ async fn completing_a_task_that_was_not_started_leaves_started_at_null()
     let body = reply.json()?;
     assert_eq!(shape(completed_at_of(&body)?), DATE_SHAPE);
     assert_eq!(body["startedAt"], Value::Null);
-    assert_eq!(stored_started_at(&app.pool, 1).await?, None);
+    assert_eq!(stored_dates(&app.pool, 1).await?.0, None);
     Ok(())
 }
 
@@ -137,7 +123,7 @@ async fn completing_again_returns_the_stored_completed_at_without_changing_it()
     assert_eq!(completed_at_of(&first)?, completed_at_of(&again)?);
     assert_eq!(completed_at_of(&moved)?, OLD_DATE);
     assert_eq!(
-        stored_completed_at(&app.pool, 1).await?.as_deref(),
+        stored_dates(&app.pool, 1).await?.1.as_deref(),
         Some(OLD_DATE)
     );
     Ok(())
@@ -154,9 +140,7 @@ async fn concurrent_completions_agree_on_one_completed_at() -> Result<(), Box<dy
         complete_request(&app.router, Some(&cookie), "1"),
     );
 
-    let stored = stored_completed_at(&app.pool, 1)
-        .await?
-        .ok_or("sin completar")?;
+    let stored = stored_dates(&app.pool, 1).await?.1.ok_or("sin completar")?;
     for reply in [a?, b?, c?] {
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
         assert_eq!(completed_at_of(&reply.json()?)?, stored);
@@ -165,8 +149,8 @@ async fn concurrent_completions_agree_on_one_completed_at() -> Result<(), Box<dy
 }
 
 #[tokio::test]
-async fn without_a_valid_session_it_returns_401_and_changes_nothing() -> Result<(), Box<dyn Error>>
-{
+async fn completing_without_a_valid_session_returns_401_and_changes_nothing()
+-> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     send(
@@ -193,7 +177,7 @@ async fn without_a_valid_session_it_returns_401_and_changes_nothing() -> Result<
 }
 
 #[tokio::test]
-async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
+async fn completing_an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
 -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
@@ -210,12 +194,19 @@ async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
 }
 
 #[tokio::test]
-async fn a_body_sent_by_the_client_is_ignored() -> Result<(), Box<dyn Error>> {
+async fn completing_ignores_a_body_sent_by_the_client() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     let body = json!({ "completedAt": "2000-01-01T00:00:00.000Z" }).to_string();
 
-    let reply = call(&app.router, Some(&cookie), Method::POST, "1", body).await?;
+    let reply = task_action(
+        &app.router,
+        Some(&cookie),
+        Method::POST,
+        &complete_path("1"),
+        body,
+    )
+    .await?;
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     let body = reply.json()?;
@@ -225,13 +216,21 @@ async fn a_body_sent_by_the_client_is_ignored() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
-async fn other_methods_return_405_even_without_a_session() -> Result<(), Box<dyn Error>> {
+async fn completing_with_other_methods_returns_405_even_without_a_session()
+-> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
 
     for cookie in [None, Some(cookie.as_str())] {
         for method in [Method::GET, Method::PUT, Method::PATCH, Method::DELETE] {
-            let reply = call(&app.router, cookie, method.clone(), "1", String::new()).await?;
+            let reply = task_action(
+                &app.router,
+                cookie,
+                method.clone(),
+                &complete_path("1"),
+                String::new(),
+            )
+            .await?;
 
             assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
             assert_eq!(error_code(&reply)?, "method_not_allowed");
@@ -264,7 +263,7 @@ async fn a_trailing_slash_returns_the_uniform_404() -> Result<(), Box<dyn Error>
 }
 
 #[tokio::test]
-async fn with_the_pool_closed_it_returns_503() -> Result<(), Box<dyn Error>> {
+async fn completing_with_the_pool_closed_returns_503() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     app.pool.close().await;
@@ -277,7 +276,8 @@ async fn with_the_pool_closed_it_returns_503() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
-async fn with_a_valid_session_and_no_task_table_it_returns_503() -> Result<(), Box<dyn Error>> {
+async fn completing_with_a_valid_session_and_no_task_table_returns_503()
+-> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     sqlx::query("ALTER TABLE task RENAME TO task_old")
         .execute(&app.pool)
@@ -321,7 +321,8 @@ async fn the_list_after_completing_shows_the_same_completed_at_and_null_for_the_
 }
 
 #[tokio::test]
-async fn a_task_that_predates_the_column_is_listed_with_null() -> Result<(), Box<dyn Error>> {
+async fn a_task_that_predates_the_completion_column_is_listed_with_null()
+-> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     sqlx::query("INSERT INTO task (text, created_at) VALUES ('antigua', ?)")
         .bind(OLD_DATE)
