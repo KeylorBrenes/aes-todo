@@ -6,7 +6,7 @@ import {
 } from '@playwright/test';
 import { test, expect, BASE_URL, type AppHandle } from '../fixtures/app';
 import { setTaskCreatedAt } from '../support/database';
-import { ISO_UTC_MS, createdLabel } from '../support/dates';
+import { COSTA_RICA, ISO_UTC_MS, createdLabel } from '../support/dates';
 import { expectNoHorizontalScroll, expectNoWcagViolations } from '../support/screen';
 import {
   PASSWORD,
@@ -55,7 +55,6 @@ import {
 // horaria es la del contexto del navegador (`timezoneId`).
 
 // Costa Rica (UTC−6, sin horario de verano): la zona de las pruebas que no hablan de zonas.
-const COSTA_RICA = 'America/Costa_Rica';
 test.use({ timezoneId: COSTA_RICA });
 
 type Dated = { text: string; iso: string };

@@ -255,3 +255,15 @@ pub async fn list_tasks(router: &Router, cookie: &str) -> Result<Value, Box<dyn 
 
     reply.json()
 }
+
+/// Lo que guarda la base de una tarea: su inicio y su fin.
+pub type StoredDates = (Option<String>, Option<String>);
+
+pub async fn stored_dates(pool: &SqlitePool, id: i64) -> Result<StoredDates, Box<dyn Error>> {
+    Ok(
+        sqlx::query_as("SELECT started_at, completed_at FROM task WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await?,
+    )
+}

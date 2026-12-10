@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 mod common;
 use common::{
     LOCKOUT_SECONDS, Reply, add_task, error_code, list_tasks, send, shape, start_request,
-    start_with_account, task_action,
+    start_with_account, stored_dates, task_action,
 };
 
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
@@ -26,18 +26,6 @@ async fn complete_request(
     let path = complete_path(id);
 
     task_action(router, cookie, Method::POST, &path, String::new()).await
-}
-
-/// Lo que guarda la base de una tarea: su inicio y su fin.
-type StoredDates = (Option<String>, Option<String>);
-
-async fn stored_dates(pool: &SqlitePool, id: i64) -> Result<StoredDates, Box<dyn Error>> {
-    Ok(
-        sqlx::query_as("SELECT started_at, completed_at FROM task WHERE id = ?")
-            .bind(id)
-            .fetch_one(pool)
-            .await?,
-    )
 }
 
 async fn completed_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
