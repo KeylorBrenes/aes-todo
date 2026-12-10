@@ -71,11 +71,20 @@ JUSTIFY_RE='(//|/\*|^\+[[:space:]]*\*|^\+[[:space:]]*#|--|<!--).*\b([Ww]orkaroun
 #    must not exist at the top level of another test file of the same suite (its first two folders): it goes to a shared module (for Playwright,
 #    tests/acceptance/support/) and is imported. JS/TS, Rust and Python; AES_HELPER_RE replaces the pattern.
 report() { printf '%s\n' "$*"; }
+# The added lines of a file, as a -U0 diff (2.12.0). In CI: the branch against its base. Run by hand with
+# uncommitted work (QA delivers without committing, aes-todo US-009 P3), AES_WT_MB holds the merge base and
+# the diff is against the working tree; an untracked file is all new.
+gdiff() {  # gdiff <file>
+  if [[ -n "${AES_WT_MB:-}" ]]; then
+    if git ls-files --error-unmatch -- "$1" >/dev/null 2>&1; then git diff "$AES_WT_MB" -U0 -- "$1"
+    else printf '@@ -0,0 +1,%d @@\n' "$(wc -l < "$1")"; sed 's/^/+/' "$1"; fi
+  else git diff "$BASE"...HEAD -U0 -- "$1"; fi
+}
 check_helpers() {  # check_helpers <changed files>: 1 if a new helper repeats one of another test file
   local HELPER_RE all_tests repeated rc file suite decl name others o
   HELPER_RE="${AES_HELPER_RE:-^(export[[:space:]]+)?(async[[:space:]]+)?function[[:space:]]+[A-Za-z_][A-Za-z0-9_]*|^(export[[:space:]]+)?const[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*(async[[:space:]]*)?(\(|function)|^(pub[[:space:]]+)?(async[[:space:]]+)?fn[[:space:]]+[a-z_][a-z0-9_]*|^(pub[[:space:]]+)?struct[[:space:]]+[A-Z][A-Za-z0-9_]*|^(async[[:space:]]+)?def[[:space:]]+[a-z_][a-z0-9_]*}"
   helper_name() { sed -E 's/^(export|pub|async|function|const|fn|struct|def|[[:space:]])+//; s/[^A-Za-z0-9_].*//'; }
-  all_tests=$(git ls-tree -r --name-only HEAD | grep -E "$TESTS_RE" || true)
+  all_tests=$( { git ls-tree -r --name-only HEAD; [[ -n "${AES_WT_MB:-}" ]] && git ls-files --others --exclude-standard; } | grep -E "$TESTS_RE" | sort -u || true)
   repeated=""; rc=0
   while IFS= read -r file; do
     [[ -z "$file" || ! -f "$file" ]] && continue
@@ -91,13 +100,13 @@ check_helpers() {  # check_helpers <changed files>: 1 if a new helper repeats on
         fi
       done < <(grep -vxF "$file" <<< "$all_tests" | grep -F "$suite/" || true)
       if [[ -n "$others" ]]; then repeated+="$file: $name (also in $others)"$'\n'; fi
-    done < <(git diff "$BASE"...HEAD -U0 -- "$file" | sed -n 's/^+\([^+]\)/\1/p' | grep -E "$HELPER_RE" || true)
+    done < <(gdiff "$file" | sed -n 's/^+\([^+]\)/\1/p' | grep -E "$HELPER_RE" || true)
   done <<< "$1"
   # The same helper under another name (2.6.3): renaming a copy satisfied the check above (aes-todo
   # CH-009, QA). A new top-level block whose text, with its own name blanked and the spacing ignored, is
   # another test file's block of the same suite is a copy too. Blocks under 3 lines are left alone.
   if command -v node >/dev/null; then
-    repeated+=$(CHANGED="$1" ALL="$all_tests" BASE="$BASE" node - <<'JS' || true
+    repeated+=$(CHANGED="$1" ALL="$all_tests" BASE="$BASE" AES_WT_MB="${AES_WT_MB:-}" node - <<'JS' || true
 const { execFileSync } = require('node:child_process');
 const { readFileSync, existsSync } = require('node:fs');
 const decl = /^(?:export\s+|pub\s+)?(?:async\s+)?(?:function|const|fn|struct|def)\s+([A-Za-z_][A-Za-z0-9_]*)/;
@@ -122,7 +131,13 @@ for (const file of (process.env.CHANGED || '').split('\n').filter(Boolean)) {
   if (!all.includes(file)) continue;
   const suite = file.split('/').slice(0, 2).join('/') + '/';
   let diff = '';
-  try { diff = execFileSync('git', ['diff', `${process.env.BASE}...HEAD`, '-U0', '--', file], { encoding: 'utf8' }); } catch { continue; }
+  try {
+    const mb = process.env.AES_WT_MB;
+    let tracked = true;
+    if (mb) { try { execFileSync('git', ['ls-files', '--error-unmatch', '--', file], { stdio: 'ignore' }); } catch { tracked = false; } }
+    if (mb && !tracked) diff = `@@ -0,0 +1,${readFileSync(file, 'utf8').split('\n').length} @@\n`;
+    else diff = execFileSync('git', ['diff', mb || `${process.env.BASE}...HEAD`, '-U0', '--', file], { encoding: 'utf8' });
+  } catch { continue; }
   const added = new Set();
   for (const h of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
     const start = Number(h[1]), n = h[2] === undefined ? 1 : Number(h[2]);
@@ -171,7 +186,7 @@ check_timing() {  # check_timing <changed files>
     fi
     while IFS=$'\t' read -r n line; do
       (( n > from )) && grep -qE "$TIMING_RE" <<< "$line" && hits+="$file:$n: ${line:0:120}"$'\n'
-    done < <(git diff "$BASE"...HEAD -U0 -- "$file" | awk '/^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next } /^\+\+\+/ { next } /^\+/ { print n "\t" substr($0, 2); n++ }')
+    done < <(gdiff "$file" | awk '/^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next } /^\+\+\+/ { next } /^\+/ { print n "\t" substr($0, 2); n++ }')
   done <<< "$1"
   [[ -z "$hits" ]] && return 0
   if [[ "$ALLOW_MARKERS" == "1" ]]; then
@@ -197,7 +212,7 @@ check_ports() {  # check_ports <changed files>
       for p in $ports; do
         if grep -qE "(^|[^0-9])$p([^0-9]|$)" <<< "$line"; then hits+="$file: ${line:0:120}"$'\n'; break; fi
       done
-    done < <(git diff "$BASE"...HEAD -U0 -- "$file" | sed -n 's/^+\([^+]\)/\1/p')
+    done < <(gdiff "$file" | sed -n 's/^+\([^+]\)/\1/p')
   done <<< "$1"
   [[ -z "$hits" ]] && return 0
   report "FAIL [ports] A fixed port in the acceptance tests: read process.env.AES_PORT_<port> with the port as the fallback (aes-lock.sh gives each run its own, 04 §5):"
@@ -208,7 +223,15 @@ check_ports() {  # check_ports <changed files>
 # CI helper mode (2.6.2): only the checks of the tests (repeated helpers, fixed ports), for the branches
 # the full guard does not run on (qa/<ID>).
 if [[ "${1:-}" == --helpers ]]; then
-  ch=$(git diff --name-only "$BASE"...HEAD); rc=0
+  # Run by hand with uncommitted changes (QA's delivery): look at the working tree too (2.12.0).
+  if [[ "${GITHUB_ACTIONS:-}" != true && -n "$(git status --porcelain --untracked-files=normal 2>/dev/null)" ]]; then
+    AES_WT_MB=$(git merge-base "$BASE" HEAD); export AES_WT_MB
+    ch=$( { git diff --name-only "$AES_WT_MB"; git ls-files --others --exclude-standard; } | sort -u)
+    report "AES guard (tests): including uncommitted work."
+  else
+    ch=$(git diff --name-only "$BASE"...HEAD)
+  fi
+  rc=0
   check_helpers "$ch" || rc=1
   check_ports "$ch" || rc=1
   check_timing "$ch" || rc=1
