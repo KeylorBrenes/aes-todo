@@ -630,7 +630,19 @@ async fn patching_a_missing_or_invalid_id_returns_404() -> Result<(), Box<dyn Er
     let (app, cookie) = signed_in_app().await?;
     post_text(&app.router, Some(&cookie), "antes").await?;
 
-    for id in ["2", "0", "-1", "abc", "1.5", "99999999999999999999"] {
+    let ids = [
+        "2",
+        "0",
+        "-1",
+        "abc",
+        "1.5",
+        "99999999999999999999",
+        "+1",
+        "01",
+        "001",
+        "+01",
+    ];
+    for id in ids {
         let reply = patch_text(&app.router, Some(&cookie), id, "nuevo").await?;
 
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{id}");

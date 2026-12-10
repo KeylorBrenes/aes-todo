@@ -186,7 +186,18 @@ async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
 -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
-    let ids = ["2", "0", "-1", "abc", "1.5", "99999999999999999999"];
+    let ids = [
+        "2",
+        "0",
+        "-1",
+        "abc",
+        "1.5",
+        "99999999999999999999",
+        "+1",
+        "01",
+        "001",
+        "+01",
+    ];
 
     for id in ids {
         let reply = start_request(&app.router, Some(&cookie), id).await?;
