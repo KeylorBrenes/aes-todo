@@ -393,6 +393,8 @@ export function TaskItem({
           text={texts.undoStartWarning}
           cancelText={texts.undoStartCancel}
           confirmText={texts.undoStartConfirm}
+          busyText={texts.undoingStart}
+          busy={false}
           onConfirm={() => void undoStart()}
           onCancel={cancelUndo}
         />
