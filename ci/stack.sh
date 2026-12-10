@@ -85,6 +85,13 @@ check_layers() {
   return 1
 }
 
+# Optional (2.12.0): the quick checks, seconds and no tests (lint, typecheck, format, the comment width), that
+# every commit must pass on its own. ci/aes-each-commit.sh runs it before each commit and over a branch.
+# stack_quick() {
+#   bash ci/aes-comment-width.sh 100 src || return 1
+#   (cd web && npm run lint && npx tsc --noEmit) || return 1
+# }
+
 stack_validate() {
   # One block per part of the product. Every command that exists must pass; none is optional in silence.
   # First the quick rules about the code (aes-harness, item 7): they fail in a second, before compiling.
@@ -119,6 +126,7 @@ files_of() {  # the tracked files of a package ecosystem, by ci/ecosystems.tsv
 case "${1:-}" in
   validate) stack_validate ;;
   setup) declare -F stack_setup >/dev/null && stack_setup ;;
+  quick) if declare -F stack_quick >/dev/null; then stack_quick; else echo "no stack_quick"; fi ;;
   audit)
     status=0
     for eco in "${ECOSYSTEMS[@]}"; do

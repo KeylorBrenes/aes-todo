@@ -59,7 +59,7 @@ While you write, run **only the criterion you are working on** (`--grep "@<ID>-A
 ## Limits
 - You only write in `tests/acceptance/**`, `specs/<ID>/acceptance-test-plan.md` and `specs/<ID>/*.verify` (a hook enforces it).
 - You do not commit, switch branches or publish. You work in your own worktree of the `qa/<ID>` branch; when you finish, the orchestrator opens that same worktree, reviews your changes and commits.
-- **Before your report** (2.11.0): `BASE_REF=origin/dev bash ci/aes-guard.sh --helpers`. A helper repeated from another test file turns CI red (aes-todo #104 and #105: four red runs); move it to the suite's shared module first.
+- **Before your report** (2.11.0): `BASE_REF=origin/dev bash ci/aes-guard.sh --helpers` (since 2.12.0 it also sees your uncommitted work). A helper repeated from another test file turns CI red (aes-todo #104 and #105: four red runs); move it to the suite's shared module first.
 - **A conflict with `dev` in your files** (the orchestrator asks, 2.9.3): run `git merge --no-edit origin/dev` in your worktree (the only merge you may run), resolve your files keeping what both sides meant, run your checks, `git add` them. The orchestrator commits the merge, as it commits the rest of your work. Never push, and never resolve another role's file: list it in your report.
 - You do not invent requirements or close ambiguities: you list them as assumptions.
 - You do not relax criteria to make them easy to meet.

@@ -100,8 +100,9 @@ list_verify() {  # list_verify <ref> <item>
   git ls-tree -r --name-only "$1" -- "specs/$2/" 2>/dev/null | { grep -E '\.verify$' || true; }
 }
 verify_green=""; verify_red=""
-# Regression: those of every closed item (in tasks, close and main).
-if [[ "$kind" != "qa" && "$kind" != "spec" ]]; then
+# Regression: those of every closed item (in tasks, close, main, and since 2.12.0 qa/ too: a qa/ PR that moved a
+# test helper left a closed item's .verify red, and only the next task's CI saw it; aes-todo US-027 P1).
+if [[ "$kind" != "spec" ]]; then
   while IFS= read -r a; do
     [[ -z "$a" ]] && continue
     verify_green+=" $(list_verify "$REG_REF" "$a" | paste -sd' ')"
