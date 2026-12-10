@@ -46,6 +46,11 @@ export const tasksTexts = {
   deletingTask: 'Eliminando…',
   deleteTaskFailed: 'No se pudo eliminar la tarea. Intentar de nuevo.',
   taskDeleted: 'Tarea eliminada.',
+  undoDelete: 'Deshacer',
+  undoingDelete: 'Deshaciendo…',
+  undoDeleteLabel: (text: string) => `Deshacer eliminación: ${text}`,
+  undoingDeleteLabel: (text: string) => `Deshaciendo eliminación: ${text}`,
+  undoDeleteFailed: 'No se pudo deshacer. Intentar de nuevo.',
   taskStarted: (startedAt: string) => `Iniciada el ${formatDateTime(new Date(startedAt))}`,
   taskCompleted: (completedAt: string) => `Completada el ${formatDateTime(new Date(completedAt))}`,
   taskDuration: (startedAt: string, completedAt: string) =>
