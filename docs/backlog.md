@@ -26,7 +26,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 3 | P1 | REL-001 | — | Accepted |
 | US-007 | Historia | Gestionar tareas | Como dueño de la app, quiero eliminar una tarea, para quitar de mi lista lo que ya no aplica sin perderlo del todo | US-005 | 2 | P1 | REL-001 | — | Draft |
 | US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Accepted |
-| US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 5 | P1 | REL-001 | — | Ready |
+| US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 5 | P1 | REL-001 | — | Accepted |
 | US-010 | Historia | Organizar en proyectos | Como dueño de la app, quiero agregar subtareas a una tarea, para dividir un proyecto en pasos pequeños | US-005 | 3 | P2 | REL-002 | — | Draft |
 | US-011 | Historia | Organizar en proyectos | Como dueño de la app, quiero ver cuántas subtareas de un proyecto llevo completas, para saber cuánto me falta | US-010, US-009 | 2 | P2 | REL-002 | — | Draft |
 | US-012 | Historia | Organizar en proyectos | Como dueño de la app, quiero que una tarea padre se complete sola al completar todas sus subtareas, para no tener que marcarla a mano | US-011 | 3 | P2 | REL-002 | — | Draft |
@@ -59,6 +59,8 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-007 | Defecto | — | Si la cuenta regresiva llega a 0 con un intento en curso y ese intento falla, el texto oculto «Ya se puede intentar de nuevo.» queda desactualizado | US-025 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-008 | Defecto | — | La prueba del redondeo de los segundos de bloqueo falla a veces en la CI, porque depende de que dos consultas ocurran con menos de 200 ms de diferencia | US-002 | 1 | P1 | REL-001 | Media | Accepted |
 | BUG-009 | Defecto | — | Iniciar una tarea con su número escrito como «+2» o «002» la inicia igual, en vez de responder que no existe | US-008 | 1 | P3 | REL-001 | Menor | Accepted |
+| BUG-010 | Defecto | — | En una tarea completada, la línea «Duró …» queda más separada que las otras fechas y agranda la tarjeta | US-009 | 1 | P3 | REL-001 | Menor | Draft |
+| BUG-011 | Defecto | — | En la web, guardar y completar una tarea usan una función llamada «mostrar iniciada», que solo reemplaza la tarea por su número | US-009 | 1 | P3 | REL-001 | Menor | Draft |
 | ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Accepted |
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
 | CH-002 | Chore | — | Para que la CI vuelva a aceptar PR hacia `dev`, necesitamos actualizar `cross-spawn` y `minimatch` en el lockfile de la web a versiones sin avisos de seguridad | — | 1 | P0 | REL-001 | — | Accepted |
@@ -120,6 +122,8 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 - US-026: salió del refinamiento de US-003 (D-04). La sesión dura hasta cerrarla, aunque se cierre el navegador (ADR-003).
 - US-027: salió del refinamiento de US-008 (D-03). La tarea vuelve a quedar sin iniciar.
 - US-028: salió del refinamiento de US-009 (D-09). La tarjeta «En curso» de `DESIGN.md` (contador en vivo HH:MM:SS y «Completar») supone una sola tarea en curso, y puede haber varias a la vez (D-02 de US-008): la historia decide su forma, y cambiar `DESIGN.md` es una decisión del humano.
+- BUG-010: F-1 de la verificación de US-009/TASK-002. «Duró …» es un `<p className="task-meta">` y `.task-meta` (`src/web/src/styles/tasks.css`) no anula el margen por defecto del `<p>`; las demás líneas son `<time>`, sin margen. Hueco de la nota de diseño. Propuesta: `.task-meta { margin: 0; }`.
+- BUG-011: F-3 de la verificación de US-009/TASK-002. En `src/web/src/TaskPanel.tsx`, `showSaved` (desde US-006) y `showCompleted` llaman a `showStarted`, que solo reemplaza la tarea por `id`. Sin efecto para el usuario. Propuesta: renombrarla a `replaceTask` en un commit `struct:`.
 - BUG-009: F-2 de la verificación de US-008/TASK-001. `str::parse::<i64>` acepta `+` y ceros a la izquierda: `POST /api/tasks/+2/start` inicia la tarea 2. Sin impacto de seguridad (una sola cuenta, inicio idempotente). Propuesta: el id en forma decimal canónica (`[1-9][0-9]*`); cualquier otra forma → 404.
 - EN-003: antes de publicar, limitar los intentos de crear cuenta e iniciar sesión, porque cada intento calcula un hash Argon2id (D-14 de US-001), y agregar `Secure` a la cookie de sesión.
 - US-005: cada tarea guarda fecha de creación, de inicio y de fin. Textos de la interfaz preparados para traducción desde aquí (lo usa US-023).
