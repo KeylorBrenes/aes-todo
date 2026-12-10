@@ -71,7 +71,8 @@ async fn creating_returns_201_with_the_id_and_the_normalized_text() -> Result<()
     assert_eq!(body["text"], "uno\ndos\ntres");
     assert_eq!(shape(created_at_of(&body)?), DATE_SHAPE);
     assert_eq!(body["startedAt"], Value::Null);
-    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 4);
+    assert_eq!(body["completedAt"], Value::Null);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 5);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
@@ -112,6 +113,7 @@ async fn listing_returns_the_most_recent_first_and_keeps_equal_tasks() -> Result
     for task in tasks {
         assert_eq!(shape(created_at_of(task)?), DATE_SHAPE);
         assert_eq!(task["startedAt"], Value::Null);
+        assert_eq!(task["completedAt"], Value::Null);
     }
     Ok(())
 }
@@ -450,6 +452,7 @@ async fn patching_returns_200_with_the_normalized_text_and_the_same_dates()
     assert_eq!(body["text"], "a\nb");
     assert_eq!(body["createdAt"], created["createdAt"]);
     assert_eq!(body["startedAt"], Value::Null);
+    assert_eq!(body["completedAt"], Value::Null);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     assert_eq!(stored_text(&app.pool, 1).await?, "a\nb");
     Ok(())
@@ -589,7 +592,13 @@ async fn patching_ignores_the_dates_and_the_id_sent_by_the_client() -> Result<()
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     assert_eq!(
         reply.json()?,
-        json!({ "id": 1, "text": "después", "createdAt": created["createdAt"], "startedAt": null })
+        json!({
+            "id": 1,
+            "text": "después",
+            "createdAt": created["createdAt"],
+            "startedAt": null,
+            "completedAt": null
+        })
     );
     assert_eq!(task_rows(&app.pool).await?, 1);
     Ok(())
@@ -630,7 +639,19 @@ async fn patching_a_missing_or_invalid_id_returns_404() -> Result<(), Box<dyn Er
     let (app, cookie) = signed_in_app().await?;
     post_text(&app.router, Some(&cookie), "antes").await?;
 
-    for id in ["2", "0", "-1", "abc", "1.5", "99999999999999999999"] {
+    let ids = [
+        "2",
+        "0",
+        "-1",
+        "abc",
+        "1.5",
+        "99999999999999999999",
+        "+1",
+        "01",
+        "001",
+        "+01",
+    ];
+    for id in ids {
         let reply = patch_text(&app.router, Some(&cookie), id, "nuevo").await?;
 
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{id}");

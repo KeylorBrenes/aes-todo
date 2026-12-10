@@ -190,3 +190,68 @@ pub fn shape(date: &str) -> String {
         .map(|c| if c.is_ascii_digit() { '9' } else { c })
         .collect()
 }
+
+/// Anota una tarea con la sesión dada y comprueba que el servidor la crea.
+pub async fn add_task(app: &TestApp, cookie: &str, text: &str) -> Result<(), Box<dyn Error>> {
+    let reply = send(
+        &app.router,
+        Method::POST,
+        "/api/tasks",
+        Some("application/json"),
+        Some(cookie),
+        json!({ "text": text }).to_string(),
+    )
+    .await?;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text);
+    Ok(())
+}
+
+/// Una petición a la ruta completa de una tarea; con cuerpo, lo manda como JSON.
+pub async fn task_action(
+    router: &Router,
+    cookie: Option<&str>,
+    method: Method,
+    path: &str,
+    body: String,
+) -> Result<Reply, Box<dyn Error>> {
+    let content_type = (!body.is_empty()).then_some("application/json");
+
+    send(router, method, path, content_type, cookie, body).await
+}
+
+/// Una petición a `/api/tasks/{id}/start`, con el método y el cuerpo dados.
+pub async fn start_call(
+    router: &Router,
+    cookie: Option<&str>,
+    method: Method,
+    id: &str,
+    body: String,
+) -> Result<Reply, Box<dyn Error>> {
+    let path = format!("/api/tasks/{id}/start");
+
+    task_action(router, cookie, method, &path, body).await
+}
+
+/// `POST /api/tasks/{id}/start` sin cuerpo.
+pub async fn start_request(
+    router: &Router,
+    cookie: Option<&str>,
+    id: &str,
+) -> Result<Reply, Box<dyn Error>> {
+    start_call(router, cookie, Method::POST, id, String::new()).await
+}
+
+/// El cuerpo de `GET /api/tasks` con la sesión dada.
+pub async fn list_tasks(router: &Router, cookie: &str) -> Result<Value, Box<dyn Error>> {
+    let reply = send(
+        router,
+        Method::GET,
+        "/api/tasks",
+        None,
+        Some(cookie),
+        String::new(),
+    )
+    .await?;
+
+    reply.json()
+}

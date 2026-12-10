@@ -1,64 +1,17 @@
 use std::error::Error;
 
-use axum::Router;
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 mod common;
-use common::{LOCKOUT_SECONDS, Reply, TestApp, error_code, send, shape, start_with_account};
+use common::{
+    LOCKOUT_SECONDS, add_task, error_code, list_tasks, send, shape, start_call, start_request,
+    start_with_account,
+};
 
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
 const OLD_DATE: &str = "2001-02-03T04:05:06.789Z";
-
-async fn add_task(app: &TestApp, cookie: &str, text: &str) -> Result<(), Box<dyn Error>> {
-    let reply = send(
-        &app.router,
-        Method::POST,
-        "/api/tasks",
-        Some("application/json"),
-        Some(cookie),
-        json!({ "text": text }).to_string(),
-    )
-    .await?;
-    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text);
-    Ok(())
-}
-
-async fn call(
-    router: &Router,
-    cookie: Option<&str>,
-    method: Method,
-    id: &str,
-    body: String,
-) -> Result<Reply, Box<dyn Error>> {
-    let content_type = (!body.is_empty()).then_some("application/json");
-    let path = format!("/api/tasks/{id}/start");
-
-    send(router, method, &path, content_type, cookie, body).await
-}
-
-async fn start_request(
-    router: &Router,
-    cookie: Option<&str>,
-    id: &str,
-) -> Result<Reply, Box<dyn Error>> {
-    call(router, cookie, Method::POST, id, String::new()).await
-}
-
-async fn list(router: &Router, cookie: &str) -> Result<Value, Box<dyn Error>> {
-    let reply = send(
-        router,
-        Method::GET,
-        "/api/tasks",
-        None,
-        Some(cookie),
-        String::new(),
-    )
-    .await?;
-
-    reply.json()
-}
 
 async fn stored_started_at(pool: &SqlitePool, id: i64) -> Result<Option<String>, Box<dyn Error>> {
     Ok(
@@ -98,7 +51,8 @@ async fn starting_returns_200_with_the_stored_started_at() -> Result<(), Box<dyn
     );
     assert_eq!(body["id"], 1);
     assert_eq!(body["text"], "pendiente");
-    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 4);
+    assert_eq!(body["completedAt"], Value::Null);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 5);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
@@ -129,6 +83,46 @@ async fn starting_again_returns_the_stored_started_at_without_changing_it()
         stored_started_at(&app.pool, 1).await?.as_deref(),
         Some(OLD_DATE)
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn starting_a_completed_task_that_was_not_started_leaves_it_as_it_is()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
+    add_task(&app, &cookie, "pendiente").await?;
+    sqlx::query("UPDATE task SET completed_at = ?")
+        .bind(OLD_DATE)
+        .execute(&app.pool)
+        .await?;
+
+    let reply = start_request(&app.router, Some(&cookie), "1").await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let body = reply.json()?;
+    assert_eq!(body["startedAt"], Value::Null);
+    assert_eq!(body["completedAt"], OLD_DATE);
+    assert_eq!(stored_started_at(&app.pool, 1).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn starting_a_completed_task_that_was_started_keeps_both_dates() -> Result<(), Box<dyn Error>>
+{
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
+    add_task(&app, &cookie, "pendiente").await?;
+    sqlx::query("UPDATE task SET started_at = ?, completed_at = ?")
+        .bind(OLD_DATE)
+        .bind("2002-03-04T05:06:07.890Z")
+        .execute(&app.pool)
+        .await?;
+
+    let reply = start_request(&app.router, Some(&cookie), "1").await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let body = reply.json()?;
+    assert_eq!(body["startedAt"], OLD_DATE);
+    assert_eq!(body["completedAt"], "2002-03-04T05:06:07.890Z");
     Ok(())
 }
 
@@ -186,7 +180,18 @@ async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
 -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
-    let ids = ["2", "0", "-1", "abc", "1.5", "99999999999999999999"];
+    let ids = [
+        "2",
+        "0",
+        "-1",
+        "abc",
+        "1.5",
+        "99999999999999999999",
+        "+1",
+        "01",
+        "001",
+        "+01",
+    ];
 
     for id in ids {
         let reply = start_request(&app.router, Some(&cookie), id).await?;
@@ -204,7 +209,7 @@ async fn a_body_sent_by_the_client_is_ignored() -> Result<(), Box<dyn Error>> {
     add_task(&app, &cookie, "pendiente").await?;
     let body = json!({ "startedAt": "2000-01-01T00:00:00.000Z" }).to_string();
 
-    let reply = call(&app.router, Some(&cookie), Method::POST, "1", body).await?;
+    let reply = start_call(&app.router, Some(&cookie), Method::POST, "1", body).await?;
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     let started_at = reply.json()?;
@@ -220,7 +225,7 @@ async fn other_methods_return_405_even_without_a_session() -> Result<(), Box<dyn
 
     for cookie in [None, Some(cookie.as_str())] {
         for method in [Method::GET, Method::PUT, Method::DELETE] {
-            let reply = call(&app.router, cookie, method.clone(), "1", String::new()).await?;
+            let reply = start_call(&app.router, cookie, method.clone(), "1", String::new()).await?;
 
             assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
             assert_eq!(error_code(&reply)?, "method_not_allowed");
@@ -273,7 +278,7 @@ async fn the_list_after_starting_shows_the_same_started_at_and_null_for_the_rest
         .await?
         .json()?;
 
-    let listed = list(&app.router, &cookie).await?;
+    let listed = list_tasks(&app.router, &cookie).await?;
 
     let tasks = listed["tasks"].as_array().ok_or("falta tasks")?;
     let started_ats: Vec<&Value> = tasks.iter().map(|task| &task["startedAt"]).collect();
@@ -292,7 +297,7 @@ async fn a_task_that_predates_the_column_is_listed_with_null() -> Result<(), Box
         .execute(&app.pool)
         .await?;
 
-    let listed = list(&app.router, &cookie).await?;
+    let listed = list_tasks(&app.router, &cookie).await?;
 
     assert_eq!(listed["tasks"][0]["startedAt"], Value::Null);
     assert_eq!(listed["tasks"][0]["text"], "antigua");
