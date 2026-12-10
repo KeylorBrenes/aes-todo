@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
+import { COSTA_RICA, ISO_UTC_MS, startedLabel } from './dates';
 import { actionPath, routeTaskAction, type ActionRoute, type ActionStep } from './task-action';
 import { TASKS_PATH, type Task } from './tasks';
 
@@ -57,4 +58,35 @@ export async function listedTask(page: Page, id: number): Promise<Task> {
   const found = ((await response.json()).tasks as Task[]).find((task) => task.id === id);
   expect(found, `la tarea ${id} debe estar en la lista`).toBeTruthy();
   return found as Task;
+}
+
+/** La tarea ya iniciada en la pantalla: su línea «Iniciada el …», con su `datetime`, y sin el botón. */
+export async function expectStarted(item: Locator, iso: string, zone = COSTA_RICA): Promise<void> {
+  await expect(startedTime(item)).toHaveCount(1);
+  await expect(startedTime(item)).toHaveText(startedLabel(iso, zone));
+  await expect(startedTime(item)).toHaveAttribute('datetime', iso);
+  // Ausencia, después del ancla positiva (la línea de inicio ya está).
+  await expect(startButton(item)).toHaveCount(0);
+}
+
+/** La tarea todavía sin iniciar en la pantalla: el botón «Iniciar» y ninguna línea de inicio. */
+export async function expectNotStarted(item: Locator, text: string): Promise<void> {
+  await expect(startButton(item)).toHaveText('Iniciar');
+  await expect(startButton(item)).toHaveAccessibleName(`Iniciar: ${text}`);
+  await expect(startedTime(item)).toHaveCount(0);
+}
+
+/** Pulsa «Iniciar» de un elemento (antes comprueba que está a la vista: sin él, falla de inmediato). */
+export async function clickStart(item: Locator): Promise<void> {
+  await expect(startButton(item)).toBeVisible();
+  await startButton(item).click();
+}
+
+/** Pulsa «Iniciar» de un elemento y devuelve la tarea que respondió el servidor (exige el 200). */
+export async function pressStart(page: Page, item: Locator, id: number): Promise<Task> {
+  const response = waitForStart(page, id);
+  await clickStart(item);
+  const task = (await (await response).json()) as Task;
+  expect(String(task.startedAt), 'startedAt de la respuesta 200').toMatch(ISO_UTC_MS);
+  return task;
 }

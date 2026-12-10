@@ -117,13 +117,13 @@ export async function enterApp(page: Page, previous: string[] = []): Promise<voi
 
 // Se ejecuta dentro de la página. Lee cada elemento de la lista como se ve (innerText). Sin `withDate`
 // lo lee sin sus elementos `<time>` (US-005 y US-008): el texto de la tarea, que es lo que comprueba
-// US-004. Nunca incluye el botón «Iniciar» ni el aviso de fallo de US-008: no son el texto de la
-// tarea. Para conservar los saltos de línea de lo que se ve, lee una copia sin esas partes puesta
+// US-004. Nunca incluye los botones, el diálogo de confirmación (US-027) ni el aviso de fallo: no son el texto
+// de la tarea. Para conservar los saltos de línea de lo que se ve, lee una copia sin esas partes puesta
 // fuera de pantalla.
 function readItems(items: Element[], withDate: boolean): string[] {
   return items.map((el) => {
     const clone = el.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('button, [role="alert"]').forEach((node) => node.remove());
+    clone.querySelectorAll('button, dialog, [role="alert"]').forEach((node) => node.remove());
     if (!withDate) clone.querySelectorAll('time').forEach((time) => time.remove());
     clone.style.cssText = `position:absolute;left:-99999px;top:0;width:${el.getBoundingClientRect().width}px`;
     (el.parentElement ?? document.body).appendChild(clone);

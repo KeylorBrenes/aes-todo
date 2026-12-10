@@ -1,7 +1,6 @@
-import { type Locator, type Page } from '@playwright/test';
 import { test, expect, BASE_URL } from '../fixtures/app';
 import { expireSessions, setTaskStartedAt, taskStartedAt } from '../support/database';
-import { ISO_UTC_MS, createdLabel, startedLabel } from '../support/dates';
+import { COSTA_RICA, ISO_UTC_MS, createdLabel, startedLabel } from '../support/dates';
 import { clearTimers, expectRetryDelays, installClock, pauseClock, retryDelays } from '../support/clock';
 import { expectNoHorizontalScroll, expectNoWcagViolations, tabTo } from '../support/screen';
 import {
@@ -16,7 +15,11 @@ import {
 } from '../support/session';
 import {
   START_FAILURE,
+  clickStart,
+  expectNotStarted,
+  expectStarted,
   listedTask,
+  pressStart,
   routeStart,
   startButton,
   startFailure,
@@ -50,39 +53,7 @@ import {
 // reintentos a 1 s y 2 s) se comprueba con el reloj simulado (support/clock.ts), sin esperar tiempo real.
 
 // Costa Rica (UTC−6, sin horario de verano): la zona de las pruebas que no hablan de zonas.
-const COSTA_RICA = 'America/Costa_Rica';
 test.use({ timezoneId: COSTA_RICA });
-
-/** La tarea ya iniciada en la pantalla: su línea «Iniciada el …», con su `datetime`, y sin el botón. */
-async function expectStarted(item: Locator, iso: string, zone = COSTA_RICA): Promise<void> {
-  await expect(startedTime(item)).toHaveCount(1);
-  await expect(startedTime(item)).toHaveText(startedLabel(iso, zone));
-  await expect(startedTime(item)).toHaveAttribute('datetime', iso);
-  // Ausencia, después del ancla positiva (la línea de inicio ya está).
-  await expect(startButton(item)).toHaveCount(0);
-}
-
-/** La tarea todavía sin iniciar en la pantalla: el botón «Iniciar» y ninguna línea de inicio. */
-async function expectNotStarted(item: Locator, text: string): Promise<void> {
-  await expect(startButton(item)).toHaveText('Iniciar');
-  await expect(startButton(item)).toHaveAccessibleName(`Iniciar: ${text}`);
-  await expect(startedTime(item)).toHaveCount(0);
-}
-
-/** Pulsa «Iniciar» de un elemento (antes comprueba que está a la vista: sin él, falla de inmediato). */
-async function clickStart(item: Locator): Promise<void> {
-  await expect(startButton(item)).toBeVisible();
-  await startButton(item).click();
-}
-
-/** Pulsa «Iniciar» de un elemento y devuelve la tarea que respondió el servidor (exige el 200). */
-async function pressStart(page: Page, item: Locator, id: number): Promise<Task> {
-  const response = waitForStart(page, id);
-  await clickStart(item);
-  const task = (await (await response).json()) as Task;
-  expect(String(task.startedAt), 'startedAt de la respuesta 200').toMatch(ISO_UTC_MS);
-  return task;
-}
 
 // ---------------------------------------------------------------------------------------------
 // AC-01
