@@ -72,3 +72,20 @@ pub async fn start(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Err
 
     Ok(row.map(task_of))
 }
+
+/// Completa la tarea con la hora de la base y la devuelve; si ya estaba completada conserva su
+/// hora. Una sola sentencia, así que dos completados a la vez no pueden cambiarla. No toca el
+/// inicio. `None` si no existe.
+pub async fn complete(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
+    let row: Option<TaskRow> = sqlx::query_as(
+        "UPDATE task \
+         SET completed_at = COALESCE(completed_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
+         WHERE id = ? \
+         RETURNING id, text, created_at, started_at, completed_at",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(task_of))
+}

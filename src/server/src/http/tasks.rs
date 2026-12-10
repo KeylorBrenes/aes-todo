@@ -123,6 +123,26 @@ pub(crate) async fn start_task(
         .ok_or_else(task_not_found)
 }
 
+/// `POST /api/tasks/{id}/complete`: completa la tarea, iniciada o no, con la hora de la base; si
+/// ya estaba completada, devuelve la hora de siempre. Un `id` que no es un entero positivo no
+/// existe.
+pub(crate) async fn complete_task(
+    _: SignedIn,
+    State(state): State<AppState>,
+    Path(raw): Path<String>,
+) -> Result<Json<TaskBody>, ApiError> {
+    let id = task_id(&raw)?;
+
+    let completed = task::complete(&state.pool, id).await.map_err(|error| {
+        tracing::error!(%error, "no se pudo completar la tarea");
+        ApiError::database_unavailable("La base de datos no responde")
+    })?;
+
+    completed
+        .map(|task| Json(TaskBody::from(task)))
+        .ok_or_else(task_not_found)
+}
+
 fn task_not_found() -> ApiError {
     ApiError::not_found("La tarea no existe")
 }
