@@ -6,8 +6,8 @@ use sqlx::SqlitePool;
 
 mod common;
 use common::{
-    LOCKOUT_SECONDS, TestApp, add_task, error_code, send, shape, start_request, start_with_account,
-    stored_dates, task_action,
+    LOCKOUT_SECONDS, TestApp, add_task, error_code, list_tasks, send, shape, start_request,
+    start_with_account, stored_dates, task_action,
 };
 
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
@@ -222,5 +222,62 @@ async fn with_the_pool_closed_it_returns_503() -> Result<(), Box<dyn Error>> {
         assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE, "{action}");
         assert_eq!(error_code(&reply)?, "database_unavailable");
     }
+    Ok(())
+}
+
+async fn listed_ids(app: &TestApp, cookie: &str) -> Result<Vec<i64>, Box<dyn Error>> {
+    let body = list_tasks(&app.router, cookie).await?;
+    let tasks = body["tasks"].as_array().ok_or("falta tasks")?;
+
+    Ok(tasks
+        .iter()
+        .filter_map(|task| task["id"].as_i64())
+        .collect())
+}
+
+#[tokio::test]
+async fn the_list_skips_a_deleted_task_and_restoring_puts_it_back_in_its_place()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
+    for text in ["uno", "dos", "tres"] {
+        add_task(&app, &cookie, text).await?;
+    }
+
+    act(&app, &cookie, "delete", "2").await?;
+
+    assert_eq!(listed_ids(&app, &cookie).await?, [3, 1]);
+    act(&app, &cookie, "restore", "2").await?;
+    assert_eq!(listed_ids(&app, &cookie).await?, [3, 2, 1]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn editing_starting_completing_or_unstarting_a_deleted_task_returns_404()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
+    add_task(&app, &cookie, "original").await?;
+    start_request(&app.router, Some(&cookie), "1").await?;
+    act(&app, &cookie, "delete", "1").await?;
+    let before = stored_dates(&app.pool, 1).await?;
+    let edit = json!({ "text": "cambiado" }).to_string();
+    let calls = [
+        (Method::PATCH, "/api/tasks/1", edit),
+        (Method::POST, "/api/tasks/1/start", String::new()),
+        (Method::POST, "/api/tasks/1/complete", String::new()),
+        (Method::POST, "/api/tasks/1/unstart", String::new()),
+    ];
+
+    for (method, path, body) in calls {
+        let reply = task_action(&app.router, Some(&cookie), method, path, body).await?;
+
+        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(error_code(&reply)?, "not_found", "{path}");
+    }
+
+    assert_eq!(stored_dates(&app.pool, 1).await?, before);
+    let text: String = sqlx::query_scalar("SELECT text FROM task WHERE id = 1")
+        .fetch_one(&app.pool)
+        .await?;
+    assert_eq!(text, "original");
     Ok(())
 }

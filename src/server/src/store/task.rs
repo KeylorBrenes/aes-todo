@@ -35,11 +35,11 @@ pub async fn create(pool: &SqlitePool, text: &TaskText) -> Result<Task, sqlx::Er
     Ok(task_of(row))
 }
 
-/// Todas las tareas, la más reciente primero.
+/// Las tareas no eliminadas, la más reciente primero.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Task>, sqlx::Error> {
     let rows: Vec<TaskRow> = sqlx::query_as(
         "SELECT id, text, created_at, started_at, completed_at, deleted_at \
-         FROM task ORDER BY id DESC",
+         FROM task WHERE deleted_at IS NULL ORDER BY id DESC",
     )
     .fetch_all(pool)
     .await?;
@@ -47,7 +47,8 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Task>, sqlx::Error> {
     Ok(rows.into_iter().map(task_of).collect())
 }
 
-/// Cambia el texto de la tarea y devuelve lo que quedó en la base; `None` si no existe.
+/// Cambia el texto de la tarea y devuelve lo que quedó en la base; `None` si no existe o está
+/// eliminada.
 /// Las fechas no cambian.
 pub async fn update(
     pool: &SqlitePool,
@@ -55,7 +56,7 @@ pub async fn update(
     text: &TaskText,
 ) -> Result<Option<Task>, sqlx::Error> {
     let row: Option<TaskRow> = sqlx::query_as(
-        "UPDATE task SET text = ? WHERE id = ? \
+        "UPDATE task SET text = ? WHERE id = ? AND deleted_at IS NULL \
          RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(text.as_str())
@@ -68,14 +69,14 @@ pub async fn update(
 
 /// Inicia la tarea con la hora de la base y la devuelve; si ya estaba iniciada conserva su hora.
 /// Una sola sentencia, así que dos inicios a la vez no pueden cambiarla. Una tarea completada no
-/// se inicia: se devuelve como está. `None` si no existe.
+/// se inicia: se devuelve como está. `None` si no existe o está eliminada.
 pub async fn start(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
     let row: Option<TaskRow> = sqlx::query_as(
         "UPDATE task \
          SET started_at = CASE WHEN completed_at IS NULL \
              THEN COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
              ELSE started_at END \
-         WHERE id = ? \
+         WHERE id = ? AND deleted_at IS NULL \
          RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(id)
@@ -87,12 +88,12 @@ pub async fn start(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Err
 
 /// Completa la tarea con la hora de la base y la devuelve; si ya estaba completada conserva su
 /// hora. Una sola sentencia, así que dos completados a la vez no pueden cambiarla. No toca el
-/// inicio. `None` si no existe.
+/// inicio. `None` si no existe o está eliminada.
 pub async fn complete(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
     let row: Option<TaskRow> = sqlx::query_as(
         "UPDATE task \
          SET completed_at = COALESCE(completed_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
-         WHERE id = ? \
+         WHERE id = ? AND deleted_at IS NULL \
          RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(id)
@@ -104,12 +105,12 @@ pub async fn complete(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::
 
 /// Borra la hora de inicio de la tarea y la devuelve como quedó. Una tarea completada se devuelve
 /// sin cambiar. Una sola sentencia, así que un completado a la vez no puede dejar una tarea
-/// completada sin inicio. `None` si no existe.
+/// completada sin inicio. `None` si no existe o está eliminada.
 pub async fn unstart(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
     let row: Option<TaskRow> = sqlx::query_as(
         "UPDATE task \
          SET started_at = CASE WHEN completed_at IS NULL THEN NULL ELSE started_at END \
-         WHERE id = ? \
+         WHERE id = ? AND deleted_at IS NULL \
          RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(id)
