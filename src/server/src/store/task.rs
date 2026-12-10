@@ -118,3 +118,34 @@ pub async fn unstart(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::E
 
     Ok(row.map(task_of))
 }
+
+/// Manda la tarea a la papelera con la hora de la base y la devuelve; si ya estaba eliminada
+/// conserva su hora. La fila no se borra. Una sola sentencia, así que dos eliminaciones a la vez
+/// no pueden cambiarla. `None` si no existe.
+pub async fn delete(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
+    let row: Option<TaskRow> = sqlx::query_as(
+        "UPDATE task \
+         SET deleted_at = COALESCE(deleted_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
+         WHERE id = ? \
+         RETURNING id, text, created_at, started_at, completed_at, deleted_at",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(task_of))
+}
+
+/// Saca la tarea de la papelera y la devuelve; una tarea que no estaba eliminada se devuelve sin
+/// cambios. `None` si no existe.
+pub async fn restore(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
+    let row: Option<TaskRow> = sqlx::query_as(
+        "UPDATE task SET deleted_at = NULL WHERE id = ? \
+         RETURNING id, text, created_at, started_at, completed_at, deleted_at",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(row.map(task_of))
+}
