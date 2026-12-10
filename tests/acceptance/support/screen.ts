@@ -43,6 +43,40 @@ export async function expectNoWcagViolations(page: Page): Promise<void> {
 }
 
 /**
+ * Empieza a anotar, desde ahora, el `role` de cada región `aria-live="polite"` que pasa a decir `text`
+ * (un lector de pantalla lo anuncia aunque el texto se quite enseguida). Debe llamarse con la pantalla
+ * ya cargada. Se lee con `announcementRoles`.
+ */
+export async function watchAnnouncement(page: Page, text: string): Promise<void> {
+  await page.evaluate((expected) => {
+    const store = window as unknown as { __announced?: Record<string, string[]> };
+    const roles: string[] = [];
+    (store.__announced ??= {})[expected] = roles;
+    const scan = () => {
+      for (const region of document.querySelectorAll('[aria-live="polite"]')) {
+        if ((region.textContent ?? '').includes(expected)) roles.push(region.getAttribute('role') ?? '');
+      }
+    };
+    new MutationObserver(scan).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+    scan();
+  }, text);
+}
+
+/** Los `role` de las regiones que anunciaron `text` desde `watchAnnouncement`. */
+export async function announcementRoles(page: Page, text: string): Promise<string[]> {
+  return page.evaluate(
+    (expected) =>
+      (window as unknown as { __announced?: Record<string, string[]> }).__announced?.[expected] ?? [],
+    text,
+  );
+}
+
+/**
  * Lleva el foco al control con Tab, como el dueño que navega solo con el teclado.
  * `maxPresses` conserva las diferencias de cada suite: ST-001 pulsaba hasta 10 veces;
  * las demás, hasta 15.

@@ -47,6 +47,17 @@ export async function retryDelays(page: Page): Promise<number[]> {
   return all.filter((delay) => delay === 1_000 || delay === 2_000);
 }
 
+/** Cuántas esperas de exactamente `ms` programó la pantalla desde el último `clearTimers`. */
+export async function timersOf(page: Page, ms: number): Promise<number> {
+  const all = await page.evaluate(() => (window as unknown as TimerLog).__aesTimers ?? []);
+  return all.filter((delay) => delay === ms).length;
+}
+
+/** Espera (ancla positiva) a que la pantalla haya programado una espera de `ms` desde el último `clearTimers`. */
+export async function expectTimer(page: Page, ms: number): Promise<void> {
+  await expect.poll(() => timersOf(page, ms)).toBeGreaterThan(0);
+}
+
 /** Espera (ancla positiva) a que la pantalla haya programado exactamente estas esperas. */
 export async function expectRetryDelays(page: Page, expected: number[]): Promise<void> {
   await expect.poll(() => retryDelays(page)).toEqual(expected);

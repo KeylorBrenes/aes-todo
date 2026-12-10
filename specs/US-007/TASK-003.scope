@@ -1,0 +1,11 @@
+src/web/src/api/taskAction.ts
+src/web/src/api/restoreTask.ts
+src/web/src/api/restoreTask.test.ts
+src/web/src/DeletedNotice.tsx
+src/web/src/DeletedNotice.test.tsx
+src/web/src/TaskPanel.tsx
+src/web/src/TaskPanel.test.tsx
+src/web/src/i18n/es/tasks.ts
+src/web/src/styles.css
+src/web/src/styles/deletedNotice.css
+src/web/src/test/responses.ts

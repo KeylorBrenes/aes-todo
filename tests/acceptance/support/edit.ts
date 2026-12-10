@@ -6,6 +6,7 @@ import {
   type Page,
   type Response,
 } from '@playwright/test';
+import { announcementRoles, watchAnnouncement } from './screen';
 import { PASSWORD, USERNAME, createAccount, sessionText, signIn, loginHeading } from './session';
 import { TASKS_PATH, apiCreateTask, createdTime, taskItems, type Task } from './tasks';
 
@@ -129,31 +130,12 @@ export async function dateOf(item: Locator): Promise<{ label: string; datetime: 
  * `role` que tenía esa región. Debe llamarse con la pantalla ya cargada.
  */
 export async function watchSavedAnnouncement(page: Page): Promise<void> {
-  await page.evaluate((text) => {
-    const store = window as unknown as { __savedRoles?: string[] };
-    store.__savedRoles = [];
-    const scan = () => {
-      for (const region of document.querySelectorAll('[aria-live="polite"]')) {
-        if ((region.textContent ?? '').includes(text)) {
-          store.__savedRoles!.push(region.getAttribute('role') ?? '');
-        }
-      }
-    };
-    new MutationObserver(scan).observe(document.body, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-    });
-    scan();
-  }, SAVED_ANNOUNCEMENT);
+  await watchAnnouncement(page, SAVED_ANNOUNCEMENT);
 }
 
 /** Los `role` de las regiones que anunciaron «Tarea guardada» desde `watchSavedAnnouncement`. */
 export async function savedAnnouncementRoles(page: Page): Promise<string[]> {
-  return page.evaluate(
-    () => (window as unknown as { __savedRoles?: string[] }).__savedRoles ?? [],
-  );
+  return announcementRoles(page, SAVED_ANNOUNCEMENT);
 }
 
 /** Edita por la API (`PATCH /api/tasks/{id}`) con la sesión del cliente. */
