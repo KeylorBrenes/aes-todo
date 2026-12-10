@@ -6,24 +6,13 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 mod common;
-use common::{LOCKOUT_SECONDS, Reply, TestApp, error_code, send, shape, start_with_account};
+use common::{
+    LOCKOUT_SECONDS, Reply, add_task, error_code, list_tasks, send, shape, start_with_account,
+    task_action,
+};
 
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
 const OLD_DATE: &str = "2001-02-03T04:05:06.789Z";
-
-async fn add_task(app: &TestApp, cookie: &str, text: &str) -> Result<(), Box<dyn Error>> {
-    let reply = send(
-        &app.router,
-        Method::POST,
-        "/api/tasks",
-        Some("application/json"),
-        Some(cookie),
-        json!({ "text": text }).to_string(),
-    )
-    .await?;
-    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text);
-    Ok(())
-}
 
 async fn call(
     router: &Router,
@@ -32,10 +21,9 @@ async fn call(
     id: &str,
     body: String,
 ) -> Result<Reply, Box<dyn Error>> {
-    let content_type = (!body.is_empty()).then_some("application/json");
     let path = format!("/api/tasks/{id}/start");
 
-    send(router, method, &path, content_type, cookie, body).await
+    task_action(router, cookie, method, &path, body).await
 }
 
 async fn start_request(
@@ -44,20 +32,6 @@ async fn start_request(
     id: &str,
 ) -> Result<Reply, Box<dyn Error>> {
     call(router, cookie, Method::POST, id, String::new()).await
-}
-
-async fn list(router: &Router, cookie: &str) -> Result<Value, Box<dyn Error>> {
-    let reply = send(
-        router,
-        Method::GET,
-        "/api/tasks",
-        None,
-        Some(cookie),
-        String::new(),
-    )
-    .await?;
-
-    reply.json()
 }
 
 async fn stored_started_at(pool: &SqlitePool, id: i64) -> Result<Option<String>, Box<dyn Error>> {
@@ -273,7 +247,7 @@ async fn the_list_after_starting_shows_the_same_started_at_and_null_for_the_rest
         .await?
         .json()?;
 
-    let listed = list(&app.router, &cookie).await?;
+    let listed = list_tasks(&app.router, &cookie).await?;
 
     let tasks = listed["tasks"].as_array().ok_or("falta tasks")?;
     let started_ats: Vec<&Value> = tasks.iter().map(|task| &task["startedAt"]).collect();
@@ -292,7 +266,7 @@ async fn a_task_that_predates_the_column_is_listed_with_null() -> Result<(), Box
         .execute(&app.pool)
         .await?;
 
-    let listed = list(&app.router, &cookie).await?;
+    let listed = list_tasks(&app.router, &cookie).await?;
 
     assert_eq!(listed["tasks"][0]["startedAt"], Value::Null);
     assert_eq!(listed["tasks"][0]["text"], "antigua");
