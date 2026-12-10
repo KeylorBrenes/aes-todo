@@ -1,38 +1,17 @@
 use std::error::Error;
 
-use axum::Router;
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 mod common;
 use common::{
-    LOCKOUT_SECONDS, Reply, add_task, error_code, list_tasks, send, shape, start_with_account,
-    task_action,
+    LOCKOUT_SECONDS, add_task, error_code, list_tasks, send, shape, start_call, start_request,
+    start_with_account,
 };
 
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
 const OLD_DATE: &str = "2001-02-03T04:05:06.789Z";
-
-async fn call(
-    router: &Router,
-    cookie: Option<&str>,
-    method: Method,
-    id: &str,
-    body: String,
-) -> Result<Reply, Box<dyn Error>> {
-    let path = format!("/api/tasks/{id}/start");
-
-    task_action(router, cookie, method, &path, body).await
-}
-
-async fn start_request(
-    router: &Router,
-    cookie: Option<&str>,
-    id: &str,
-) -> Result<Reply, Box<dyn Error>> {
-    call(router, cookie, Method::POST, id, String::new()).await
-}
 
 async fn stored_started_at(pool: &SqlitePool, id: i64) -> Result<Option<String>, Box<dyn Error>> {
     Ok(
@@ -190,7 +169,7 @@ async fn a_body_sent_by_the_client_is_ignored() -> Result<(), Box<dyn Error>> {
     add_task(&app, &cookie, "pendiente").await?;
     let body = json!({ "startedAt": "2000-01-01T00:00:00.000Z" }).to_string();
 
-    let reply = call(&app.router, Some(&cookie), Method::POST, "1", body).await?;
+    let reply = start_call(&app.router, Some(&cookie), Method::POST, "1", body).await?;
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     let started_at = reply.json()?;
@@ -206,7 +185,7 @@ async fn other_methods_return_405_even_without_a_session() -> Result<(), Box<dyn
 
     for cookie in [None, Some(cookie.as_str())] {
         for method in [Method::GET, Method::PUT, Method::DELETE] {
-            let reply = call(&app.router, cookie, method.clone(), "1", String::new()).await?;
+            let reply = start_call(&app.router, cookie, method.clone(), "1", String::new()).await?;
 
             assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
             assert_eq!(error_code(&reply)?, "method_not_allowed");

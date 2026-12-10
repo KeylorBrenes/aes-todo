@@ -7,8 +7,8 @@ use sqlx::SqlitePool;
 
 mod common;
 use common::{
-    LOCKOUT_SECONDS, Reply, add_task, error_code, list_tasks, send, shape, start_with_account,
-    task_action,
+    LOCKOUT_SECONDS, Reply, add_task, error_code, list_tasks, send, shape, start_request,
+    start_with_account, task_action,
 };
 
 const DATE_SHAPE: &str = "9999-99-99T99:99:99.999Z";
@@ -26,12 +26,6 @@ async fn complete_request(
     let path = complete_path(id);
 
     task_action(router, cookie, Method::POST, &path, String::new()).await
-}
-
-async fn start_as(router: &Router, cookie: &str, id: &str) -> Result<Reply, Box<dyn Error>> {
-    let path = format!("/api/tasks/{id}/start");
-
-    task_action(router, Some(cookie), Method::POST, &path, String::new()).await
 }
 
 /// Lo que guarda la base de una tarea: su inicio y su fin.
@@ -63,7 +57,9 @@ async fn completing_a_started_task_returns_200_with_the_stored_completed_at()
 -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
-    let started = start_as(&app.router, &cookie, "1").await?.json()?;
+    let started = start_request(&app.router, Some(&cookie), "1")
+        .await?
+        .json()?;
     let (started_before, _) = stored_dates(&app.pool, 1).await?;
 
     let reply = complete_request(&app.router, Some(&cookie), "1").await?;

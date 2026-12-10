@@ -219,6 +219,28 @@ pub async fn task_action(
     send(router, method, path, content_type, cookie, body).await
 }
 
+/// Una petición a `/api/tasks/{id}/start`, con el método y el cuerpo dados.
+pub async fn start_call(
+    router: &Router,
+    cookie: Option<&str>,
+    method: Method,
+    id: &str,
+    body: String,
+) -> Result<Reply, Box<dyn Error>> {
+    let path = format!("/api/tasks/{id}/start");
+
+    task_action(router, cookie, method, &path, body).await
+}
+
+/// `POST /api/tasks/{id}/start` sin cuerpo.
+pub async fn start_request(
+    router: &Router,
+    cookie: Option<&str>,
+    id: &str,
+) -> Result<Reply, Box<dyn Error>> {
+    start_call(router, cookie, Method::POST, id, String::new()).await
+}
+
 /// El cuerpo de `GET /api/tasks` con la sesión dada.
 pub async fn list_tasks(router: &Router, cookie: &str) -> Result<Value, Box<dyn Error>> {
     let reply = send(
