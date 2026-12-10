@@ -236,7 +236,18 @@ test(
       });
       expect(response.status()).toBe(200);
       const done = (await response.json()) as Task;
-      expect(done).toEqual({
+      // Neutral ante US-007 (que agrega `deletedAt`): trae al menos los campos de US-005 a US-009 y
+      // se comparan solo esos.
+      expect(Object.keys(done)).toEqual(
+        expect.arrayContaining(['completedAt', 'createdAt', 'id', 'startedAt', 'text']),
+      );
+      expect({
+        id: done.id,
+        text: done.text,
+        createdAt: done.createdAt,
+        startedAt: done.startedAt,
+        completedAt: done.completedAt,
+      }).toEqual({
         id: first.id,
         text: first.text,
         createdAt: first.createdAt,
