@@ -1,7 +1,0 @@
-src/server/src/store/task.rs
-src/server/src/http/error.rs
-src/server/src/http/tasks.rs
-src/server/src/http/mod.rs
-src/server/tests/common/mod.rs
-src/server/tests/task_complete.rs
-src/server/tests/task_unstart.rs
