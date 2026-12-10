@@ -32,3 +32,9 @@
 .tasks--with-notice {
   padding-bottom: 7rem;
 }
+
+/* La región de anuncios sigue leyéndose, pero sin caja: «Tarea eliminada.» ya se ve en el aviso. */
+.tasks > p[aria-live] {
+  width: 0;
+  height: 0;
+}

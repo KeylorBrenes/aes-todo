@@ -100,6 +100,16 @@ export function deletedTask(
     );
 }
 
+/** La respuesta 200 de recuperar una tarea eliminada: la tarea con `deletedAt` nulo. */
+export function restoredTask(
+  id: number,
+  text: string,
+  startedAt: string | null = null,
+  completedAt: string | null = null,
+): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE, startedAt, completedAt)));
+}
+
 /** La respuesta 200 de deshacer el inicio de una tarea: la tarea sin hora de inicio. */
 export function unstartedTask(id: number, text: string): ResponseHandler {
   return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE)));
