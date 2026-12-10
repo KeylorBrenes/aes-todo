@@ -89,6 +89,14 @@ impl ApiError {
         )
     }
 
+    pub fn task_completed() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "task_completed",
+            "La tarea está completada",
+        )
+    }
+
     /// 401 para quien pide un recurso que exige sesión sin traer una válida.
     pub fn unauthorized() -> Self {
         Self::new(
