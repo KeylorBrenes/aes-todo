@@ -1,12 +1,13 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { TASKS_PATH } from './tasks';
 
-// Interceptor de las acciones de una tarea con reintentos (`POST /api/tasks/{id}/start`, US-008, y
-// `POST /api/tasks/{id}/complete`, US-009): cuenta los intentos de la pantalla y decide qué hace con
-// cada uno. Lo comparten `routeStart` (support/start.ts) y `routeComplete` (support/complete.ts).
+// Interceptor de las acciones de una tarea con reintentos (`POST /api/tasks/{id}/start`, US-008,
+// `POST /api/tasks/{id}/complete`, US-009, y `POST /api/tasks/{id}/unstart`, US-027): cuenta los
+// intentos de la pantalla y decide qué hace con cada uno. Lo comparten `routeStart` (support/start.ts),
+// `routeComplete` (support/complete.ts) y `routeUnstart` (support/unstart.ts).
 
 /** Las acciones de una tarea que la pantalla reintenta. */
-export type TaskAction = 'start' | 'complete';
+export type TaskAction = 'start' | 'complete' | 'unstart';
 
 /**
  * Qué hace la prueba con cada intento: `pass` lo deja llegar al servidor; `abort` corta la conexión sin

@@ -33,3 +33,6 @@ export function startedLabel(iso: string, timeZone: string): string {
 export function completedLabel(iso: string, timeZone: string): string {
   return createdLabel(iso, timeZone).replace(/^Creada/, 'Completada');
 }
+
+/** Costa Rica (UTC−6, sin horario de verano): la zona de las pruebas que no hablan de zonas. */
+export const COSTA_RICA = 'America/Costa_Rica';
