@@ -5,8 +5,8 @@ import { startTask } from './api/startTask';
 import type { Task } from './api/task';
 import { unstartTask } from './api/unstartTask';
 import { updateTask } from './api/updateTask';
+import { ConfirmDialog } from './ConfirmDialog';
 import { texts } from './i18n/es';
-import { UndoStartDialog } from './UndoStartDialog';
 import { checkTaskText, normalizeTaskText, type TaskTextError } from './taskRules';
 
 type Props = {
@@ -387,7 +387,15 @@ export function TaskItem({
       )}
 
       {undoPhase === 'confirming' && (
-        <UndoStartDialog onConfirm={() => void undoStart()} onCancel={cancelUndo} />
+        <ConfirmDialog
+          titleId={`task-${task.id}-undo-title`}
+          title={texts.undoStartTitle}
+          text={texts.undoStartWarning}
+          cancelText={texts.undoStartCancel}
+          confirmText={texts.undoStartConfirm}
+          onConfirm={() => void undoStart()}
+          onCancel={cancelUndo}
+        />
       )}
 
       {completePhase === 'failed' && (

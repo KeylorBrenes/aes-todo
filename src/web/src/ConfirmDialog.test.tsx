@@ -1,8 +1,7 @@
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UndoStartDialog } from './UndoStartDialog';
-import { texts } from './i18n/es';
+import { ConfirmDialog } from './ConfirmDialog';
 import { stubDialog } from './test/dialog';
 
 let restoreDialog: () => void;
@@ -19,12 +18,22 @@ afterEach(() => {
 function renderDialog() {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
-  render(<UndoStartDialog onConfirm={onConfirm} onCancel={onCancel} />);
+  render(
+    <ConfirmDialog
+      titleId="confirm-title"
+      title="¿Deshacer el inicio?"
+      text="Se perderá la hora de inicio."
+      cancelText="Cancelar"
+      confirmText="Deshacer inicio"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />,
+  );
 
   return { onConfirm, onCancel };
 }
 
-describe('UndoStartDialog', () => {
+describe('ConfirmDialog', () => {
   it('se abre como diálogo modal con su nombre, su texto y los dos botones en orden', () => {
     const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
     renderDialog();
@@ -36,12 +45,8 @@ describe('UndoStartDialog', () => {
       'Cancelar',
       'Deshacer inicio',
     ]);
-    expect(screen.getByRole('button', { name: texts.undoStartCancel })).toHaveClass(
-      'secondary-button',
-    );
-    expect(screen.getByRole('button', { name: texts.undoStartConfirm })).toHaveClass(
-      'action-button',
-    );
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveClass('secondary-button');
+    expect(screen.getByRole('button', { name: 'Deshacer inicio' })).toHaveClass('action-button');
   });
 
   it('pone el foco en «Cancelar»', () => {

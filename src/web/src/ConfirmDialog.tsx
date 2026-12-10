@@ -1,16 +1,28 @@
 import { useEffect, useRef } from 'react';
-import { texts } from './i18n/es';
 
 type Props = {
+  titleId: string;
+  title: string;
+  text: string;
+  cancelText: string;
+  confirmText: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
 /**
- * El diálogo modal que confirma deshacer el inicio de una tarea. Se abre al montarse, con el foco
- * en «Cancelar»; Escape equivale a «Cancelar». No pide nada ni conoce la tarea.
+ * El diálogo modal de confirmación. Se abre al montarse, con el foco en el botón de cancelar;
+ * Escape equivale a cancelar. No pide nada ni conoce lo que se confirma.
  */
-export function UndoStartDialog({ onConfirm, onCancel }: Props) {
+export function ConfirmDialog({
+  titleId,
+  title,
+  text,
+  cancelText,
+  confirmText,
+  onConfirm,
+  onCancel,
+}: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -23,22 +35,22 @@ export function UndoStartDialog({ onConfirm, onCancel }: Props) {
     <dialog
       ref={dialogRef}
       className="confirm-dialog"
-      aria-labelledby="undo-start-title"
+      aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         onCancel();
       }}
     >
-      <h2 id="undo-start-title" className="confirm-dialog-title">
-        {texts.undoStartTitle}
+      <h2 id={titleId} className="confirm-dialog-title">
+        {title}
       </h2>
-      <p className="confirm-dialog-text">{texts.undoStartWarning}</p>
+      <p className="confirm-dialog-text">{text}</p>
       <div className="confirm-dialog-actions">
         <button type="button" className="secondary-button" ref={cancelRef} onClick={onCancel}>
-          {texts.undoStartCancel}
+          {cancelText}
         </button>
         <button type="button" className="action-button" onClick={onConfirm}>
-          {texts.undoStartConfirm}
+          {confirmText}
         </button>
       </div>
     </dialog>
