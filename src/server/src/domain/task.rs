@@ -45,6 +45,9 @@ pub struct Task {
     pub started_at: Option<String>,
     /// Instante de fin en ISO 8601 UTC, tal como lo guarda la base, o `None` si no se completó.
     pub completed_at: Option<String>,
+    /// Instante de eliminación en ISO 8601 UTC, tal como lo guarda la base, o `None` si no está
+    /// eliminada.
+    pub deleted_at: Option<String>,
 }
 
 #[cfg(test)]

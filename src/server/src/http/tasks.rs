@@ -30,6 +30,7 @@ pub(crate) struct TaskBody {
     created_at: String,
     started_at: Option<String>,
     completed_at: Option<String>,
+    deleted_at: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -45,6 +46,7 @@ impl From<Task> for TaskBody {
             created_at: task.created_at,
             started_at: task.started_at,
             completed_at: task.completed_at,
+            deleted_at: task.deleted_at,
         }
     }
 }
@@ -163,6 +165,44 @@ pub(crate) async fn unstart_task(
     }
 
     Ok(Json(TaskBody::from(task)))
+}
+
+/// `POST /api/tasks/{id}/delete`: manda la tarea a la papelera con la hora de la base; si ya
+/// estaba eliminada, devuelve la hora de siempre. Un `id` que no es un entero positivo no existe.
+pub(crate) async fn delete_task(
+    _: SignedIn,
+    State(state): State<AppState>,
+    Path(raw): Path<String>,
+) -> Result<Json<TaskBody>, ApiError> {
+    let id = task_id(&raw)?;
+
+    let deleted = task::delete(&state.pool, id).await.map_err(|error| {
+        tracing::error!(%error, "no se pudo eliminar la tarea");
+        ApiError::database_unavailable("La base de datos no responde")
+    })?;
+
+    deleted
+        .map(|task| Json(TaskBody::from(task)))
+        .ok_or_else(task_not_found)
+}
+
+/// `POST /api/tasks/{id}/restore`: saca la tarea de la papelera; una tarea que no estaba eliminada
+/// responde 200 sin cambios. Un `id` que no es un entero positivo no existe.
+pub(crate) async fn restore_task(
+    _: SignedIn,
+    State(state): State<AppState>,
+    Path(raw): Path<String>,
+) -> Result<Json<TaskBody>, ApiError> {
+    let id = task_id(&raw)?;
+
+    let restored = task::restore(&state.pool, id).await.map_err(|error| {
+        tracing::error!(%error, "no se pudo restaurar la tarea");
+        ApiError::database_unavailable("La base de datos no responde")
+    })?;
+
+    restored
+        .map(|task| Json(TaskBody::from(task)))
+        .ok_or_else(task_not_found)
 }
 
 fn task_not_found() -> ApiError {

@@ -67,9 +67,9 @@ async fn undoing_a_started_task_returns_200_with_null_dates_and_leaves_the_other
     assert_eq!(body["id"], 1);
     assert_eq!(body["text"], "uno");
     assert_eq!(body["createdAt"], first["createdAt"]);
-    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 5);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 6);
     assert_eq!(reply.header(header::SET_COOKIE), None);
-    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None));
+    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None, None));
     assert_eq!(stored_dates(&app.pool, 2).await?, second_before);
     assert_eq!(second_before.0.as_deref(), second["startedAt"].as_str());
     Ok(())
@@ -87,7 +87,7 @@ async fn undoing_a_task_that_was_not_started_returns_it_as_it_is() -> Result<(),
     assert_eq!(body["startedAt"], Value::Null);
     assert_eq!(body["completedAt"], Value::Null);
     assert_eq!(body["text"], "pendiente");
-    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None));
+    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None, None));
     Ok(())
 }
 
@@ -102,7 +102,7 @@ async fn undoing_again_returns_200_with_the_same_task() -> Result<(), Box<dyn Er
 
     assert_eq!(again.status, StatusCode::OK, "{}", again.text);
     assert_eq!(again.json()?, first.json()?);
-    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None));
+    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None, None));
     Ok(())
 }
 
@@ -124,7 +124,11 @@ async fn undoing_a_completed_task_returns_409_and_changes_nothing() -> Result<()
         );
         assert_eq!(
             stored_dates(&app.pool, id).await?,
-            (started_at.map(str::to_string), Some(END_DATE.to_string()))
+            (
+                started_at.map(str::to_string),
+                Some(END_DATE.to_string()),
+                None
+            )
         );
     }
     Ok(())
@@ -228,7 +232,7 @@ async fn undoing_ignores_a_body_sent_by_the_client() -> Result<(), Box<dyn Error
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     assert_eq!(reply.json()?["startedAt"], Value::Null);
-    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None));
+    assert_eq!(stored_dates(&app.pool, 1).await?, (None, None, None));
     Ok(())
 }
 

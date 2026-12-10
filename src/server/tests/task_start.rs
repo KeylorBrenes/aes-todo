@@ -52,7 +52,7 @@ async fn starting_returns_200_with_the_stored_started_at() -> Result<(), Box<dyn
     assert_eq!(body["id"], 1);
     assert_eq!(body["text"], "pendiente");
     assert_eq!(body["completedAt"], Value::Null);
-    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 5);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 6);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
