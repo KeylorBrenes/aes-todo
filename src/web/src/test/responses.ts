@@ -32,8 +32,9 @@ export function apiTask(
   text: string,
   createdAt = TASK_DATE,
   startedAt: string | null = null,
+  completedAt: string | null = null,
 ) {
-  return { id, text, createdAt, startedAt };
+  return { id, text, createdAt, startedAt, completedAt };
 }
 
 export const START_DATE = '2026-12-09T14:57:10.456Z';
@@ -41,6 +42,18 @@ export const START_DATE = '2026-12-09T14:57:10.456Z';
 /** La respuesta 200 de iniciar una tarea: la tarea con su hora de inicio. */
 export function startedTask(id: number, text: string, startedAt = START_DATE): ResponseHandler {
   return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE, startedAt)));
+}
+
+export const COMPLETE_DATE = '2026-12-09T16:15:02.789Z';
+
+/** La respuesta 200 de completar una tarea: la tarea con su hora de fin. */
+export function completedTask(
+  id: number,
+  text: string,
+  completedAt = COMPLETE_DATE,
+  startedAt: string | null = null,
+): ResponseHandler {
+  return () => Promise.resolve(jsonResponse(apiTask(id, text, TASK_DATE, startedAt, completedAt)));
 }
 
 /** La respuesta 200 de guardar el texto de una tarea: la tarea con su texto nuevo. */

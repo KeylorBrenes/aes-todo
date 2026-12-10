@@ -46,11 +46,14 @@ describe('listTasks', () => {
   it.each([
     ['sin tasks', {}],
     ['tasks que no es lista', { tasks: 'x' }],
-    ['una tarea sin id', { tasks: [{ text: 'a', createdAt: TASK_DATE, startedAt: null }] }],
+    [
+      'una tarea sin id',
+      { tasks: [{ text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null }] },
+    ],
     ['un id que no es entero', { tasks: [apiTask(1.5, 'a')] }],
     [
       'un texto que no es cadena',
-      { tasks: [{ id: 1, text: 3, createdAt: TASK_DATE, startedAt: null }] },
+      { tasks: [{ id: 1, text: 3, createdAt: TASK_DATE, startedAt: null, completedAt: null }] },
     ],
     ['una tarea sin fecha', { tasks: [{ id: 1, text: 'a' }] }],
     ['una tarea con una fecha inválida', { tasks: [apiTask(1, 'a', 'ayer')] }],

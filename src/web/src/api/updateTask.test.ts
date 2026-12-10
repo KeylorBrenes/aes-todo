@@ -52,10 +52,16 @@ describe('updateTask', () => {
   });
 
   it.each([
-    ['sin id', { text: 'a', createdAt: TASK_DATE, startedAt: null }],
-    ['un texto que no es cadena', { id: 7, text: 1, createdAt: TASK_DATE, startedAt: null }],
+    ['sin id', { text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null }],
+    [
+      'un texto que no es cadena',
+      { id: 7, text: 1, createdAt: TASK_DATE, startedAt: null, completedAt: null },
+    ],
     ['sin fecha', { id: 7, text: 'a' }],
-    ['un startedAt inválido', { id: 7, text: 'a', createdAt: TASK_DATE, startedAt: 'ayer' }],
+    [
+      'un startedAt inválido',
+      { id: 7, text: 'a', createdAt: TASK_DATE, startedAt: 'ayer', completedAt: null },
+    ],
     ['una lista', []],
     ['null', null],
   ])('un 200 con %s es failed', async (_name, body) => {
