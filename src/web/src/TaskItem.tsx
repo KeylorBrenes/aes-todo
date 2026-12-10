@@ -28,8 +28,8 @@ const errorText: Record<TaskTextError, string> = {
 
 /**
  * Una tarjeta de tarea: su texto, sus fechas, las acciones de iniciarla y completarla y la edición
- * del texto, cada una con su propio estado. Lo escrito en edición vive fuera (`edit`): está en edición si y solo
- * si `edit` no es `undefined`.
+ * del texto, cada una con su propio estado. Lo escrito en edición vive fuera (`edit`): está en
+ * edición si y solo si `edit` no es `undefined`.
  */
 export function TaskItem({
   task,
