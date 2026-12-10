@@ -30,6 +30,7 @@ pub(crate) struct TaskBody {
     created_at: String,
     started_at: Option<String>,
     completed_at: Option<String>,
+    deleted_at: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -45,6 +46,7 @@ impl From<Task> for TaskBody {
             created_at: task.created_at,
             started_at: task.started_at,
             completed_at: task.completed_at,
+            deleted_at: task.deleted_at,
         }
     }
 }

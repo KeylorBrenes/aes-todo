@@ -2,15 +2,23 @@ use sqlx::SqlitePool;
 
 use crate::domain::task::{Task, TaskText};
 
-type TaskRow = (i64, String, String, Option<String>, Option<String>);
+type TaskRow = (
+    i64,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
-fn task_of((id, text, created_at, started_at, completed_at): TaskRow) -> Task {
+fn task_of((id, text, created_at, started_at, completed_at, deleted_at): TaskRow) -> Task {
     Task {
         id,
         text,
         created_at,
         started_at,
         completed_at,
+        deleted_at,
     }
 }
 
@@ -18,7 +26,7 @@ fn task_of((id, text, created_at, started_at, completed_at): TaskRow) -> Task {
 pub async fn create(pool: &SqlitePool, text: &TaskText) -> Result<Task, sqlx::Error> {
     let row: TaskRow = sqlx::query_as(
         "INSERT INTO task (text) VALUES (?) \
-         RETURNING id, text, created_at, started_at, completed_at",
+         RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(text.as_str())
     .fetch_one(pool)
@@ -30,7 +38,8 @@ pub async fn create(pool: &SqlitePool, text: &TaskText) -> Result<Task, sqlx::Er
 /// Todas las tareas, la más reciente primero.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Task>, sqlx::Error> {
     let rows: Vec<TaskRow> = sqlx::query_as(
-        "SELECT id, text, created_at, started_at, completed_at FROM task ORDER BY id DESC",
+        "SELECT id, text, created_at, started_at, completed_at, deleted_at \
+         FROM task ORDER BY id DESC",
     )
     .fetch_all(pool)
     .await?;
@@ -47,7 +56,7 @@ pub async fn update(
 ) -> Result<Option<Task>, sqlx::Error> {
     let row: Option<TaskRow> = sqlx::query_as(
         "UPDATE task SET text = ? WHERE id = ? \
-         RETURNING id, text, created_at, started_at, completed_at",
+         RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(text.as_str())
     .bind(id)
@@ -67,7 +76,7 @@ pub async fn start(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Err
              THEN COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
              ELSE started_at END \
          WHERE id = ? \
-         RETURNING id, text, created_at, started_at, completed_at",
+         RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -84,7 +93,7 @@ pub async fn complete(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::
         "UPDATE task \
          SET completed_at = COALESCE(completed_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
          WHERE id = ? \
-         RETURNING id, text, created_at, started_at, completed_at",
+         RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -101,7 +110,7 @@ pub async fn unstart(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::E
         "UPDATE task \
          SET started_at = CASE WHEN completed_at IS NULL THEN NULL ELSE started_at END \
          WHERE id = ? \
-         RETURNING id, text, created_at, started_at, completed_at",
+         RETURNING id, text, created_at, started_at, completed_at, deleted_at",
     )
     .bind(id)
     .fetch_optional(pool)

@@ -48,7 +48,7 @@ async fn completing_a_started_task_returns_200_with_the_stored_completed_at()
     let started = start_request(&app.router, Some(&cookie), "1")
         .await?
         .json()?;
-    let (started_before, _) = stored_dates(&app.pool, 1).await?;
+    let (started_before, _, _) = stored_dates(&app.pool, 1).await?;
 
     let reply = complete_request(&app.router, Some(&cookie), "1").await?;
 
@@ -56,14 +56,14 @@ async fn completing_a_started_task_returns_200_with_the_stored_completed_at()
     let body = reply.json()?;
     let completed_at = completed_at_of(&body)?;
     assert_eq!(shape(completed_at), DATE_SHAPE);
-    let (started_after, completed_stored) = stored_dates(&app.pool, 1).await?;
+    let (started_after, completed_stored, _) = stored_dates(&app.pool, 1).await?;
     assert_eq!(completed_stored.as_deref(), Some(completed_at));
     assert_eq!(body["startedAt"], started["startedAt"]);
     assert_eq!(started_after, started_before);
     assert_eq!(body["id"], 1);
     assert_eq!(body["text"], "pendiente");
     assert_eq!(body["createdAt"], started["createdAt"]);
-    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 5);
+    assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 6);
     assert_eq!(reply.header(header::SET_COOKIE), None);
     Ok(())
 }
