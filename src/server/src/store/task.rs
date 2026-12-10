@@ -58,11 +58,14 @@ pub async fn update(
 }
 
 /// Inicia la tarea con la hora de la base y la devuelve; si ya estaba iniciada conserva su hora.
-/// Una sola sentencia, así que dos inicios a la vez no pueden cambiarla. `None` si no existe.
+/// Una sola sentencia, así que dos inicios a la vez no pueden cambiarla. Una tarea completada no
+/// se inicia: se devuelve como está. `None` si no existe.
 pub async fn start(pool: &SqlitePool, id: i64) -> Result<Option<Task>, sqlx::Error> {
     let row: Option<TaskRow> = sqlx::query_as(
         "UPDATE task \
-         SET started_at = COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
+         SET started_at = CASE WHEN completed_at IS NULL \
+             THEN COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
+             ELSE started_at END \
          WHERE id = ? \
          RETURNING id, text, created_at, started_at, completed_at",
     )

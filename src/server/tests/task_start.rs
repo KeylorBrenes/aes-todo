@@ -87,6 +87,46 @@ async fn starting_again_returns_the_stored_started_at_without_changing_it()
 }
 
 #[tokio::test]
+async fn starting_a_completed_task_that_was_not_started_leaves_it_as_it_is()
+-> Result<(), Box<dyn Error>> {
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
+    add_task(&app, &cookie, "pendiente").await?;
+    sqlx::query("UPDATE task SET completed_at = ?")
+        .bind(OLD_DATE)
+        .execute(&app.pool)
+        .await?;
+
+    let reply = start_request(&app.router, Some(&cookie), "1").await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let body = reply.json()?;
+    assert_eq!(body["startedAt"], Value::Null);
+    assert_eq!(body["completedAt"], OLD_DATE);
+    assert_eq!(stored_started_at(&app.pool, 1).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn starting_a_completed_task_that_was_started_keeps_both_dates() -> Result<(), Box<dyn Error>>
+{
+    let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
+    add_task(&app, &cookie, "pendiente").await?;
+    sqlx::query("UPDATE task SET started_at = ?, completed_at = ?")
+        .bind(OLD_DATE)
+        .bind("2002-03-04T05:06:07.890Z")
+        .execute(&app.pool)
+        .await?;
+
+    let reply = start_request(&app.router, Some(&cookie), "1").await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let body = reply.json()?;
+    assert_eq!(body["startedAt"], OLD_DATE);
+    assert_eq!(body["completedAt"], "2002-03-04T05:06:07.890Z");
+    Ok(())
+}
+
+#[tokio::test]
 async fn concurrent_starts_agree_on_one_started_at() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
