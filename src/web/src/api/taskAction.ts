@@ -5,6 +5,8 @@ export type TaskActionResult =
 
 type Attempt = TaskActionResult | { kind: 'retry' };
 
+type Action = 'start' | 'complete' | 'unstart' | 'delete';
+
 /** Las esperas entre los intentos: hasta 3 intentos en total. */
 const TASK_ACTION_RETRY_DELAYS = [1000, 2000];
 
@@ -26,7 +28,7 @@ async function readDone(response: Response, accept: (task: Task) => boolean): Pr
 
 async function attemptAction(
   id: number,
-  action: 'start' | 'complete' | 'unstart',
+  action: Action,
   accept: (task: Task) => boolean,
 ): Promise<Attempt> {
   let response: Response;
@@ -59,7 +61,7 @@ async function attemptAction(
  */
 export async function runTaskAction(
   id: number,
-  action: 'start' | 'complete' | 'unstart',
+  action: Action,
   accept: (task: Task) => boolean,
 ): Promise<TaskActionResult> {
   for (const delay of TASK_ACTION_RETRY_DELAYS) {
