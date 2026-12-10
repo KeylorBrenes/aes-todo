@@ -44,6 +44,7 @@ Sin dependencias nuevas.
 | `migrations/20261210041009_task_completed_at.sql` | Nueva | `ALTER TABLE task ADD COLUMN completed_at TEXT;` (nula: las tareas de antes quedan pendientes) |
 | `domain/task.rs`, `Task` | Existente | Suma `completed_at: Option<String>` con su comentario, como `started_at` |
 | `store/task.rs`, `TaskRow`, `task_of` y las sentencias de `create`, `list`, `update` y `start` | Existente | Leen también `completed_at` (`RETURNING`/`SELECT … , started_at, completed_at`). Ni el orden ni el resto de cada sentencia cambian |
+| `store/task.rs`, `start` (enmienda E-01) | Existente | Una tarea completada no se inicia: su sentencia pasa a `SET started_at = CASE WHEN completed_at IS NULL THEN COALESCE(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ELSE started_at END`, en el mismo `UPDATE … RETURNING`. Así `POST /start` a una tarea completada responde 200 con la tarea como está, como dice el contrato del plan |
 | `store/task.rs`, `complete(pool, id: i64) -> Result<Option<Task>, sqlx::Error>` | Nueva | Una sola sentencia: `UPDATE task SET completed_at = COALESCE(completed_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) WHERE id = ? RETURNING id, text, created_at, started_at, completed_at`, `fetch_optional`. No toca `started_at`. `None` si no existe |
 | `http/tasks.rs`, `TaskBody` y su `From<Task>` | Existente | Suma `completed_at: Option<String>` → `completedAt`, que sale `null` (sin `skip_serializing_if`) |
 | `http/tasks.rs`, `complete_task(_: SignedIn, State, Path(raw): Path<String>)` | Nueva | Igual que `start_task`: `task_id(&raw)?`; error de la base → `tracing::error!(%error, "no se pudo completar la tarea")` y 503; `None` → `task_not_found()`; si no, 200 con `TaskBody` |
@@ -56,7 +57,7 @@ Sin dependencias nuevas.
 - Sin manejador ni función de la base genérica para iniciar y completar: dos casos, cada uno con su columna; si US-014 o US-027 suman un tercero, deciden ellos.
 - Sin dos sentencias (leer y luego escribir) en `complete`: `COALESCE` en un solo `UPDATE … RETURNING`, así el segundo completar no cambia la hora, tampoco con dos peticiones a la vez.
 - Sin exigir que la tarea esté iniciada (D-02), ni iniciarla al completarla.
-- Sin cambiar `start`: iniciar una tarea completada sigue devolviendo 200 con la tarea como está (con su `started_at` de antes o recién puesto, como hoy). El botón no se ve en la web.
+- `start` solo cambia en su condición (E-01): ni el manejador `start_task`, ni el código de respuesta, ni la idempotencia de hoy. Iniciar una tarea completada no es un error (ni 409 ni 400): 200 con la tarea sin cambiar. El botón no se ve en la web.
 - Sin leer el cuerpo de la petición: no hay extractor de JSON en `complete_task`.
 - Sin `ORDER BY completed_at` ni un filtro en `list`.
 - Sin tocar `task_id` (BUG-009).
@@ -80,6 +81,10 @@ SQLite fija la hora de fin, como la de creación y la de inicio: un solo reloj. 
 | `GET /api/tasks` tras completar | La tarea con el mismo `completedAt`, en el mismo lugar (`id` descendente); las demás con `null` |
 | `POST /api/tasks`, `PATCH /api/tasks/{id}`, `POST /api/tasks/{id}/start` | Con `completedAt` (`null` o el guardado) |
 | Una tarea anotada antes de la migración | `completedAt: null` |
+| `POST /api/tasks/{id}/start` a una tarea completada sin iniciar (E-01) | 200 con `startedAt: null` y su `completedAt`; la base no cambia |
+| `POST /api/tasks/{id}/start` a una tarea completada e iniciada (E-01) | 200 con su `startedAt` y su `completedAt` de siempre |
+
+**Enmienda E-01 (2026-12-09).** La primera versión de esta nota decía «sin cambiar `start`: … con su `started_at` de antes o recién puesto», que contradecía el contrato del plan («Iniciar una tarea completada no cambia nada»). La prueba de aceptación de AC-02 sigue el contrato. Error de la nota, no del programador.
 
 ### Pruebas que la tarea obliga a cambiar
 | Prueba | Por qué cambia | En la superficie |
