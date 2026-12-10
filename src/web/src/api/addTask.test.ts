@@ -39,24 +39,41 @@ describe('addTask', () => {
   });
 
   it.each([
-    ['sin id', { text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null }],
+    [
+      'sin id',
+      { text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null, deletedAt: null },
+    ],
     [
       'un id que no es entero',
-      { id: 'x', text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null },
+      {
+        id: 'x',
+        text: 'a',
+        createdAt: TASK_DATE,
+        startedAt: null,
+        completedAt: null,
+        deletedAt: null,
+      },
     ],
     [
       'un texto que no es cadena',
-      { id: 1, text: 1, createdAt: TASK_DATE, startedAt: null, completedAt: null },
+      { id: 1, text: 1, createdAt: TASK_DATE, startedAt: null, completedAt: null, deletedAt: null },
     ],
     ['sin fecha', { id: 1, text: 'a' }],
     [
       'una fecha inválida',
-      { id: 1, text: 'a', createdAt: 'ayer', startedAt: null, completedAt: null },
+      { id: 1, text: 'a', createdAt: 'ayer', startedAt: null, completedAt: null, deletedAt: null },
     ],
     ['sin startedAt', { id: 1, text: 'a', createdAt: TASK_DATE }],
     [
       'un startedAt inválido',
-      { id: 1, text: 'a', createdAt: TASK_DATE, startedAt: 'ayer', completedAt: null },
+      {
+        id: 1,
+        text: 'a',
+        createdAt: TASK_DATE,
+        startedAt: 'ayer',
+        completedAt: null,
+        deletedAt: null,
+      },
     ],
     ['una lista', []],
     ['null', null],

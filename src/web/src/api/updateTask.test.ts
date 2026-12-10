@@ -52,15 +52,25 @@ describe('updateTask', () => {
   });
 
   it.each([
-    ['sin id', { text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null }],
+    [
+      'sin id',
+      { text: 'a', createdAt: TASK_DATE, startedAt: null, completedAt: null, deletedAt: null },
+    ],
     [
       'un texto que no es cadena',
-      { id: 7, text: 1, createdAt: TASK_DATE, startedAt: null, completedAt: null },
+      { id: 7, text: 1, createdAt: TASK_DATE, startedAt: null, completedAt: null, deletedAt: null },
     ],
     ['sin fecha', { id: 7, text: 'a' }],
     [
       'un startedAt inválido',
-      { id: 7, text: 'a', createdAt: TASK_DATE, startedAt: 'ayer', completedAt: null },
+      {
+        id: 7,
+        text: 'a',
+        createdAt: TASK_DATE,
+        startedAt: 'ayer',
+        completedAt: null,
+        deletedAt: null,
+      },
     ],
     ['una lista', []],
     ['null', null],

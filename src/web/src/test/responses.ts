@@ -33,8 +33,9 @@ export function apiTask(
   createdAt = TASK_DATE,
   startedAt: string | null = null,
   completedAt: string | null = null,
+  deletedAt: string | null = null,
 ) {
-  return { id, text, createdAt, startedAt, completedAt };
+  return { id, text, createdAt, startedAt, completedAt, deletedAt };
 }
 
 export const START_DATE = '2026-12-09T14:57:10.456Z';
