@@ -26,7 +26,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-006 | Historia | Gestionar tareas | Como dueño de la app, quiero editar el texto de una tarea, para corregirla o precisarla | US-005 | 3 | P1 | REL-001 | — | Accepted |
 | US-007 | Historia | Gestionar tareas | Como dueño de la app, quiero eliminar una tarea, para quitar de mi lista lo que ya no aplica sin perderlo del todo | US-005 | 2 | P1 | REL-001 | — | Draft |
 | US-008 | Historia | Medir el tiempo | Como dueño de la app, quiero iniciar una tarea, para que empiece a contar el tiempo que me toma | US-005 | 2 | P1 | REL-001 | — | Accepted |
-| US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 5 | P1 | REL-001 | — | Draft |
+| US-009 | Historia | Medir el tiempo | Como dueño de la app, quiero completar una tarea y ver cuánto duró, para saber cuánto me tomó de verdad | US-008 | 5 | P1 | REL-001 | — | Ready |
 | US-010 | Historia | Organizar en proyectos | Como dueño de la app, quiero agregar subtareas a una tarea, para dividir un proyecto en pasos pequeños | US-005 | 3 | P2 | REL-002 | — | Draft |
 | US-011 | Historia | Organizar en proyectos | Como dueño de la app, quiero ver cuántas subtareas de un proyecto llevo completas, para saber cuánto me falta | US-010, US-009 | 2 | P2 | REL-002 | — | Draft |
 | US-012 | Historia | Organizar en proyectos | Como dueño de la app, quiero que una tarea padre se complete sola al completar todas sus subtareas, para no tener que marcarla a mano | US-011 | 3 | P2 | REL-002 | — | Draft |

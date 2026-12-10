@@ -1,0 +1,9 @@
+src/server/migrations/20261210041009_task_completed_at.sql
+src/server/src/domain/task.rs
+src/server/src/store/task.rs
+src/server/src/http/tasks.rs
+src/server/src/http/mod.rs
+src/server/tests/common/mod.rs
+src/server/tests/tasks.rs
+src/server/tests/task_start.rs
+src/server/tests/task_complete.rs

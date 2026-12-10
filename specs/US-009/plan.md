@@ -48,7 +48,7 @@ Una tarea cuyo `completedAt` no es `null` ni una cadena que se lee como fecha es
 | ID | Resultado | Criterios que pone en verde | Depende de (04 §5) | Presupuesto de producción | Superficie | Agente | Nivel de modelo |
 |---|---|---|---|---|---|---|---|
 | TASK-001 | El servidor completa una tarea y la entrega con `completedAt` | ninguno (pruebas del servidor de su nota) | none | 90 | `TASK-001.scope` | programmer | `claude:sonnet` (D-01) |
-| TASK-002 | El dueño completa una tarea y la ve en «Completadas» con su fin y su duración; si falla, la app reintenta y avisa | Elemento completo (AC-01 a AC-09) | TASK-001 (contract) | 260 | `TASK-002.scope` | programmer | `claude:sonnet` (D-01) |
+| TASK-002 | El dueño completa una tarea y la ve en «Completadas» con su fin y su duración; si falla, la app reintenta y avisa | Elemento completo (AC-01 a AC-09) | TASK-001 (contract) | 200 | `TASK-002.scope` | programmer | `claude:sonnet` (D-01) |
 
 **Criterios que verifican el harness:** ninguno.
 
