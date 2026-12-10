@@ -14,13 +14,14 @@
 #   <eco>_audit   one per ecosystem: receives the tracked files of that ecosystem (manifests and
 #                 lockfiles) as arguments; exit ≠ 0 if there are vulnerabilities at AES_AUDIT_LEVEL
 #   stack_validate  build, lint and tests of everything (what `bash ci/validate.sh` runs)
+#   stack_quick   optional: the quick checks of each commit, no tests (ci/aes-each-commit.sh)
 #   stack_setup   optional: local installs a fresh clone needs (npm ci…). CI installs runtimes with
 #                 .github/actions/aes-stack (the same action in aes.yml and aes-audit.yml)
 #
 # Libraries and frameworks inside an ecosystem (Material UI, Ant Design, Rails, Expo…) change nothing
 # here: the ecosystem's validate and audit already cover them.
 #
-# Usage: bash ci/stack.sh validate | audit | setup | declared | tools | functions
+# Usage: bash ci/stack.sh validate | quick | audit | setup | declared | tools | functions
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
@@ -85,32 +86,35 @@ check_layers() {
   return 1
 }
 
-# Optional (2.12.0): the quick checks, seconds and no tests (lint, typecheck, format, the comment width), that
-# every commit must pass on its own. ci/aes-each-commit.sh runs it before each commit and over a branch.
-# stack_quick() {
-#   bash ci/aes-comment-width.sh 100 src || return 1
-#   (cd web && npm run lint && npx tsc --noEmit) || return 1
-# }
-
-stack_validate() {
-  # One block per part of the product. Every command that exists must pass; none is optional in silence.
-  # First the quick rules about the code (aes-harness, item 7): they fail in a second, before compiling.
+# The quick checks (2.12.0): seconds and no tests, that every commit must pass on its own.
+# ci/aes-each-commit.sh runs it before each commit and over a branch; stack_validate starts with it.
+# First the rules about the code (aes-harness, item 7), then format, lint (clippy, ESLint and Prettier)
+# and typecheck. Clippy instead of `cargo check`: it type-checks too, and validate needs it anyway.
+stack_quick() {
   bash ci/aes-comment-width.sh 100 src || return 1
   if [[ -f src/server/Cargo.toml ]]; then
-    check_migrations && check_layers || return 1
-    cargo fmt --check --manifest-path src/server/Cargo.toml \
+    check_migrations && check_layers \
+      && cargo fmt --check --manifest-path src/server/Cargo.toml \
       && cargo clippy --manifest-path src/server/Cargo.toml --all-targets --locked -- -D warnings \
-      && cargo test --manifest-path src/server/Cargo.toml --locked \
       || return 1
   fi
-  # The web's lint is ESLint and the format (prettier --check).
   if [[ -f src/web/package.json ]]; then
     { [[ -d src/web/node_modules ]] || npm --prefix src/web ci --no-audit --no-fund; } \
       && npm --prefix src/web run lint \
       && npm --prefix src/web run typecheck \
-      && npm --prefix src/web test \
-      && npm --prefix src/web run build \
       || return 1
+  fi
+}
+
+stack_validate() {
+  # One block per part of the product. Every command that exists must pass; none is optional in silence.
+  # The quick checks first: they fail in seconds, before the tests.
+  stack_quick || return 1
+  if [[ -f src/server/Cargo.toml ]]; then
+    cargo test --manifest-path src/server/Cargo.toml --locked || return 1
+  fi
+  if [[ -f src/web/package.json ]]; then
+    npm --prefix src/web test && npm --prefix src/web run build || return 1
   fi
 }
 # ---------- end of the project's declaration ----------
@@ -142,5 +146,5 @@ case "${1:-}" in
   declared) echo "ecosystems: ${ECOSYSTEMS[*]}"; echo "languages: ${LANGUAGES[*]}" ;;
   tools) printf '%s\n' "${TOOLS[@]}" ;;
   functions) declare -F | awk '{ print $3 }' ;;
-  *) sed -n '2,24p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,25p' "$0" >&2; exit 2 ;;
 esac
