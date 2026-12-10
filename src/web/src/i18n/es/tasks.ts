@@ -1,4 +1,5 @@
 import { formatDateTime } from './dateTime';
+import { formatDuration } from './duration';
 
 export const tasksTexts = {
   newTaskLabel: 'Nueva tarea',
@@ -23,4 +24,7 @@ export const tasksTexts = {
   saveTaskFailed: 'No se pudo guardar la tarea. Intentar de nuevo.',
   taskSaved: 'Tarea guardada',
   taskStarted: (startedAt: string) => `Iniciada el ${formatDateTime(new Date(startedAt))}`,
+  taskCompleted: (completedAt: string) => `Completada el ${formatDateTime(new Date(completedAt))}`,
+  taskDuration: (startedAt: string, completedAt: string) =>
+    `Duró ${formatDuration(Date.parse(completedAt) - Date.parse(startedAt))}`,
 } as const;
