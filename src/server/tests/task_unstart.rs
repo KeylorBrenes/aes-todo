@@ -44,14 +44,6 @@ async fn set_dates(
     Ok(())
 }
 
-async fn started_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
-    Ok(
-        sqlx::query_scalar("SELECT COUNT(*) FROM task WHERE started_at IS NOT NULL")
-            .fetch_one(pool)
-            .await?,
-    )
-}
-
 #[tokio::test]
 async fn undoing_a_started_task_returns_200_with_null_dates_and_leaves_the_others()
 -> Result<(), Box<dyn Error>> {
@@ -185,7 +177,7 @@ async fn undoing_without_a_valid_session_returns_401_and_changes_nothing()
             assert_eq!(error_code(&reply)?, "unauthorized");
         }
     }
-    assert_eq!(started_rows(&app.pool).await?, 1);
+    assert!(stored_dates(&app.pool, 1).await?.0.is_some());
     Ok(())
 }
 
@@ -214,7 +206,7 @@ async fn undoing_an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{id}");
         assert_eq!(error_code(&reply)?, "not_found", "{id}");
     }
-    assert_eq!(started_rows(&app.pool).await?, 1);
+    assert!(stored_dates(&app.pool, 1).await?.0.is_some());
     Ok(())
 }
 
@@ -262,12 +254,12 @@ async fn undoing_with_other_methods_returns_405_even_without_a_session()
             assert_eq!(error_code(&reply)?, "method_not_allowed");
         }
     }
-    assert_eq!(started_rows(&app.pool).await?, 1);
+    assert!(stored_dates(&app.pool, 1).await?.0.is_some());
     Ok(())
 }
 
 #[tokio::test]
-async fn a_trailing_slash_returns_the_uniform_404() -> Result<(), Box<dyn Error>> {
+async fn undoing_with_a_trailing_slash_returns_the_uniform_404() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     start_request(&app.router, Some(&cookie), "1").await?;
@@ -285,7 +277,7 @@ async fn a_trailing_slash_returns_the_uniform_404() -> Result<(), Box<dyn Error>
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{cookie:?}");
         assert_eq!(error_code(&reply)?, "not_found");
     }
-    assert_eq!(started_rows(&app.pool).await?, 1);
+    assert!(stored_dates(&app.pool, 1).await?.0.is_some());
     Ok(())
 }
 
@@ -341,6 +333,5 @@ async fn the_list_after_undoing_shows_null_in_the_same_place() -> Result<(), Box
         .collect();
     assert_eq!(ids, [3, 2, 1]);
     assert_eq!(unstarted, [false, true, false]);
-    assert_eq!(started_rows(&app.pool).await?, 2);
     Ok(())
 }
