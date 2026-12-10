@@ -103,3 +103,8 @@
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
+
+.task-text--done {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
