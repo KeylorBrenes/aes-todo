@@ -28,3 +28,8 @@ export const ISO_UTC_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 export function startedLabel(iso: string, timeZone: string): string {
   return createdLabel(iso, timeZone).replace(/^Creada/, 'Iniciada');
 }
+
+/** «Completada el 9 dic 2026, 10:15»: la hora de fin de US-009, con el mismo formato que la creación. */
+export function completedLabel(iso: string, timeZone: string): string {
+  return createdLabel(iso, timeZone).replace(/^Creada/, 'Completada');
+}

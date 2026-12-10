@@ -125,7 +125,9 @@ test(
     // Lo guardado: el mismo id, la misma fecha de creación y el mismo inicio (sin iniciar: null)
     // de la tarea; solo cambia el texto.
     expect(target.startedAt).toBeNull();
-    expect(await response.json()).toEqual({
+    // Neutral ante US-009 (que agrega `completedAt`): se comparan solo los campos de US-006 y US-008.
+    const { id, text, createdAt, startedAt } = (await response.json()) as Task;
+    expect({ id, text, createdAt, startedAt }).toEqual({
       id: target.id,
       text: corrected,
       createdAt: target.createdAt,
@@ -216,8 +218,16 @@ test(
       // La forma completa de una tarea (desde US-008 lleva `startedAt`, sin iniciar: null); lo
       // que viene en el cuerpo de la petición no cambia ni el id, ni las fechas.
       expect(second.startedAt).toBeNull();
-      expect(Object.keys(body).sort()).toEqual(['createdAt', 'id', 'startedAt', 'text']);
-      expect(body).toEqual({
+      // Neutral ante US-009 (que agrega `completedAt`): trae al menos los campos de US-006 y US-008.
+      expect(Object.keys(body)).toEqual(
+        expect.arrayContaining(['createdAt', 'id', 'startedAt', 'text']),
+      );
+      expect({
+        id: body.id,
+        text: body.text,
+        createdAt: body.createdAt,
+        startedAt: body.startedAt,
+      }).toEqual({
         id: second.id,
         text: corrected,
         createdAt: second.createdAt,
