@@ -10,6 +10,7 @@ import {
   COMPLETE_DATE,
   completedTask,
   createdTask,
+  deletedTask,
   jsonResponse,
   savedTask,
   serverError,
@@ -27,6 +28,7 @@ type Routes = {
   start?: ResponseHandler[];
   unstart?: ResponseHandler[];
   complete?: ResponseHandler[];
+  delete?: ResponseHandler[];
   patch?: ResponseHandler[];
 };
 
@@ -42,6 +44,7 @@ function stubTasksApi(routes: Routes) {
     START: [...(routes.start ?? [])],
     UNSTART: [...(routes.unstart ?? [])],
     COMPLETE: [...(routes.complete ?? [])],
+    DELETE: [...(routes.delete ?? [])],
     PATCH: [...(routes.patch ?? [])],
   };
   const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -55,6 +58,8 @@ function stubTasksApi(routes: Routes) {
       queue = queues.UNSTART;
     } else if (/^\/api\/tasks\/\d+\/complete$/.test(url)) {
       queue = queues.COMPLETE;
+    } else if (/^\/api\/tasks\/\d+\/delete$/.test(url)) {
+      queue = queues.DELETE;
     } else if (/^\/api\/tasks\/\d+$/.test(url) && method === 'PATCH') {
       queue = queues.PATCH;
     } else if (url === '/api/tasks' && method !== 'PATCH') {
@@ -1075,6 +1080,188 @@ describe('TaskPanel', () => {
       await confirmUndo(user, 'uno');
 
       await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    });
+  });
+
+  describe('eliminar una tarea', () => {
+    const deleteButton = (text: string) =>
+      screen.getByRole('button', { name: texts.deleteTaskLabel(text) });
+    const liveRegion = () => document.querySelector('section.tasks > p[aria-live="polite"]');
+    const completedAt = (hour: number) => `2026-12-09T${hour}:00:00.000Z`;
+
+    async function confirmDelete(user: ReturnType<typeof userEvent.setup>, text: string) {
+      await user.click(deleteButton(text));
+      await user.click(
+        within(screen.getByRole('dialog', { name: texts.deleteTaskTitle })).getByRole('button', {
+          name: texts.deleteTask,
+        }),
+      );
+    }
+
+    it('quita la tarea eliminada sin mover las demás y deja el foco en «Eliminar» de la siguiente', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(2, 'dos')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await confirmDelete(user, 'dos');
+
+      await waitFor(() => expect(items()).toEqual(['tres', 'uno']));
+      expect(deleteButton('uno')).toHaveFocus();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('si era la última de la sección, el foco va a «Eliminar» de la anterior', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(1, 'uno')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await confirmDelete(user, 'uno');
+
+      await waitFor(() => expect(items()).toEqual(['tres', 'dos']));
+      expect(deleteButton('dos')).toHaveFocus();
+    });
+
+    it('si era la única, la lista queda vacía con su texto y el foco va al campo de nueva tarea', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))], delete: [deletedTask(1, 'uno')] });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await confirmDelete(user, 'uno');
+
+      expect(await screen.findByText(texts.noTasks)).toBeVisible();
+      expect(screen.queryByRole('list')).not.toBeInTheDocument();
+      expect(field()).toHaveFocus();
+    });
+
+    it('una completada sale de «Completadas» sin tocar las pendientes y el foco va a la vecina de su sección', async () => {
+      stubTasksApi({
+        get: [
+          listed(
+            apiTask(4, 'pendiente'),
+            apiTask(3, 'c3', TASK_DATE, null, completedAt(18)),
+            apiTask(2, 'c2', TASK_DATE, null, completedAt(17)),
+            apiTask(1, 'c1', TASK_DATE, null, completedAt(16)),
+          ),
+        ],
+        delete: [deletedTask(3, 'c3', null, completedAt(18))],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list', { name: texts.completedHeading });
+
+      await confirmDelete(user, 'c3');
+
+      await waitFor(() => expect(items()).toEqual(['pendiente', 'c2', 'c1']));
+      expect(deleteButton('c2')).toHaveFocus();
+    });
+
+    it('la última completada hace desaparecer la sección «Completadas» y el foco va al campo de nueva tarea', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'c2', TASK_DATE, null, completedAt(17)))],
+        delete: [deletedTask(2, 'c2', null, completedAt(17))],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list', { name: texts.completedHeading });
+
+      await confirmDelete(user, 'c2');
+
+      await waitFor(() =>
+        expect(screen.queryByRole('heading', { name: texts.completedHeading })).toBeNull(),
+      );
+      expect(screen.getByText(texts.noTasks)).toBeVisible();
+      expect(field()).toHaveFocus();
+    });
+
+    it('anuncia «Tarea eliminada.» en la región polite, también dos veces seguidas', async () => {
+      let finishSecond: (response: Response) => void = () => undefined;
+      stubTasksApi({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [
+          deletedTask(3, 'tres'),
+          () =>
+            new Promise<Response>((resolve) => {
+              finishSecond = resolve;
+            }),
+        ],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+      expect(liveRegion()).toHaveTextContent('');
+
+      await confirmDelete(user, 'tres');
+      await waitFor(() => expect(liveRegion()).toHaveTextContent(texts.taskDeleted));
+
+      await confirmDelete(user, 'dos');
+      expect(liveRegion()).toHaveTextContent('');
+      finishSecond(
+        jsonResponse(apiTask(2, 'dos', TASK_DATE, null, null, '2026-12-10T09:30:00.000Z')),
+      );
+
+      await waitFor(() => expect(liveRegion()).toHaveTextContent(texts.taskDeleted));
+      expect(items()).toEqual(['uno']);
+    });
+
+    it('lo que estaba en edición en la tarea eliminada se descarta y la edición de otra sigue', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(2, 'dos')],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+      const editButtons = screen.getAllByRole('button', { name: texts.editTask });
+      await user.click(editButtons[0] as HTMLElement);
+      await user.click(screen.getByRole('button', { name: texts.editTask }));
+      expect(screen.getAllByRole('textbox', { name: texts.editTaskLabel })).toHaveLength(2);
+
+      await confirmDelete(user, 'dos');
+
+      await waitFor(() => expect(items()).toEqual([undefined]));
+      expect(screen.getAllByRole('textbox', { name: texts.editTaskLabel })).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: texts.editTaskLabel })).toHaveValue('uno');
+    });
+
+    it('un fallo deja la tarea en su lugar con el aviso dentro de ella y sin anuncio', async () => {
+      stubTasksApi({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [() => Promise.resolve(jsonResponse({ error: { code: 'not_found' } }, 404))],
+      });
+      const user = userEvent.setup();
+      renderPanel();
+      await screen.findByRole('list');
+
+      await confirmDelete(user, 'dos');
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(texts.deleteTaskFailed);
+      expect(alert.closest('li')).toHaveTextContent('dos');
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(deleteButton('dos')).toHaveFocus();
+      expect(liveRegion()).toHaveTextContent('');
+    });
+
+    it('un 401 al eliminar avisa de la sesión perdida', async () => {
+      stubTasksApi({ get: [listed(apiTask(1, 'uno'))], delete: [unauthorized] });
+      const user = userEvent.setup();
+      const { onSessionLost } = renderPanel();
+      await screen.findByRole('list');
+
+      await confirmDelete(user, 'uno');
+
+      await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+      expect(items()).toEqual(['uno']);
     });
   });
 });

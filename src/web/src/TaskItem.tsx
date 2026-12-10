@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { completeTask } from './api/completeTask';
+import { deleteTask } from './api/deleteTask';
 import { startTask } from './api/startTask';
 import type { Task } from './api/task';
 import { unstartTask } from './api/unstartTask';
@@ -18,12 +19,15 @@ type Props = {
   onStarted: (task: Task) => void;
   onUnstarted: (task: Task) => void;
   onCompleted: (task: Task) => void;
+  onDeleteStart: () => void;
+  onDeleted: (task: Task) => void;
   onSessionLost: () => void;
 };
 
 type Phase = 'idle' | 'starting' | 'failed';
 type CompletePhase = 'idle' | 'completing' | 'failed';
 type UndoPhase = 'idle' | 'confirming' | 'undoing';
+type DeletePhase = 'idle' | 'confirming' | 'deleting';
 
 const errorText: Record<TaskTextError, string> = {
   required: texts.taskRequired,
@@ -31,9 +35,9 @@ const errorText: Record<TaskTextError, string> = {
 };
 
 /**
- * Una tarjeta de tarea: su texto, sus fechas, las acciones de iniciarla y completarla y la edición
- * del texto, cada una con su propio estado. Lo escrito en edición vive fuera (`edit`): está en
- * edición si y solo si `edit` no es `undefined`.
+ * Una tarjeta de tarea: su texto, sus fechas, las acciones de iniciarla, completarla y eliminarla y
+ * la edición del texto, cada una con su propio estado. Lo escrito en edición vive fuera (`edit`):
+ * está en edición si y solo si `edit` no es `undefined`.
  */
 export function TaskItem({
   task,
@@ -44,12 +48,16 @@ export function TaskItem({
   onStarted,
   onUnstarted,
   onCompleted,
+  onDeleteStart,
+  onDeleted,
   onSessionLost,
 }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [completePhase, setCompletePhase] = useState<CompletePhase>('idle');
   const [undoPhase, setUndoPhase] = useState<UndoPhase>('idle');
   const [undoFailed, setUndoFailed] = useState(false);
+  const [deletePhase, setDeletePhase] = useState<DeletePhase>('idle');
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [error, setError] = useState<TaskTextError | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -58,9 +66,11 @@ export function TaskItem({
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const undoButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const starting = useRef(false);
   const completing = useRef(false);
   const undoing = useRef(false);
+  const deleting = useRef(false);
   const submitting = useRef(false);
   const active = useRef(true);
 
@@ -143,6 +153,50 @@ export function TaskItem({
       onSessionLost();
     } else {
       setUndoFailed(true);
+    }
+  }
+
+  function cancelDelete() {
+    flushSync(() => setDeletePhase('idle'));
+    deleteButtonRef.current?.focus();
+  }
+
+  async function confirmDelete() {
+    if (deleting.current) {
+      return;
+    }
+
+    deleting.current = true;
+    flushSync(() => {
+      setDeleteFailed(false);
+      setDeletePhase('deleting');
+    });
+    onDeleteStart();
+
+    const result = await deleteTask(task.id);
+    deleting.current = false;
+
+    if (!active.current) {
+      return;
+    }
+
+    if (result.kind === 'deleted') {
+      flushSync(() => {
+        onDeleted(result.task);
+        setDeletePhase('idle');
+      });
+      return;
+    }
+
+    flushSync(() => {
+      setDeletePhase('idle');
+      setDeleteFailed(result.kind === 'failed');
+    });
+
+    if (result.kind === 'unauthorized') {
+      onSessionLost();
+    } else {
+      deleteButtonRef.current?.focus();
     }
   }
 
@@ -316,63 +370,66 @@ export function TaskItem({
         )}
       </div>
 
-      {(canStart || canUndoStart || canComplete || canEdit) && (
-        <div className="task-actions">
-          {canStart && (
-            <button
-              type="button"
-              className="secondary-button"
-              ref={startButtonRef}
-              aria-label={
-                isStarting ? texts.startingTaskLabel(task.text) : texts.startTaskLabel(task.text)
-              }
-              aria-disabled={isStarting ? 'true' : undefined}
-              onClick={() => void start()}
-            >
-              {isStarting ? texts.startingTask : texts.startTask}
-            </button>
-          )}
-          {canUndoStart && (
-            <button
-              type="button"
-              className="secondary-button"
-              ref={undoButtonRef}
-              aria-label={
-                isUndoing ? texts.undoingStartLabel(task.text) : texts.undoStartLabel(task.text)
-              }
-              aria-disabled={isUndoing ? 'true' : undefined}
-              onClick={openUndoDialog}
-            >
-              {isUndoing ? texts.undoingStart : texts.undoStart}
-            </button>
-          )}
-          {canComplete && (
-            <button
-              type="button"
-              className="secondary-button"
-              aria-label={
-                isCompleting
-                  ? texts.completingTaskLabel(task.text)
-                  : texts.completeTaskLabel(task.text)
-              }
-              aria-disabled={isCompleting ? 'true' : undefined}
-              onClick={() => void complete()}
-            >
-              {isCompleting ? texts.completingTask : texts.completeTask}
-            </button>
-          )}
-          {canEdit && (
-            <button
-              type="button"
-              className="secondary-button"
-              ref={editButtonRef}
-              onClick={openEdit}
-            >
-              {texts.editTask}
-            </button>
-          )}
-        </div>
-      )}
+      <div className="task-actions">
+        {canStart && (
+          <button
+            type="button"
+            className="secondary-button"
+            ref={startButtonRef}
+            aria-label={
+              isStarting ? texts.startingTaskLabel(task.text) : texts.startTaskLabel(task.text)
+            }
+            aria-disabled={isStarting ? 'true' : undefined}
+            onClick={() => void start()}
+          >
+            {isStarting ? texts.startingTask : texts.startTask}
+          </button>
+        )}
+        {canUndoStart && (
+          <button
+            type="button"
+            className="secondary-button"
+            ref={undoButtonRef}
+            aria-label={
+              isUndoing ? texts.undoingStartLabel(task.text) : texts.undoStartLabel(task.text)
+            }
+            aria-disabled={isUndoing ? 'true' : undefined}
+            onClick={openUndoDialog}
+          >
+            {isUndoing ? texts.undoingStart : texts.undoStart}
+          </button>
+        )}
+        {canComplete && (
+          <button
+            type="button"
+            className="secondary-button"
+            aria-label={
+              isCompleting
+                ? texts.completingTaskLabel(task.text)
+                : texts.completeTaskLabel(task.text)
+            }
+            aria-disabled={isCompleting ? 'true' : undefined}
+            onClick={() => void complete()}
+          >
+            {isCompleting ? texts.completingTask : texts.completeTask}
+          </button>
+        )}
+        {canEdit && (
+          <button type="button" className="secondary-button" ref={editButtonRef} onClick={openEdit}>
+            {texts.editTask}
+          </button>
+        )}
+        <button
+          type="button"
+          className="secondary-button"
+          id={`task-${task.id}-delete`}
+          ref={deleteButtonRef}
+          aria-label={texts.deleteTaskLabel(task.text)}
+          onClick={() => setDeletePhase('confirming')}
+        >
+          {texts.deleteTask}
+        </button>
+      </div>
 
       {phase === 'failed' && (
         <p role="alert" className="task-alert">
@@ -397,6 +454,26 @@ export function TaskItem({
           busy={false}
           onConfirm={() => void undoStart()}
           onCancel={cancelUndo}
+        />
+      )}
+
+      {deleteFailed && (
+        <p role="alert" className="task-alert">
+          {texts.deleteTaskFailed}
+        </p>
+      )}
+
+      {deletePhase !== 'idle' && (
+        <ConfirmDialog
+          titleId={`task-${task.id}-delete-title`}
+          title={texts.deleteTaskTitle}
+          text={texts.deleteTaskWarning}
+          cancelText={texts.deleteTaskCancel}
+          confirmText={texts.deleteTask}
+          busyText={texts.deletingTask}
+          busy={deletePhase === 'deleting'}
+          onConfirm={() => void confirmDelete()}
+          onCancel={cancelDelete}
         />
       )}
 

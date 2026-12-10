@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { completeTask, type CompleteTaskResult } from './api/completeTask';
+import { deleteTask, type DeleteTaskResult } from './api/deleteTask';
 import { startTask, type StartTaskResult } from './api/startTask';
 import type { Task } from './api/task';
 import { unstartTask, type UnstartTaskResult } from './api/unstartTask';
@@ -13,11 +14,13 @@ import { stubDialog } from './test/dialog';
 import { apiTask, COMPLETE_DATE, START_DATE } from './test/responses';
 
 vi.mock('./api/completeTask', () => ({ completeTask: vi.fn() }));
+vi.mock('./api/deleteTask', () => ({ deleteTask: vi.fn() }));
 vi.mock('./api/startTask', () => ({ startTask: vi.fn() }));
 vi.mock('./api/unstartTask', () => ({ unstartTask: vi.fn() }));
 vi.mock('./api/updateTask', () => ({ updateTask: vi.fn() }));
 
 const completeTaskMock = vi.mocked(completeTask);
+const deleteTaskMock = vi.mocked(deleteTask);
 const startTaskMock = vi.mocked(startTask);
 const unstartTaskMock = vi.mocked(unstartTask);
 const updateTaskMock = vi.mocked(updateTask);
@@ -79,6 +82,8 @@ type HostProps = {
   onSaveStart?: () => void;
   onSaved?: (task: Task) => void;
   onCompleted?: (task: Task) => void;
+  onDeleteStart?: () => void;
+  onDeleted?: (task: Task) => void;
 };
 
 function Host({
@@ -88,6 +93,8 @@ function Host({
   onSaveStart,
   onSaved,
   onCompleted,
+  onDeleteStart,
+  onDeleted,
 }: HostProps) {
   const [task, setTask] = useState(initial);
   const [edit, setEdit] = useState<string | undefined>(initialEdit);
@@ -109,6 +116,8 @@ function Host({
           onCompleted?.(completed);
           setTask(completed);
         }}
+        onDeleteStart={onDeleteStart ?? (() => undefined)}
+        onDeleted={onDeleted ?? (() => undefined)}
         onSessionLost={onSessionLost}
       />
     </ul>
@@ -120,6 +129,8 @@ function renderItem(initial: Task = apiTask(1, 'comprar pan'), initialEdit?: str
   const onSaveStart = vi.fn();
   const onSaved = vi.fn();
   const onCompleted = vi.fn();
+  const onDeleteStart = vi.fn();
+  const onDeleted = vi.fn();
   const view = render(
     <Host
       initial={initial}
@@ -128,10 +139,20 @@ function renderItem(initial: Task = apiTask(1, 'comprar pan'), initialEdit?: str
       onSaveStart={onSaveStart}
       onSaved={onSaved}
       onCompleted={onCompleted}
+      onDeleteStart={onDeleteStart}
+      onDeleted={onDeleted}
     />,
   );
 
-  return { onSessionLost, onSaveStart, onSaved, onCompleted, ...view };
+  return {
+    onSessionLost,
+    onSaveStart,
+    onSaved,
+    onCompleted,
+    onDeleteStart,
+    onDeleted,
+    ...view,
+  };
 }
 
 const button = (text = 'comprar pan') => screen.getByRole('button', { name: `Iniciar: ${text}` });
@@ -297,6 +318,8 @@ describe('TaskItem', () => {
           onStarted={onStarted}
           onUnstarted={vi.fn()}
           onCompleted={vi.fn()}
+          onDeleteStart={vi.fn()}
+          onDeleted={vi.fn()}
           onSessionLost={onSessionLost}
         />
       </ul>,
@@ -354,6 +377,7 @@ describe('TaskItem: completar', () => {
       texts.startTask,
       texts.completeTask,
       texts.editTask,
+      texts.deleteTask,
     ]);
     expect(completedLine()).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -523,6 +547,8 @@ describe('TaskItem: completar', () => {
           onStarted={vi.fn()}
           onUnstarted={vi.fn()}
           onCompleted={onCompleted}
+          onDeleteStart={vi.fn()}
+          onDeleted={vi.fn()}
           onSessionLost={onSessionLost}
         />
       </ul>,
@@ -578,11 +604,14 @@ describe('TaskItem: completar', () => {
     expect(screen.queryByRole('button', { name: /^Completar/ })).not.toBeInTheDocument();
   });
 
-  it('una completada iniciada en edición no muestra ningún botón de acción', () => {
+  it('una completada iniciada en edición solo muestra «Eliminar» entre las acciones', () => {
     renderItem(apiTask(1, 'comprar pan', undefined, START_DATE, COMPLETE_DATE), 'comprar pan');
 
-    expect(screen.getByRole('button', { name: texts.saveTask })).toBeInTheDocument();
-    expect(document.querySelector('.task-actions')).toBeNull();
+    expect(screen.getAllByRole('button').map((item) => item.textContent)).toEqual([
+      texts.saveTask,
+      texts.cancelEdit,
+      texts.deleteTask,
+    ]);
   });
 });
 
@@ -843,6 +872,8 @@ describe('TaskItem: editar el texto', () => {
           onStarted={vi.fn()}
           onUnstarted={vi.fn()}
           onCompleted={vi.fn()}
+          onDeleteStart={vi.fn()}
+          onDeleted={vi.fn()}
           onSessionLost={onSessionLost}
         />
       </ul>,
@@ -968,7 +999,7 @@ describe('TaskItem: editar el texto', () => {
     await user.click(editButton());
     expect(startedLine()).toHaveTextContent(texts.taskStarted(START_DATE));
     expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
-    expect(document.querySelector('.task-actions')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Completar/ })).not.toBeInTheDocument();
     await user.clear(textField());
     await user.type(textField(), 'nuevo');
 
@@ -1017,6 +1048,7 @@ describe('TaskItem: deshacer el inicio', () => {
       'Deshacer inicio',
       'Completar',
       'Editar',
+      'Eliminar',
     ]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -1220,6 +1252,226 @@ describe('TaskItem: deshacer el inicio', () => {
     finish({ kind: 'unauthorized' });
     await Promise.resolve();
 
+    expect(onSessionLost).not.toHaveBeenCalled();
+  });
+});
+
+/** Una petición de eliminar que el test termina cuando quiere. */
+function pendingDelete() {
+  let finish: (result: DeleteTaskResult) => void = () => undefined;
+  deleteTaskMock.mockReturnValueOnce(
+    new Promise<DeleteTaskResult>((resolve) => {
+      finish = resolve;
+    }),
+  );
+
+  return (result: DeleteTaskResult) => finish(result);
+}
+
+const deletedResult = (id: number, text: string): DeleteTaskResult => ({
+  kind: 'deleted',
+  task: apiTask(id, text, undefined, null, null, '2026-12-10T09:30:00.000Z'),
+});
+
+const deleteButton = (text = 'comprar pan') =>
+  screen.getByRole('button', { name: `Eliminar: ${text}` });
+const deleteDialog = () => screen.getByRole('dialog', { name: '¿Eliminar la tarea?' });
+const confirmDelete = () => within(deleteDialog()).getByRole('button', { name: /^Elimin/ });
+const cancelDelete = () => within(deleteDialog()).getByRole('button', { name: 'Cancelar' });
+
+describe('TaskItem: eliminar', () => {
+  it.each([
+    ['pendiente', apiTask(1, 'comprar pan')],
+    ['iniciada', apiTask(1, 'comprar pan', undefined, START_DATE)],
+    ['completada', apiTask(1, 'comprar pan', undefined, START_DATE, COMPLETE_DATE)],
+  ])('una tarea %s muestra «Eliminar» como último botón, sin aria-disabled', (_name, task) => {
+    renderItem(task);
+
+    expect(deleteButton()).toHaveTextContent(texts.deleteTask);
+    expect(deleteButton()).toHaveAttribute('type', 'button');
+    expect(deleteButton()).toHaveAttribute('id', 'task-1-delete');
+    expect(deleteButton()).toHaveClass('secondary-button');
+    expect(deleteButton()).not.toHaveAttribute('aria-disabled');
+    expect(screen.getAllByRole('button').at(-1)).toBe(deleteButton());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('en edición también muestra «Eliminar»', () => {
+    renderItem(apiTask(1, 'comprar pan'), 'comprar pan');
+
+    expect(deleteButton()).toBeInTheDocument();
+  });
+
+  it('pulsarlo abre el diálogo con su nombre y su texto, con el foco en «Cancelar» y sin pedir nada', async () => {
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(deleteButton());
+
+    expect(deleteDialog()).toHaveTextContent('La tarea irá a la papelera.');
+    expect(
+      within(deleteDialog())
+        .getAllByRole('button')
+        .map((item) => item.textContent),
+    ).toEqual(['Cancelar', 'Eliminar']);
+    expect(cancelDelete()).toHaveFocus();
+    expect(deleteTaskMock).not.toHaveBeenCalled();
+  });
+
+  it('«Cancelar» cierra el diálogo sin pedir nada y devuelve el foco a «Eliminar»', async () => {
+    const user = userEvent.setup();
+    const { onDeleteStart, onDeleted } = renderItem();
+
+    await user.click(deleteButton());
+    await user.click(cancelDelete());
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(deleteButton()).toHaveFocus();
+    expect(deleteTaskMock).not.toHaveBeenCalled();
+    expect(onDeleteStart).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('Escape cierra el diálogo igual que «Cancelar»', async () => {
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(deleteButton());
+    fireEvent(deleteDialog(), new Event('cancel', { cancelable: true }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(deleteButton()).toHaveFocus();
+    expect(deleteTaskMock).not.toHaveBeenCalled();
+  });
+
+  it('confirmar pide eliminar la tarea por su id y avisa con onDeleteStart', async () => {
+    pendingDelete();
+    const user = userEvent.setup();
+    const { onDeleteStart } = renderItem(apiTask(5, 'comprar pan'));
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+
+    expect(deleteTaskMock).toHaveBeenCalledExactlyOnceWith(5);
+    expect(onDeleteStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('mientras intenta el diálogo sigue abierto con «Eliminando…», aria-disabled, el foco en el botón y sin aviso', async () => {
+    pendingDelete();
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+
+    const pending = within(deleteDialog()).getByRole('button', { name: 'Eliminando…' });
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    expect(cancelDelete()).toHaveAttribute('aria-disabled', 'true');
+    expect(pending).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('mientras intenta, otro clic, «Cancelar» y Escape no cambian nada ni piden más', async () => {
+    pendingDelete();
+    const user = userEvent.setup();
+    renderItem();
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+    await user.click(confirmDelete());
+    fireEvent(deleteDialog(), new Event('cancel', { cancelable: true }));
+
+    expect(within(deleteDialog()).getByRole('button', { name: 'Eliminando…' })).toHaveFocus();
+
+    await user.click(cancelDelete());
+
+    expect(deleteDialog()).toBeInTheDocument();
+    expect(deleteTaskMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('al eliminarse llama a onDeleted con la tarea de la respuesta', async () => {
+    deleteTaskMock.mockResolvedValueOnce(deletedResult(1, 'comprar pan'));
+    const user = userEvent.setup();
+    const { onDeleted } = renderItem();
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(onDeleted).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, deletedAt: '2026-12-10T09:30:00.000Z' }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('tras un fallo cierra el diálogo, avisa dentro de la tarea y el foco vuelve a «Eliminar»', async () => {
+    deleteTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    const { onDeleted } = renderItem();
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(texts.deleteTaskFailed);
+    expect(alert).toHaveClass('task-alert');
+    expect(screen.getByRole('listitem')).toContainElement(alert);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(deleteButton()).toHaveFocus();
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('tras un fallo, abrir el diálogo conserva el aviso y confirmar de nuevo lo quita', async () => {
+    deleteTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    const { onDeleteStart } = renderItem();
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+    await screen.findByRole('alert');
+
+    await user.click(deleteButton());
+    expect(screen.getByRole('alert')).toHaveTextContent(texts.deleteTaskFailed);
+
+    const finish = pendingDelete();
+    await user.click(confirmDelete());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(deleteTaskMock).toHaveBeenCalledTimes(2);
+    expect(onDeleteStart).toHaveBeenCalledTimes(2);
+
+    finish(deletedResult(1, 'comprar pan'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('un 401 avisa de la sesión perdida, cierra el diálogo, sin aviso de fallo y conserva lo escrito en edición', async () => {
+    deleteTaskMock.mockResolvedValueOnce({ kind: 'unauthorized' });
+    const user = userEvent.setup();
+    const { onSessionLost, onDeleted } = renderItem(apiTask(1, 'comprar pan'), 'texto a medias');
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+
+    await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('texto a medias');
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('si la tarea desaparece mientras intenta, el resultado no cambia nada', async () => {
+    const finish = pendingDelete();
+    const user = userEvent.setup();
+    const { onSessionLost, onDeleted, unmount } = renderItem();
+
+    await user.click(deleteButton());
+    await user.click(confirmDelete());
+    unmount();
+    finish(deletedResult(1, 'comprar pan'));
+    await Promise.resolve();
+
+    expect(onDeleted).not.toHaveBeenCalled();
     expect(onSessionLost).not.toHaveBeenCalled();
   });
 });
