@@ -4,6 +4,7 @@ import { isTask } from './task';
 const VALID_DATE = '2026-12-08T19:44:05.123Z';
 const STARTED_DATE = '2026-12-09T14:57:10.456Z';
 const COMPLETED_DATE = '2026-12-09T16:15:02.789Z';
+const DELETED_DATE = '2026-12-10T09:30:00.000Z';
 
 const dates: unknown[] = [
   VALID_DATE,
@@ -29,7 +30,14 @@ const isReadable = (value: unknown) =>
 describe('isTask', () => {
   it('una tarea con id entero, texto, fecha ISO y startedAt nulo es válida', () => {
     expect(
-      isTask({ id: 1, text: 'a', createdAt: VALID_DATE, startedAt: null, completedAt: null }),
+      isTask({
+        id: 1,
+        text: 'a',
+        createdAt: VALID_DATE,
+        startedAt: null,
+        completedAt: null,
+        deletedAt: null,
+      }),
     ).toBe(true);
   });
 
@@ -41,6 +49,7 @@ describe('isTask', () => {
         createdAt: VALID_DATE,
         startedAt: STARTED_DATE,
         completedAt: null,
+        deletedAt: null,
       }),
     ).toBe(true);
   });
@@ -53,7 +62,9 @@ describe('isTask', () => {
     ['una palabra', 'ayer'],
     ['un mes y un día imposibles', '2026-13-40T00:00:00.000Z'],
   ])('con la fecha %s no es válida', (_name, createdAt) => {
-    expect(isTask({ id: 1, text: 'a', createdAt, startedAt: null, completedAt: null })).toBe(false);
+    expect(
+      isTask({ id: 1, text: 'a', createdAt, startedAt: null, completedAt: null, deletedAt: null }),
+    ).toBe(false);
   });
 
   it.each([
@@ -62,9 +73,16 @@ describe('isTask', () => {
     ['vacía', ''],
     ['una palabra', 'ayer'],
   ])('con el startedAt %s no es válida', (_name, startedAt) => {
-    expect(isTask({ id: 1, text: 'a', createdAt: VALID_DATE, startedAt, completedAt: null })).toBe(
-      false,
-    );
+    expect(
+      isTask({
+        id: 1,
+        text: 'a',
+        createdAt: VALID_DATE,
+        startedAt,
+        completedAt: null,
+        deletedAt: null,
+      }),
+    ).toBe(false);
   });
 
   it('una tarea con completedAt ISO es válida', () => {
@@ -75,6 +93,7 @@ describe('isTask', () => {
         createdAt: VALID_DATE,
         startedAt: STARTED_DATE,
         completedAt: COMPLETED_DATE,
+        deletedAt: null,
       }),
     ).toBe(true);
   });
@@ -85,9 +104,63 @@ describe('isTask', () => {
     ['vacía', ''],
     ['una palabra', 'ayer'],
   ])('con el completedAt %s no es válida', (_name, completedAt) => {
-    expect(isTask({ id: 1, text: 'a', createdAt: VALID_DATE, startedAt: null, completedAt })).toBe(
-      false,
-    );
+    expect(
+      isTask({
+        id: 1,
+        text: 'a',
+        createdAt: VALID_DATE,
+        startedAt: null,
+        completedAt,
+        deletedAt: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('una tarea con deletedAt ISO es válida', () => {
+    expect(
+      isTask({
+        id: 1,
+        text: 'a',
+        createdAt: VALID_DATE,
+        startedAt: null,
+        completedAt: null,
+        deletedAt: DELETED_DATE,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['ausente', undefined],
+    ['un número', 1765223045123],
+    ['vacía', ''],
+    ['una palabra', 'ayer'],
+  ])('con el deletedAt %s no es válida', (_name, deletedAt) => {
+    expect(
+      isTask({
+        id: 1,
+        text: 'a',
+        createdAt: VALID_DATE,
+        startedAt: null,
+        completedAt: null,
+        deletedAt,
+      }),
+    ).toBe(false);
+  });
+
+  it('propiedad: con id y texto válidos, deletedAt vale si y solo si es nulo o se lee como fecha', () => {
+    for (const deletedAt of dates) {
+      expect(
+        isTask({
+          id: 1,
+          text: 'a',
+          createdAt: VALID_DATE,
+          startedAt: null,
+          completedAt: null,
+          deletedAt,
+        }),
+        String(deletedAt),
+      ).toBe(deletedAt === null || isReadable(deletedAt));
+    }
   });
 
   it('propiedad: con id y texto válidos, vale si y solo si createdAt se lee como fecha y startedAt y completedAt son nulos o se leen como fecha', () => {
@@ -100,7 +173,7 @@ describe('isTask', () => {
             (completedAt === null || isReadable(completedAt));
 
           expect(
-            isTask({ id: 1, text: 'a', createdAt, startedAt, completedAt }),
+            isTask({ id: 1, text: 'a', createdAt, startedAt, completedAt, deletedAt: null }),
             `${String(createdAt)} / ${String(startedAt)} / ${String(completedAt)}`,
           ).toBe(valid);
         }
@@ -109,14 +182,31 @@ describe('isTask', () => {
   });
 
   it.each([
-    ['sin id', { text: 'a', createdAt: VALID_DATE, startedAt: null, completedAt: null }],
+    [
+      'sin id',
+      { text: 'a', createdAt: VALID_DATE, startedAt: null, completedAt: null, deletedAt: null },
+    ],
     [
       'un id que no es entero',
-      { id: 1.5, text: 'a', createdAt: VALID_DATE, startedAt: null, completedAt: null },
+      {
+        id: 1.5,
+        text: 'a',
+        createdAt: VALID_DATE,
+        startedAt: null,
+        completedAt: null,
+        deletedAt: null,
+      },
     ],
     [
       'un texto que no es cadena',
-      { id: 1, text: 1, createdAt: VALID_DATE, startedAt: null, completedAt: null },
+      {
+        id: 1,
+        text: 1,
+        createdAt: VALID_DATE,
+        startedAt: null,
+        completedAt: null,
+        deletedAt: null,
+      },
     ],
     ['null', null],
     ['una cadena', 'tarea'],

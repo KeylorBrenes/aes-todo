@@ -30,11 +30,18 @@ function byCompletion(first: Task, second: Task): number {
   return difference !== 0 ? difference : second.id - first.id;
 }
 
+/** La tarea que sigue a la de `id` en su sección, o la anterior si era la última; `null` si no. */
+function neighbourOf(section: Task[], id: number): Task | null {
+  const index = section.findIndex((task) => task.id === id);
+
+  return section[index + 1] ?? section[index - 1] ?? null;
+}
+
 export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSessionLost }: Props) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
-  const [saved, setSaved] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const retrying = useRef(false);
   const sessionLost = useRef(onSessionLost);
@@ -103,11 +110,25 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
 
   function showSaved(task: Task) {
     replaceTask(task);
-    setSaved(true);
+    setAnnouncement(texts.taskSaved);
   }
 
   const pending = tasks.filter((task) => task.completedAt === null);
   const completed = tasks.filter((task) => task.completedAt !== null).sort(byCompletion);
+
+  function showDeleted(deleted: Task) {
+    const section = completed.some((task) => task.id === deleted.id) ? completed : pending;
+    const neighbour = neighbourOf(section, deleted.id);
+
+    flushSync(() => {
+      setTasks((current) => current.filter((task) => task.id !== deleted.id));
+      onEditChange(deleted.id, null);
+      setAnnouncement(texts.taskDeleted);
+    });
+    const neighbourButton =
+      neighbour === null ? null : document.getElementById(`task-${neighbour.id}-delete`);
+    (neighbourButton ?? document.getElementById('new-task'))?.focus();
+  }
 
   function renderTask(task: Task) {
     return (
@@ -116,11 +137,13 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
         task={task}
         edit={edits.get(task.id)}
         onEditChange={(text) => onEditChange(task.id, text)}
-        onSaveStart={() => setSaved(false)}
+        onSaveStart={() => setAnnouncement('')}
         onSaved={showSaved}
         onStarted={replaceTask}
         onUnstarted={replaceTask}
         onCompleted={showCompleted}
+        onDeleteStart={() => setAnnouncement('')}
+        onDeleted={showDeleted}
         onSessionLost={onSessionLost}
       />
     );
@@ -174,7 +197,7 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
       )}
 
       <p aria-live="polite" className="visually-hidden">
-        {saved ? texts.taskSaved : ''}
+        {announcement}
       </p>
     </section>
   );

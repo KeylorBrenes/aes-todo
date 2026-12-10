@@ -4,6 +4,7 @@ export type Task = {
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
+  deletedAt: string | null;
 };
 
 function isReadableDate(value: unknown): value is string {
@@ -12,14 +13,17 @@ function isReadableDate(value: unknown): value is string {
 
 /**
  * La forma de una tarea en la API: `id` entero, `text` cadena, `createdAt` una cadena que se lee
- * como fecha, y `startedAt` y `completedAt` `null` o una cadena que se lee como fecha.
+ * como fecha, y `startedAt`, `completedAt` y `deletedAt` `null` o una cadena que se lee como fecha.
  */
 export function isTask(value: unknown): value is Task {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
 
-  const { id, text, createdAt, startedAt, completedAt } = value as Record<string, unknown>;
+  const { id, text, createdAt, startedAt, completedAt, deletedAt } = value as Record<
+    string,
+    unknown
+  >;
 
   return (
     typeof id === 'number' &&
@@ -27,6 +31,7 @@ export function isTask(value: unknown): value is Task {
     typeof text === 'string' &&
     isReadableDate(createdAt) &&
     (startedAt === null || isReadableDate(startedAt)) &&
-    (completedAt === null || isReadableDate(completedAt))
+    (completedAt === null || isReadableDate(completedAt)) &&
+    (deletedAt === null || isReadableDate(deletedAt))
   );
 }

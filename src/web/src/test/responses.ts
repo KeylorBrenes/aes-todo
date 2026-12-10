@@ -33,8 +33,9 @@ export function apiTask(
   createdAt = TASK_DATE,
   startedAt: string | null = null,
   completedAt: string | null = null,
+  deletedAt: string | null = null,
 ) {
-  return { id, text, createdAt, startedAt, completedAt };
+  return { id, text, createdAt, startedAt, completedAt, deletedAt };
 }
 
 export const START_DATE = '2026-12-09T14:57:10.456Z';
@@ -83,6 +84,21 @@ export const serverError: ResponseHandler = () =>
 
 export const unauthorized: ResponseHandler = () =>
   Promise.resolve(jsonResponse({ error: { code: 'unauthorized' } }, 401));
+
+export const DELETE_DATE = '2026-12-10T09:30:00.000Z';
+
+/** La respuesta 200 de eliminar una tarea: la tarea con su hora de eliminación. */
+export function deletedTask(
+  id: number,
+  text: string,
+  startedAt: string | null = null,
+  completedAt: string | null = null,
+): ResponseHandler {
+  return () =>
+    Promise.resolve(
+      jsonResponse(apiTask(id, text, TASK_DATE, startedAt, completedAt, DELETE_DATE)),
+    );
+}
 
 /** La respuesta 200 de deshacer el inicio de una tarea: la tarea sin hora de inicio. */
 export function unstartedTask(id: number, text: string): ResponseHandler {
