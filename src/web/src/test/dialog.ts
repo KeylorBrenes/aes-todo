@@ -1,31 +1,26 @@
-type DialogMethods = Pick<HTMLDialogElement, 'showModal' | 'close'>;
+type DialogMethods = Partial<Pick<HTMLDialogElement, 'showModal' | 'close'>>;
 
 /**
  * jsdom no implementa `showModal` ni `close` de `<dialog>`: los define en el prototipo si faltan
  * (`showModal` pone `open`; `close` lo quita y emite `close`) y devuelve la función que los quita.
  */
 export function stubDialog(): () => void {
-  const prototype = HTMLDialogElement.prototype as Partial<DialogMethods>;
-  const added: Array<keyof DialogMethods> = [];
+  const prototype: DialogMethods = HTMLDialogElement.prototype;
+  const original: DialogMethods = {
+    showModal: prototype.showModal,
+    close: prototype.close,
+  };
 
-  if (prototype.showModal === undefined) {
-    prototype.showModal = function showModal(this: HTMLDialogElement) {
-      this.setAttribute('open', '');
-    };
-    added.push('showModal');
-  }
-
-  if (prototype.close === undefined) {
-    prototype.close = function close(this: HTMLDialogElement) {
-      this.removeAttribute('open');
-      this.dispatchEvent(new Event('close'));
-    };
-    added.push('close');
-  }
+  prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  prototype.close ??= function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
 
   return () => {
-    for (const name of added) {
-      delete prototype[name];
-    }
+    prototype.showModal = original.showModal;
+    prototype.close = original.close;
   };
 }
