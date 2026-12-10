@@ -2,7 +2,6 @@ use std::error::Error;
 
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
 
 mod common;
 use common::{
@@ -33,12 +32,6 @@ async fn act(app: &TestApp, cookie: &str, action: &str, id: &str) -> Result<Valu
     reply.json()
 }
 
-async fn task_rows(pool: &SqlitePool) -> Result<i64, Box<dyn Error>> {
-    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM task")
-        .fetch_one(pool)
-        .await?)
-}
-
 #[tokio::test]
 async fn deleting_returns_the_task_with_its_deleted_at_and_keeps_the_row()
 -> Result<(), Box<dyn Error>> {
@@ -54,7 +47,10 @@ async fn deleting_returns_the_task_with_its_deleted_at_and_keeps_the_row()
     assert_eq!(body["startedAt"], Value::Null);
     assert_eq!(body["completedAt"], Value::Null);
     assert_eq!(body.as_object().ok_or("no es un objeto")?.len(), 6);
-    assert_eq!(task_rows(&app.pool).await?, 1);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM task")
+        .fetch_one(&app.pool)
+        .await?;
+    assert_eq!(rows, 1);
     assert_eq!(
         stored_dates(&app.pool, 1).await?.2.as_deref(),
         Some(deleted_at)
@@ -130,7 +126,7 @@ async fn restoring_a_task_that_is_not_deleted_changes_nothing() -> Result<(), Bo
 }
 
 #[tokio::test]
-async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
+async fn delete_and_restore_answer_404_for_an_id_that_does_not_exist_or_has_a_bad_shape()
 -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
@@ -158,8 +154,8 @@ async fn an_id_that_does_not_exist_or_is_not_a_positive_integer_returns_404()
 }
 
 #[tokio::test]
-async fn without_a_valid_session_it_returns_401_and_changes_nothing() -> Result<(), Box<dyn Error>>
-{
+async fn delete_and_restore_without_a_valid_session_return_401_and_change_nothing()
+-> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     send(
@@ -211,7 +207,7 @@ async fn other_methods_return_405_and_a_body_sent_by_the_client_is_ignored()
 }
 
 #[tokio::test]
-async fn with_the_pool_closed_it_returns_503() -> Result<(), Box<dyn Error>> {
+async fn delete_and_restore_with_the_pool_closed_return_503() -> Result<(), Box<dyn Error>> {
     let (app, cookie) = start_with_account(LOCKOUT_SECONDS).await?;
     add_task(&app, &cookie, "pendiente").await?;
     app.pool.close().await;
