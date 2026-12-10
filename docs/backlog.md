@@ -44,7 +44,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | US-024 | Historia | Acceder | Como dueño de la app, quiero recuperar mi contraseña por correo, para volver a entrar si la olvido | US-002, SP-001 | 5 | P3 | REL-003 | — | Draft |
 | US-025 | Historia | Acceder | Como dueño de la app, quiero ver bajar cada segundo el tiempo que falta para volver a intentar, para saber exactamente cuándo puedo entrar | US-002 | 1 | P1 | REL-001 | — | Accepted |
 | US-026 | Historia | Acceder | Como dueño de la app, quiero seguir dentro aunque cierre el navegador por completo, para no escribir mi contraseña cada vez | US-003 | 1 | P2 | REL-002 | — | Accepted |
-| US-027 | Historia | Medir el tiempo | Como dueño de la app, quiero deshacer el inicio de una tarea, para corregir si la inicié por error | US-008 | 2 | P1 | REL-001 | — | Draft |
+| US-027 | Historia | Medir el tiempo | Como dueño de la app, quiero deshacer el inicio de una tarea, para corregir si la inicié por error | US-008, US-009 | 2 | P1 | REL-001 | — | Ready |
 | US-028 | Historia | Medir el tiempo | Como dueño de la app, quiero ver correr el tiempo de las tareas que tengo en curso, para saber cuánto llevo sin esperar a completarlas | US-009 | 3 | P2 | REL-002 | — | Draft |
 | SP-001 | Spike | Operar | Para publicar la app, necesitamos decidir dónde corre (plataforma, costo, disco persistente, HTTPS) | EN-001 | 2 | P3 | REL-003 | — | Draft |
 | EN-002 | Enabler | Operar | Para que los datos no se pierdan aunque falle el servidor, necesitamos un respaldo diario automático de la base de datos que se pueda restaurar | SP-001 | 3 | P3 | REL-003 | — | Draft |

@@ -18,7 +18,7 @@ La comprobación de «completada» y el borrado van en **una sola sentencia** (c
 ### Pantalla
 | Elemento | Definición |
 |---|---|
-| Botón «Deshacer inicio» | En cada tarea con `startedAt` y sin `completedAt`, en `.task-actions`, en el lugar de «Iniciar» (antes de «Completar» y «Editar», D-07): `button` `type="button"` `secondary-button`, texto «Deshacer inicio», `aria-label` «Deshacer inicio: <texto>». Mientras se intenta, «Deshaciendo…» (`aria-label` «Deshaciendo…: <texto>»), `aria-disabled="true"`; un segundo clic no hace nada. Se oculta mientras la tarea está en edición, como «Iniciar» |
+| Botón «Deshacer inicio» | En cada tarea con `startedAt` y sin `completedAt`, en `.task-actions`, en el lugar de «Iniciar» (antes de «Completar» y «Editar», D-07): `button` `type="button"` `secondary-button`, texto «Deshacer inicio», `aria-label` «Deshacer inicio: <texto>». Mientras se intenta, «Deshaciendo…» (`aria-label` «Deshaciendo…: <texto>»), `aria-disabled="true"`; un segundo clic no hace nada. Se oculta mientras la tarea está en edición, como «Completar» |
 | Diálogo de confirmación | `<dialog>` nativo abierto con `showModal()` (modal: Escape lo cierra y el resto de la página queda inerte), `aria-labelledby` a su título. Título (`h2`): «¿Deshacer el inicio?»; texto: «Se perderá la hora de inicio.»; botones, en este orden: «Cancelar» (`secondary-button`) y «Deshacer inicio» (`action-button`; no `--danger`, que `DESIGN.md` reserva a la papelera). Al abrir, el foco en «Cancelar» (D-08). «Cancelar» o Escape: se cierra sin petición, el foco vuelve al botón «Deshacer inicio» de la tarea. «Deshacer inicio»: se cierra y empieza el intento. Un solo diálogo a la vez. Accesible por nombre: `getByRole('dialog', { name: '¿Deshacer el inicio?' })` |
 | Tarea tras deshacer | Sin la línea «Iniciada el …» ni «Deshacer inicio»; vuelve «Iniciar». La tarjeta no cambia de lista ni de lugar |
 | Fallo | Tras el tercer intento fallido, o con un 409 u otra respuesta que no se reintenta, dentro del `listitem`: `<p role="alert" className="task-alert">` «No se pudo deshacer el inicio. Intentar de nuevo.»; la tarea sigue con su «Iniciada el …» y el botón vuelve a «Deshacer inicio». El aviso se quita al volver a pulsarlo |
@@ -46,7 +46,7 @@ Reintentos (D-05): los de `runTaskAction` (`src/web/src/api/taskAction.ts`): has
 | ID | Resultado | Criterios que pone en verde | Depende de (04 §5) | Presupuesto de producción | Superficie | Agente | Nivel de modelo |
 |---|---|---|---|---|---|---|---|
 | TASK-001 | El servidor deshace el inicio de una tarea sin completar y rechaza el de una completada | ninguno (pruebas del servidor de su nota) | none | 70 | `TASK-001.scope` | programmer | `claude:sonnet` (D-04) |
-| TASK-002 | El dueño deshace el inicio con «Deshacer inicio» y su confirmación; si falla, la app reintenta y avisa | Elemento completo (AC-01 a AC-10) | TASK-001 (contract) | 180 | `TASK-002.scope` | programmer | `claude:sonnet` (D-04) |
+| TASK-002 | El dueño deshace el inicio con «Deshacer inicio» y su confirmación; si falla, la app reintenta y avisa | Elemento completo (AC-01 a AC-10) | TASK-001 (contract) | 190 | `TASK-002.scope` | programmer | `claude:sonnet` (D-04) |
 
 **Criterios que verifican el harness:** ninguno.
 

@@ -1,0 +1,14 @@
+src/web/src/api/taskAction.ts
+src/web/src/api/unstartTask.ts
+src/web/src/api/unstartTask.test.ts
+src/web/src/UndoStartDialog.tsx
+src/web/src/UndoStartDialog.test.tsx
+src/web/src/TaskItem.tsx
+src/web/src/TaskItem.test.tsx
+src/web/src/TaskPanel.tsx
+src/web/src/TaskPanel.test.tsx
+src/web/src/i18n/es/tasks.ts
+src/web/src/styles.css
+src/web/src/styles/dialog.css
+src/web/src/test/dialog.ts
+src/web/src/test/responses.ts
