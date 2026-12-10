@@ -120,6 +120,37 @@ export function taskCompletedAt(dbPath: string, id: number): string | null {
 }
 
 /**
+ * La fila entera de una tarea tal como está guardada (`task`, con todas sus columnas), o `undefined` si
+ * ya no existe. Con ella una prueba comprueba que eliminar o recuperar una tarea no borra la fila ni toca
+ * ningún otro campo (US-007).
+ */
+export function taskRow(dbPath: string, id: number): Record<string, unknown> | undefined {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const row = db.prepare('SELECT * FROM task WHERE id = ?').get(id);
+    return row === undefined ? undefined : { ...row };
+  } finally {
+    db.close();
+  }
+}
+
+/** La hora de eliminación que tiene guardada una tarea (`task.deleted_at`), o `null` si no se eliminó. */
+export function taskDeletedAt(dbPath: string, id: number): string | null {
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const row = db.prepare('SELECT deleted_at FROM task WHERE id = ?').get(id) as
+      | { deleted_at: string | null }
+      | undefined;
+    if (!row) throw new Error(`No hay una tarea con id ${id} (task) en ${dbPath}.`);
+    return row.deleted_at;
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Vence las sesiones desde fuera, con el servidor en marcha: borra las filas de la tabla `session`.
  * La cookie del navegador sigue ahí, pero el servidor ya no la reconoce (como una sesión vencida).
  */

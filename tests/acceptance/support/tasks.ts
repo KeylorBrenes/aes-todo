@@ -35,6 +35,8 @@ export type Task = {
   createdAt: string;
   startedAt?: string | null;
   completedAt?: string | null;
+  /** Desde US-007 (la papelera): `null` mientras la tarea no se elimina. */
+  deletedAt?: string | null;
 };
 
 /** Un texto único para la prueba: se encuentra en la lista por él, sin comparar totales. */
