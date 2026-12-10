@@ -99,6 +99,11 @@ if [[ -f "$stack_file" ]]; then
   # ---------- El adaptador del stack (AES 2.5) ----------
   validate=$(code "$(fn_body "$stack_file" stack_validate)")
   [[ -n "$validate" ]] || problem "$stack_file: no tiene stack_validate"
+  # Desde AES 2.12.0, stack_validate empieza con stack_quick (formato, estilo y tipos): lo que
+  # llama también cuenta como suyo.
+  if grep -qE '(^|[^[:alnum:]_])stack_quick([^[:alnum:]_]|$)' <<<"$validate"; then
+    validate+=$'\n'"$(code "$(fn_body "$stack_file" stack_quick)")"
+  fi
   check_commands "stack_validate de $stack_file" "$validate"
   check_conditions "stack_validate de $stack_file" "$validate"
   check_strict "stack_validate de $stack_file" "$validate"
