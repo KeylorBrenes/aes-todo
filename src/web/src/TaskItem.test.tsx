@@ -1,26 +1,37 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { completeTask, type CompleteTaskResult } from './api/completeTask';
 import { startTask, type StartTaskResult } from './api/startTask';
 import type { Task } from './api/task';
+import { unstartTask, type UnstartTaskResult } from './api/unstartTask';
 import { updateTask, type UpdateTaskResult } from './api/updateTask';
 import { TaskItem } from './TaskItem';
 import { texts } from './i18n/es';
+import { stubDialog } from './test/dialog';
 import { apiTask, COMPLETE_DATE, START_DATE } from './test/responses';
 
 vi.mock('./api/completeTask', () => ({ completeTask: vi.fn() }));
 vi.mock('./api/startTask', () => ({ startTask: vi.fn() }));
+vi.mock('./api/unstartTask', () => ({ unstartTask: vi.fn() }));
 vi.mock('./api/updateTask', () => ({ updateTask: vi.fn() }));
 
 const completeTaskMock = vi.mocked(completeTask);
 const startTaskMock = vi.mocked(startTask);
+const unstartTaskMock = vi.mocked(unstartTask);
 const updateTaskMock = vi.mocked(updateTask);
+
+let restoreDialog: () => void;
+
+beforeEach(() => {
+  restoreDialog = stubDialog();
+});
 
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  restoreDialog();
 });
 
 /** Una petición de inicio que el test termina cuando quiere. */
@@ -93,6 +104,7 @@ function Host({
           setTask(saved);
         }}
         onStarted={setTask}
+        onUnstarted={setTask}
         onCompleted={(completed) => {
           onCompleted?.(completed);
           setTask(completed);
@@ -962,5 +974,249 @@ describe('TaskItem: editar el texto', () => {
     expect(await screen.findByText('nuevo')).toHaveClass('task-text');
     expect(startedLine()).toHaveTextContent(texts.taskStarted(START_DATE));
     expect(editButton()).toHaveFocus();
+  });
+});
+
+/** Una petición de deshacer el inicio que el test termina cuando quiere. */
+function pendingUnstart() {
+  let finish: (result: UnstartTaskResult) => void = () => undefined;
+  unstartTaskMock.mockReturnValueOnce(
+    new Promise<UnstartTaskResult>((resolve) => {
+      finish = resolve;
+    }),
+  );
+
+  return (result: UnstartTaskResult) => finish(result);
+}
+
+const unstartedResult = (id: number, text: string): UnstartTaskResult => ({
+  kind: 'unstarted',
+  task: apiTask(id, text),
+});
+
+const startedItem = (id = 1, text = 'comprar pan') => apiTask(id, text, undefined, START_DATE);
+const undoButton = (text = 'comprar pan') =>
+  screen.getByRole('button', { name: `Deshacer inicio: ${text}` });
+const openDialog = () => screen.getByRole('dialog', { name: '¿Deshacer el inicio?' });
+const confirm = () => within(openDialog()).getByRole('button', { name: 'Deshacer inicio' });
+const cancel = () => within(openDialog()).getByRole('button', { name: 'Cancelar' });
+
+describe('TaskItem: deshacer el inicio', () => {
+  it('iniciada y sin completar muestra «Deshacer inicio» en lugar de «Iniciar», antes de «Completar» y «Editar»', () => {
+    renderItem(startedItem());
+
+    expect(undoButton()).toHaveTextContent(texts.undoStart);
+    expect(undoButton()).toHaveAttribute('type', 'button');
+    expect(undoButton()).toHaveClass('secondary-button');
+    expect(undoButton()).not.toHaveAttribute('aria-disabled');
+    expect(screen.queryByRole('button', { name: /^Iniciar/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((item) => item.textContent)).toEqual([
+      'Deshacer inicio',
+      'Completar',
+      'Editar',
+    ]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('sin iniciar no lo muestra', () => {
+    renderItem();
+
+    expect(button()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Deshacer inicio/ })).not.toBeInTheDocument();
+  });
+
+  it('completada no lo muestra', () => {
+    renderItem(apiTask(1, 'comprar pan', undefined, START_DATE, COMPLETE_DATE));
+
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Deshacer inicio/ })).not.toBeInTheDocument();
+  });
+
+  it('en edición no lo muestra, y vuelve al cancelar la edición', async () => {
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(screen.queryByRole('button', { name: /^Deshacer inicio/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(undoButton()).toBeInTheDocument();
+  });
+
+  it('pulsarlo abre el diálogo, con el foco en «Cancelar» y sin pedir nada', async () => {
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+
+    expect(openDialog()).toBeInTheDocument();
+    expect(cancel()).toHaveFocus();
+    expect(unstartTaskMock).not.toHaveBeenCalled();
+  });
+
+  it('con el teclado: Intro en el botón abre el diálogo', async () => {
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    undoButton().focus();
+    await user.keyboard('{Enter}');
+
+    expect(openDialog()).toBeInTheDocument();
+    expect(cancel()).toHaveFocus();
+  });
+
+  it('«Cancelar» cierra el diálogo sin pedir nada y devuelve el foco a «Deshacer inicio»', async () => {
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(cancel());
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(undoButton()).toHaveFocus();
+    expect(unstartTaskMock).not.toHaveBeenCalled();
+    expect(screen.getByText(texts.taskStarted(START_DATE))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('Escape cierra el diálogo igual que «Cancelar»', async () => {
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+    fireEvent(openDialog(), new Event('cancel', { cancelable: true }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(undoButton()).toHaveFocus();
+    expect(unstartTaskMock).not.toHaveBeenCalled();
+  });
+
+  it('confirmar pide deshacer el inicio de la tarea por su id', async () => {
+    unstartTaskMock.mockResolvedValueOnce(unstartedResult(5, 'comprar pan'));
+    const user = userEvent.setup();
+    renderItem(startedItem(5));
+
+    await user.click(undoButton());
+    await user.click(confirm());
+
+    expect(unstartTaskMock).toHaveBeenCalledExactlyOnceWith(5);
+  });
+
+  it('mientras intenta cierra el diálogo y dice «Deshaciendo…», con aria-disabled, sin aviso y con el foco en el botón', async () => {
+    pendingUnstart();
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(confirm());
+
+    const pending = screen.getByRole('button', { name: 'Deshaciendo…: comprar pan' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(pending).toHaveTextContent(texts.undoingStart);
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    expect(pending).not.toBeDisabled();
+    expect(pending).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(texts.taskStarted(START_DATE))).toBeInTheDocument();
+  });
+
+  it('otra pulsación mientras intenta no abre el diálogo ni pide nada más', async () => {
+    pendingUnstart();
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(confirm());
+    await user.click(screen.getByRole('button', { name: /^Deshaciendo/ }));
+    await user.keyboard('{Enter}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(unstartTaskMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('al deshacer quita la hora de inicio y el botón, muestra «Iniciar» y le pasa el foco', async () => {
+    unstartTaskMock.mockResolvedValueOnce(unstartedResult(1, 'comprar pan'));
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(confirm());
+
+    await waitFor(() => expect(button()).toHaveFocus());
+    expect(startedLine()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Deshac/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('tras un fallo muestra el aviso dentro de la tarea, conserva la hora y el foco sigue en «Deshacer inicio»', async () => {
+    unstartTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(confirm());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(texts.undoStartFailed);
+    expect(alert).toHaveClass('task-alert');
+    expect(screen.getByRole('listitem')).toContainElement(alert);
+    expect(screen.getByText(texts.taskStarted(START_DATE))).toBeInTheDocument();
+    expect(undoButton()).not.toHaveAttribute('aria-disabled');
+    expect(undoButton()).toHaveFocus();
+  });
+
+  it('tras un fallo, cancelar el diálogo conserva el aviso; confirmar de nuevo lo quita al empezar', async () => {
+    unstartTaskMock.mockResolvedValueOnce({ kind: 'failed' });
+    const user = userEvent.setup();
+    renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(confirm());
+    await screen.findByRole('alert');
+
+    await user.click(undoButton());
+    expect(screen.getByRole('alert')).toHaveTextContent(texts.undoStartFailed);
+    await user.click(cancel());
+    expect(screen.getByRole('alert')).toHaveTextContent(texts.undoStartFailed);
+    expect(undoButton()).toHaveFocus();
+
+    const finish = pendingUnstart();
+    await user.click(undoButton());
+    await user.click(confirm());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(unstartTaskMock).toHaveBeenCalledTimes(2);
+
+    finish(unstartedResult(1, 'comprar pan'));
+    await waitFor(() => expect(button()).toHaveFocus());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('un 401 avisa de la sesión perdida, sin aviso de fallo y con la hora de inicio', async () => {
+    unstartTaskMock.mockResolvedValueOnce({ kind: 'unauthorized' });
+    const user = userEvent.setup();
+    const { onSessionLost } = renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(confirm());
+
+    await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(texts.taskStarted(START_DATE))).toBeInTheDocument();
+    expect(undoButton()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('si la tarea desaparece mientras intenta, el resultado no cambia nada', async () => {
+    const finish = pendingUnstart();
+    const user = userEvent.setup();
+    const { onSessionLost, unmount } = renderItem(startedItem());
+
+    await user.click(undoButton());
+    await user.click(confirm());
+    unmount();
+    finish({ kind: 'unauthorized' });
+    await Promise.resolve();
+
+    expect(onSessionLost).not.toHaveBeenCalled();
   });
 });

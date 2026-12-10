@@ -119,6 +119,7 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
         onSaveStart={() => setSaved(false)}
         onSaved={showSaved}
         onStarted={replaceTask}
+        onUnstarted={replaceTask}
         onCompleted={showCompleted}
         onSessionLost={onSessionLost}
       />
