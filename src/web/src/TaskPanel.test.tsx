@@ -1448,6 +1448,45 @@ describe('TaskPanel', () => {
       expect(items()).toEqual(['dos', 'uno']);
     });
 
+    it('recuperar después de agregar una tarea con el aviso a la vista la devuelve entre sus vecinas de antes', async () => {
+      await showPanel({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        post: [createdTask(4, 'cuatro', TASK_DATE)],
+        delete: [deletedTask(2, 'dos')],
+        restore: [restoredTask(2, 'dos')],
+      });
+      await deleteTask('dos');
+      act(() => {
+        fireEvent.change(field(), { target: { value: 'cuatro' } });
+      });
+      await click(addButton());
+      await settle();
+      expect(items()).toEqual(['cuatro', 'tres', 'uno']);
+
+      await click(undoButton('dos'));
+      await settle();
+
+      expect(items()).toEqual(['cuatro', 'tres', 'dos', 'uno']);
+      expect(deleteButton('dos')).toHaveFocus();
+    });
+
+    it('recuperar después de eliminar otra tarea la devuelve a su lugar por id', async () => {
+      await showPanel({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(3, 'tres'), deletedTask(1, 'uno')],
+        restore: [restoredTask(1, 'uno')],
+      });
+      await deleteTask('tres');
+      await deleteTask('uno');
+      expect(items()).toEqual(['dos']);
+
+      await click(undoButton('uno'));
+      await settle();
+
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(deleteButton('uno')).toHaveFocus();
+    });
+
     it('si deshacer falla, avisa dentro del aviso, deja el foco en «Deshacer» y la tarea sigue eliminada', async () => {
       await showPanel({
         get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],

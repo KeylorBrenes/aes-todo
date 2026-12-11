@@ -17,14 +17,22 @@ type Props = {
 
 type LoadState = 'loading' | 'loaded' | 'failed' | 'retrying';
 
-/** La última tarea eliminada: dónde estaba y a quién tocaba el foco, para poder recuperarla. */
-type Deleted = { task: Task; index: number; neighbourId: number | null; key: number };
+/** La última tarea eliminada y a quién tocaba el foco, para poder recuperarla. */
+type Deleted = { task: Task; neighbourId: number | null; key: number };
 
 /** Las tareas agregadas mientras cargaba van primero; las de la respuesta, sin repetir ninguna. */
 function mergeLoaded(current: Task[], loaded: Task[]): Task[] {
   const added = current.filter((task) => !loaded.some((other) => other.id === task.id));
 
   return [...added, ...loaded];
+}
+
+/** Inserta `restored` antes de la primera tarea con `id` menor: `tasks` va por `id` descendente. */
+function insertById(current: Task[], restored: Task): Task[] {
+  const position = current.findIndex((task) => task.id < restored.id);
+  const at = position === -1 ? current.length : position;
+
+  return [...current.slice(0, at), restored, ...current.slice(at)];
 }
 
 /** La de `completedAt` más reciente primero; con la misma hora, la de `id` mayor. */
@@ -125,7 +133,6 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
   function showDeleted(removed: Task) {
     const section = completed.some((task) => task.id === removed.id) ? completed : pending;
     const neighbour = neighbourOf(section, removed.id);
-    const index = tasks.findIndex((task) => task.id === removed.id);
 
     deletionCount.current += 1;
     flushSync(() => {
@@ -134,20 +141,15 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
       setAnnouncement(texts.taskDeleted);
       setDeleted({
         task: removed,
-        index,
         neighbourId: neighbour?.id ?? null,
         key: deletionCount.current,
       });
     });
   }
 
-  function showRestored(restored: Task, index: number) {
+  function showRestored(restored: Task) {
     flushSync(() => {
-      setTasks((current) => {
-        const position = Math.min(index, current.length);
-
-        return [...current.slice(0, position), restored, ...current.slice(position)];
-      });
+      setTasks((current) => insertById(current, restored));
       setDeleted(null);
     });
     document.getElementById(`task-${restored.id}-delete`)?.focus();
@@ -236,7 +238,7 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
         <DeletedNotice
           key={deleted.key}
           task={deleted.task}
-          onRestored={(task) => showRestored(task, deleted.index)}
+          onRestored={showRestored}
           onExpired={() => expireNotice(deleted.neighbourId)}
           onSessionLost={onSessionLost}
         />
