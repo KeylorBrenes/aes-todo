@@ -1487,6 +1487,69 @@ describe('TaskPanel', () => {
       expect(deleteButton('uno')).toHaveFocus();
     });
 
+    describe('con el aviso reemplazado mientras deshacía', () => {
+      let finishRestore: (response: Response) => void = () => undefined;
+      const pendingRestore: ResponseHandler = () =>
+        new Promise<Response>((resolve) => {
+          finishRestore = resolve;
+        });
+
+      async function deleteAThenBWhileUndoingA() {
+        const panel = await showPanel({
+          get: [listed(apiTask(3, 'C'), apiTask(2, 'B'), apiTask(1, 'A'))],
+          delete: [deletedTask(1, 'A'), deletedTask(2, 'B')],
+          restore: [pendingRestore],
+        });
+        await deleteTask('A');
+        await click(undoButton('A'));
+        await deleteTask('B');
+
+        return panel;
+      }
+
+      const finish = (response: Response) => act(async () => finishRestore(response));
+
+      it('si la recupera, A vuelve por su id y el aviso de B sigue con su foco y su temporizador', async () => {
+        await deleteAThenBWhileUndoingA();
+        expect(items()).toEqual(['C']);
+        expect(undoButton('B')).toHaveFocus();
+
+        await finish(jsonResponse(apiTask(1, 'A')));
+
+        expect(items()).toEqual(['C', 'A']);
+        expect(document.querySelectorAll('.deleted-notice')).toHaveLength(1);
+        expect(undoButton('B')).toHaveFocus();
+        await advance(NOTICE_MILLISECONDS - 1);
+        expect(undoButton('B')).toBeVisible();
+        await advance(1);
+        expect(undoNoticeButton()).toBeNull();
+        expect(items()).toEqual(['C', 'A']);
+      });
+
+      it('un 401 avisa de la sesión perdida y el aviso de B sigue igual', async () => {
+        const { onSessionLost } = await deleteAThenBWhileUndoingA();
+
+        await finish(jsonResponse({ error: { code: 'unauthorized' } }, 401));
+
+        expect(onSessionLost).toHaveBeenCalledTimes(1);
+        expect(items()).toEqual(['C']);
+        expect(undoButton('B')).toHaveFocus();
+      });
+
+      it('si falla, A sigue eliminada y el aviso de B sigue igual', async () => {
+        const { onSessionLost } = await deleteAThenBWhileUndoingA();
+
+        await finish(jsonResponse({ error: { code: 'not_found' } }, 404));
+
+        expect(onSessionLost).not.toHaveBeenCalled();
+        expect(items()).toEqual(['C']);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(undoButton('B')).toHaveFocus();
+        await advance(NOTICE_MILLISECONDS);
+        expect(undoNoticeButton()).toBeNull();
+      });
+    });
+
     it('si deshacer falla, avisa dentro del aviso, deja el foco en «Deshacer» y la tarea sigue eliminada', async () => {
       await showPanel({
         get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
