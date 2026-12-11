@@ -8,7 +8,7 @@
 - **Datos que ve el rol:** solo código
 - **Depende de:** TASK-002
 - **Riesgo:** Medio (un temporizador y el foco)
-- **Ciclos FAIL acumulados:** 0 / 3
+- **Ciclos FAIL acumulados:** 2 / 3 (1: una regla de CSS que dejaba sin caja la región `aria-live`; 2: F-1, el lugar al deshacer)
 
 ## Objetivo y resultado esperado
 Tras eliminar, abajo se ve «Tarea eliminada.» con «Deshacer» durante 8 s; «Deshacer» devuelve la tarea a su lugar, y el foco sigue D-04 y D-10. Es la última tarea: pone en verde el elemento completo.
@@ -37,14 +37,14 @@ Elemento completo (última tarea: sin `.criteria`).
 **Patrón:** ninguno nuevo. El tiempo con `setTimeout` (perfil, «Reloj»: `page.clock` en aceptación, `vi.useFakeTimers` en Vitest), como las esperas de `runTaskAction`.
 
 ### Contrato
-- `TaskPanel` guarda `deleted: { task: Task; index: number; neighbourId: number | null; key: number } \| null`. `index` es la posición de la tarea en `tasks` al eliminarla; `neighbourId`, la vecina de D-10 que ya calcula `showDeleted` (TASK-002); `key` crece en cada eliminación y es la `key` del aviso, para que uno nuevo lo vuelva a montar y a contar.
+- `TaskPanel` guarda `deleted: { task: Task; neighbourId: number | null; key: number } \| null` (sin `index`: una posición guardada deja de valer si se agrega una tarea con el aviso a la vista, F-1 del ciclo 2). `neighbourId`, la vecina de D-10 que ya calcula `showDeleted` (TASK-002); `key` crece en cada eliminación y es la `key` del aviso, para que uno nuevo lo vuelva a montar y a contar.
 - `showDeleted` (de TASK-002) también pone `deleted` y ya **no** mueve el foco a la vecina: el foco va a «Deshacer» (D-04), que el aviso enfoca al montarse.
 - `<DeletedNotice key={deleted.key} task={deleted.task} onRestored={…} onExpired={…} onSessionLost={onSessionLost} />` se dibuja dentro de `section.tasks`, después de las listas y antes de la región `aria-live`. Mientras hay aviso, la sección lleva además la clase `tasks--with-notice`.
 - `DeletedNotice`: `<div className="deleted-notice">` con `<p className="deleted-notice-text">Tarea eliminada.</p>`, el botón «Deshacer» (`secondary-button`, `id="deleted-notice-undo"`, `aria-label` `texts.undoDeleteLabel(text)` = «Deshacer eliminación: <texto>») y, si falló, `<p role="alert" className="task-alert">No se pudo deshacer. Intentar de nuevo.</p>`. No lleva `role="status"` ni `aria-live` propios: el anuncio es el de `TaskPanel` (catálogo, US-025: el único `status` es la línea de conexión).
 - Estado del aviso: `phase: 'idle' \| 'restoring'`, `failed: boolean`, `round: number`. Un efecto que depende de `phase` y `round` programa, con `setTimeout`, la llamada a `onExpired` a los 8000 ms solo con `phase === 'idle'`, y lo limpia al cambiar o al desmontarse.
 - Al montarse, el aviso enfoca «Deshacer».
 - «Deshacer»: con una ref ignora el segundo clic; `phase = 'restoring'` (el texto pasa a «Deshaciendo…» con `aria-disabled="true"` y la etiqueta a «Deshaciendo eliminación: <texto>»), `failed = false`. Resultado `restored` → `onRestored(task)`. `unauthorized` → `onSessionLost()`. `failed` → `phase = 'idle'`, `failed = true`, `round + 1` (otros 8 s, D-09), foco en «Deshacer».
-- `onRestored(task)` en `TaskPanel`: con `flushSync`, inserta la tarea de la respuesta en `tasks` en `min(index, tasks.length)` y pone `deleted = null`; después, foco en `task-<id>-delete`.
+- `onRestored(task)` en `TaskPanel`: con `flushSync`, inserta la tarea de la respuesta en el `tasks` **actual** antes de la primera tarea con `id` menor, o al final si no hay ninguna, y pone `deleted = null`. `tasks` va siempre por `id` descendente: la lista del servidor viene así (`ORDER BY id DESC`), y una tarea agregada tiene un `id` mayor que todas y va primero (`showAdded`, `mergeLoaded`). Así la recuperada vuelve a su lugar aunque entretanto se haya agregado o eliminado otra; las completadas se siguen ordenando por `completedAt` al dibujarse; después, foco en `task-<id>-delete`.
 - `onExpired()` en `TaskPanel`: antes de quitar el aviso mira si `document.activeElement` está dentro de `.deleted-notice`; con `flushSync`, `deleted = null`; si el foco estaba dentro, va a `task-<neighbourId>-delete` si existe, o a `#new-task`. Si estaba fuera, no se toca.
 - Eliminar otra tarea con el aviso a la vista: `showDeleted` pone un `deleted` nuevo (otra `key`); el aviso nuevo enfoca su «Deshacer». La primera tarea sigue eliminada.
 
@@ -70,7 +70,7 @@ Elemento completo (última tarea: sin `.criteria`).
 |---|---|
 | `api/restoreTask.test.ts` (nuevo) | 200 con `deletedAt: null` → `restored`; 200 con `deletedAt` → `failed`; 401; 404 sin reintentar; red y 503 con los dos reintentos; ruta y método |
 | `DeletedNotice.test.tsx` (nuevo, `vi.useFakeTimers`) | Al montarse, foco en «Deshacer» y su nombre; a los 7999 ms no llama a `onExpired`, a los 8000 sí; «Deshaciendo…», `aria-disabled` y segundo clic ignorado; mientras se intenta no vence aunque pasen 8 s; éxito → `onRestored`; fallo → alerta, foco y otros 8000 ms; 401 → `onSessionLost`; desmontado, el temporizador no llama a nada |
-| `TaskPanel.test.tsx` | Tras eliminar se ve el aviso y el foco está en «Deshacer»; recuperar una pendiente y una completada (vuelven a su lugar, foco en su «Eliminar»); vencer con el foco dentro (vecina siguiente, anterior y `#new-task`) y con el foco fuera (no se mueve); una segunda eliminación reemplaza el aviso y la primera no vuelve; `tasks--with-notice` solo con aviso |
+| `TaskPanel.test.tsx` | Tras eliminar se ve el aviso y el foco está en «Deshacer»; recuperar una pendiente y una completada (vuelven a su lugar, foco en su «Eliminar»); vencer con el foco dentro (vecina siguiente, anterior y `#new-task`) y con el foco fuera (no se mueve); una segunda eliminación reemplaza el aviso y la primera no vuelve; recuperar después de agregar una tarea con el aviso a la vista (la recuperada vuelve entre sus vecinas de antes, no en su posición numérica), y después de eliminar otra; `tasks--with-notice` solo con aviso |
 
 ## Mapa de pruebas afectadas
 | Archivo | ¿Cambia? | Por qué |
