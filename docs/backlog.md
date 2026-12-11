@@ -90,6 +90,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-025 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.11.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-026 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.12.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-027 | Chore | — | Para que el orquestador no trabaje dentro de un worktree, necesitamos que `bash-guard.sh` bloquee también un `cd` cuyo destino es una variable (FL-BUG-012-1) | — | 1 | P3 | REL-001 | — | Draft |
+| CH-028 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.12.1 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 
 ## Epics
 | Epic | Lo que el usuario hace |

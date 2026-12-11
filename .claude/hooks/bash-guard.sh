@@ -64,6 +64,12 @@ fi
 # The orchestrator does not enter a worktree (aes-todo FL-016): its shell would stay there, and closing
 # the worktree fails ("Permission denied" on Windows). It runs commands inside with aes-wt.sh run or git -C.
 cd_wt_re='(^|[;&|({][[:space:]]*)(cd|pushd|Set-Location)[[:space:]]+[^;&|]*\.(claude|aes)[/\\]worktrees'
+# A cd whose target is not written out ("$p", $(…), `…`) cannot be checked, so it is refused too (2.12.1:
+# aes-todo FL-BUG-012-1, `cd "$p" && …` into a worktree went through).
+cd_var_re='(^|[;&|({][[:space:]]*)(cd|pushd|Set-Location)[[:space:]]+["'"'"']?[^;&|"'"'"' ]*[$`]'
+if [[ -z "$AES_ROLE" && "$cmd" =~ $cd_var_re ]]; then
+  aes_block "the orchestrator does not cd to a path held in a variable (it may be a worktree). Use: bash .claude/scripts/aes-wt.sh run <branch> -- <command>, or git -C <path>. Command: $cmd"
+fi
 if [[ -z "$AES_ROLE" && "$cmd" =~ $cd_wt_re ]]; then
   aes_block "the orchestrator does not cd into a worktree. Use: bash .claude/scripts/aes-wt.sh run <branch> -- <command>, or git -C <path>. Command: $cmd"
 fi
