@@ -1,12 +1,12 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
-import { clearTimers, expectTimer, installClock, pauseClock } from './clock';
+import { clearTimers, expectRetryDelays, expectTimer, installClock, pauseClock } from './clock';
 import { completePath, completedItems, taskTextOfItem } from './complete';
 import { setTaskCompletedAt, setTaskStartedAt } from './database';
 import { ISO_UTC_MS } from './dates';
 import { seed } from './seed';
 import { startPath } from './start';
 import { actionPath, routeTaskAction, type ActionRoute, type ActionStep } from './task-action';
-import { normalized, taskItems, taskTextsOf, type Task } from './tasks';
+import { itemOf, normalized, taskItems, taskTextsOf, uniqueText, type Task } from './tasks';
 import { tabTo } from './screen';
 
 // Helpers de la pantalla y la API de «Eliminar una tarea (y deshacer)» (US-007). Solo usan el contrato
@@ -293,4 +293,76 @@ export async function seedStates(
   await expect(taskItems(page)).toHaveCount(specs.filter((s) => s.state !== 'completed').length);
   if (clock) await pauseClock(page);
   return tasks;
+}
+
+// Con la tarea A eliminada y su «Deshacer» en curso, se elimina la B (BUG-012).
+
+export type UndoScene = {
+  /** Los textos pendientes antes de eliminar nada, de arriba abajo. */
+  before: string[];
+  /** La tarea A (la del medio): se elimina primero y su «Deshacer» queda en curso. */
+  a: { text: string; id: number };
+  /** La tarea B (la de arriba): se elimina mientras «Deshaciendo…» sigue en curso. */
+  b: { text: string; id: number };
+  /** La que nunca se toca. */
+  kept: string;
+  net: Awaited<ReturnType<typeof routeRestore>>;
+};
+
+/**
+ * Parte de tres tareas pendientes; elimina A y pulsa «Deshacer» con la respuesta de `steps` (el primer
+ * intento queda en curso: retenido con `hold` o fallando, para que la app reintente); mientras se lee
+ * «Deshaciendo…» elimina B con el teclado. Deja la pantalla con el aviso en B (su «Deshacer», con el
+ * foco) y la petición de recuperar A todavía sin resolver.
+ */
+export async function undoInProgressThenDeleteOther(
+  page: Page,
+  dbPath: string,
+  steps: ActionStep[],
+): Promise<UndoScene> {
+  const tasks = await seedStates(
+    page,
+    dbPath,
+    [
+      { text: uniqueText('BUG-012 abajo'), state: 'new' },
+      { text: uniqueText('BUG-012 medio'), state: 'new' },
+      { text: uniqueText('BUG-012 arriba'), state: 'new' },
+    ],
+    true,
+  );
+  const idOf = (text: string) => tasks.find((task) => task.text === text)!.id;
+  const before = await pendingTexts(page);
+  const [topText, middleText, kept] = before;
+  const a = { text: middleText, id: idOf(middleText) };
+  const b = { text: topText, id: idOf(topText) };
+  const net = await routeRestore(page, steps);
+
+  // Elimina A y pulsa «Deshacer»: la app intenta recuperarla.
+  await pressDelete(page, itemOf(page, a.text), a.id);
+  await expect(undoDelete(page)).toHaveAccessibleName(`Deshacer eliminación: ${a.text}`);
+  await clearTimers(page);
+  await undoDelete(page).click();
+  await expect(undoDelete(page)).toHaveText('Deshaciendo…');
+  await expect.poll(() => net.attempts()).toBe(1);
+  if (steps[0] !== 'hold') await expectRetryDelays(page, [1000]);
+
+  // Mientras tanto elimina B con el teclado: el aviso pasa a B, con el foco en su «Deshacer».
+  await deleteWithKeyboard(page, itemOf(page, b.text), b.id);
+  await expect(undoDelete(page)).toHaveCount(1);
+  await expect(undoDelete(page)).toHaveAccessibleName(`Deshacer eliminación: ${b.text}`);
+  await expect(undoDelete(page)).toHaveText('Deshacer');
+  await expect(undoDelete(page)).toBeFocused();
+  await expect(deletedText(page)).toHaveCount(1);
+  await expectPendingTexts(page, [kept]);
+  return { before, a, b, kept, net };
+}
+
+/** El aviso sigue siendo el de B: su «Deshacer» con el foco, «Tarea eliminada.» y ningún aviso de fallo. */
+export async function expectNoticeStillB(page: Page, scene: UndoScene): Promise<void> {
+  await expect(undoDelete(page)).toHaveCount(1);
+  await expect(undoDelete(page)).toHaveAccessibleName(`Deshacer eliminación: ${scene.b.text}`);
+  await expect(undoDelete(page)).toHaveText('Deshacer');
+  await expect(undoDelete(page)).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(undoDelete(page)).toBeFocused();
+  await expect(deletedText(page)).toHaveCount(1);
 }

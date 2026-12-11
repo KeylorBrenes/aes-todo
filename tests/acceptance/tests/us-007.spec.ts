@@ -27,6 +27,7 @@ import {
   expectCompletedTexts,
   expectNoOverlap,
   expectPendingTexts,
+  expectNoticeStillB,
   expireNotice,
   openDeleteDialog,
   pendingTexts,
@@ -37,6 +38,7 @@ import {
   routeRestore,
   seedStates,
   undoDelete,
+  undoInProgressThenDeleteOther,
   undoDeleteFailure,
   waitForDelete,
   waitForRestore,
@@ -1525,3 +1527,37 @@ for (const { name, size } of VIEWPORTS) {
     },
   );
 }
+
+// Caracterización de BUG-012 (D-04): lo que la app ya hace cuando deshacer A falla con el aviso ya en B.
+test(
+  'AC-08 (BUG-012, D-04) si deshacer A falla en los tres intentos cuando el aviso ya es de B, A sigue eliminada sin ningún mensaje y el aviso sigue siendo el de B; al recargar A y B siguen eliminadas',
+  { tag: ['@US-007', '@US-007-AC-08'] },
+  async ({ page, app }) => {
+    const scene = await undoInProgressThenDeleteOther(page, app.dbPath, ['abort', 'abort', 'abort']);
+    const { a, b, kept, net } = scene;
+
+    // Segundo intento a 1 s; tercero 2 s después.
+    await page.clock.runFor(1000);
+    await expect.poll(() => net.attempts()).toBe(2);
+    await expectRetryDelays(page, [2000]);
+    await page.clock.runFor(2000);
+    await expect.poll(() => net.attempts()).toBe(3);
+    await net.settle();
+
+    // A sigue eliminada y el aviso sigue siendo el de B, sin ningún mensaje de fallo.
+    await expectNoticeStillB(page, scene);
+    await expectPendingTexts(page, [kept]);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(undoDeleteFailure(page)).toHaveCount(0);
+    await expect(page.getByText(UNDO_DELETE_FAILURE)).toHaveCount(0);
+    expect(net.attempts()).toBe(3);
+    expect(taskDeletedAt(app.dbPath, a.id)).not.toBeNull();
+    expect(taskDeletedAt(app.dbPath, b.id)).not.toBeNull();
+
+    await page.clock.resume();
+    await page.reload();
+    await expectPendingTexts(page, [kept]);
+    await expect(itemOf(page, a.text)).toHaveCount(0);
+    await expect(itemOf(page, b.text)).toHaveCount(0);
+  },
+);
