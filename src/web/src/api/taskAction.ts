@@ -5,7 +5,7 @@ export type TaskActionResult =
 
 type Attempt = TaskActionResult | { kind: 'retry' };
 
-type Action = 'start' | 'complete' | 'unstart' | 'delete';
+type Action = 'start' | 'complete' | 'unstart' | 'delete' | 'restore';
 
 /** Las esperas entre los intentos: hasta 3 intentos en total. */
 const TASK_ACTION_RETRY_DELAYS = [1000, 2000];

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { listTasks } from './api/listTasks';
 import type { Task } from './api/task';
+import { DeletedNotice } from './DeletedNotice';
 import { NewTaskForm } from './NewTaskForm';
 import { TaskItem } from './TaskItem';
 import { texts } from './i18n/es';
@@ -16,11 +17,22 @@ type Props = {
 
 type LoadState = 'loading' | 'loaded' | 'failed' | 'retrying';
 
+/** La última tarea eliminada y a quién tocaba el foco, para poder recuperarla. */
+type Deleted = { task: Task; neighbourId: number | null; key: number };
+
 /** Las tareas agregadas mientras cargaba van primero; las de la respuesta, sin repetir ninguna. */
 function mergeLoaded(current: Task[], loaded: Task[]): Task[] {
   const added = current.filter((task) => !loaded.some((other) => other.id === task.id));
 
   return [...added, ...loaded];
+}
+
+/** Inserta `restored` antes de la primera tarea con `id` menor: `tasks` va por `id` descendente. */
+function insertById(current: Task[], restored: Task): Task[] {
+  const position = current.findIndex((task) => task.id < restored.id);
+  const at = position === -1 ? current.length : position;
+
+  return [...current.slice(0, at), restored, ...current.slice(at)];
 }
 
 /** La de `completedAt` más reciente primero; con la misma hora, la de `id` mayor. */
@@ -42,6 +54,8 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
   const [announcement, setAnnouncement] = useState('');
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
+  const deletionCount = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const retrying = useRef(false);
   const sessionLost = useRef(onSessionLost);
@@ -116,18 +130,42 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
   const pending = tasks.filter((task) => task.completedAt === null);
   const completed = tasks.filter((task) => task.completedAt !== null).sort(byCompletion);
 
-  function showDeleted(deleted: Task) {
-    const section = completed.some((task) => task.id === deleted.id) ? completed : pending;
-    const neighbour = neighbourOf(section, deleted.id);
+  function showDeleted(removed: Task) {
+    const section = completed.some((task) => task.id === removed.id) ? completed : pending;
+    const neighbour = neighbourOf(section, removed.id);
 
+    deletionCount.current += 1;
     flushSync(() => {
-      setTasks((current) => current.filter((task) => task.id !== deleted.id));
-      onEditChange(deleted.id, null);
+      setTasks((current) => current.filter((task) => task.id !== removed.id));
+      onEditChange(removed.id, null);
       setAnnouncement(texts.taskDeleted);
+      setDeleted({
+        task: removed,
+        neighbourId: neighbour?.id ?? null,
+        key: deletionCount.current,
+      });
     });
-    const neighbourButton =
-      neighbour === null ? null : document.getElementById(`task-${neighbour.id}-delete`);
-    (neighbourButton ?? document.getElementById('new-task'))?.focus();
+  }
+
+  function showRestored(restored: Task) {
+    flushSync(() => {
+      setTasks((current) => insertById(current, restored));
+      setDeleted(null);
+    });
+    document.getElementById(`task-${restored.id}-delete`)?.focus();
+  }
+
+  /** Quita el aviso; si el foco estaba en él, lo pasa a la vecina de la tarea o al campo nuevo. */
+  function expireNotice(neighbourId: number | null) {
+    const focusInside = document.activeElement?.closest('.deleted-notice') != null;
+
+    flushSync(() => setDeleted(null));
+
+    if (focusInside) {
+      const neighbourButton =
+        neighbourId === null ? null : document.getElementById(`task-${neighbourId}-delete`);
+      (neighbourButton ?? document.getElementById('new-task'))?.focus();
+    }
   }
 
   function renderTask(task: Task) {
@@ -150,7 +188,7 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
   }
 
   return (
-    <section className="tasks">
+    <section className={deleted === null ? 'tasks' : 'tasks tasks--with-notice'}>
       <NewTaskForm
         draft={draft}
         onDraftChange={onDraftChange}
@@ -194,6 +232,16 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
             {completed.map(renderTask)}
           </ul>
         </>
+      )}
+
+      {deleted !== null && (
+        <DeletedNotice
+          key={deleted.key}
+          task={deleted.task}
+          onRestored={showRestored}
+          onExpired={() => expireNotice(deleted.neighbourId)}
+          onSessionLost={onSessionLost}
+        />
       )}
 
       <p aria-live="polite" className="visually-hidden">

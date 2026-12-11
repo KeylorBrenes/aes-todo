@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import {
   apiTask,
   COMPLETE_DATE,
   completedTask,
+  restoredTask,
   createdTask,
   deletedTask,
   jsonResponse,
@@ -29,6 +30,7 @@ type Routes = {
   unstart?: ResponseHandler[];
   complete?: ResponseHandler[];
   delete?: ResponseHandler[];
+  restore?: ResponseHandler[];
   patch?: ResponseHandler[];
 };
 
@@ -45,6 +47,7 @@ function stubTasksApi(routes: Routes) {
     UNSTART: [...(routes.unstart ?? [])],
     COMPLETE: [...(routes.complete ?? [])],
     DELETE: [...(routes.delete ?? [])],
+    RESTORE: [...(routes.restore ?? [])],
     PATCH: [...(routes.patch ?? [])],
   };
   const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -58,6 +61,8 @@ function stubTasksApi(routes: Routes) {
       queue = queues.UNSTART;
     } else if (/^\/api\/tasks\/\d+\/complete$/.test(url)) {
       queue = queues.COMPLETE;
+    } else if (/^\/api\/tasks\/\d+\/restore$/.test(url)) {
+      queue = queues.RESTORE;
     } else if (/^\/api\/tasks\/\d+\/delete$/.test(url)) {
       queue = queues.DELETE;
     } else if (/^\/api\/tasks\/\d+$/.test(url) && method === 'PATCH') {
@@ -123,6 +128,7 @@ function renderPanel(initialDraft = '') {
 
 const field = () => screen.getByRole('textbox', { name: texts.newTaskLabel });
 const addButton = () => screen.getByRole('button', { name: texts.addTaskButton });
+const undoNoticeButton = () => document.getElementById('deleted-notice-undo');
 const items = () =>
   screen.queryAllByRole('listitem').map((item) => item.querySelector('.task-text')?.textContent);
 
@@ -1098,7 +1104,7 @@ describe('TaskPanel', () => {
       );
     }
 
-    it('quita la tarea eliminada sin mover las demás y deja el foco en «Eliminar» de la siguiente', async () => {
+    it('quita la tarea eliminada sin mover las demás y deja el foco en «Deshacer» del aviso', async () => {
       stubTasksApi({
         get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
         delete: [deletedTask(2, 'dos')],
@@ -1110,12 +1116,12 @@ describe('TaskPanel', () => {
       await confirmDelete(user, 'dos');
 
       await waitFor(() => expect(items()).toEqual(['tres', 'uno']));
-      expect(deleteButton('uno')).toHaveFocus();
+      expect(undoNoticeButton()).toHaveFocus();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('si era la última de la sección, el foco va a «Eliminar» de la anterior', async () => {
+    it('si era la última de la sección, quita solo esa y el foco va a «Deshacer»', async () => {
       stubTasksApi({
         get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
         delete: [deletedTask(1, 'uno')],
@@ -1127,10 +1133,10 @@ describe('TaskPanel', () => {
       await confirmDelete(user, 'uno');
 
       await waitFor(() => expect(items()).toEqual(['tres', 'dos']));
-      expect(deleteButton('dos')).toHaveFocus();
+      expect(undoNoticeButton()).toHaveFocus();
     });
 
-    it('si era la única, la lista queda vacía con su texto y el foco va al campo de nueva tarea', async () => {
+    it('si era la única, la lista queda vacía con su texto y el foco va a «Deshacer»', async () => {
       stubTasksApi({ get: [listed(apiTask(1, 'uno'))], delete: [deletedTask(1, 'uno')] });
       const user = userEvent.setup();
       renderPanel();
@@ -1140,10 +1146,10 @@ describe('TaskPanel', () => {
 
       expect(await screen.findByText(texts.noTasks)).toBeVisible();
       expect(screen.queryByRole('list')).not.toBeInTheDocument();
-      expect(field()).toHaveFocus();
+      expect(undoNoticeButton()).toHaveFocus();
     });
 
-    it('una completada sale de «Completadas» sin tocar las pendientes y el foco va a la vecina de su sección', async () => {
+    it('una completada sale de «Completadas» sin tocar las pendientes y el foco va a «Deshacer»', async () => {
       stubTasksApi({
         get: [
           listed(
@@ -1162,10 +1168,10 @@ describe('TaskPanel', () => {
       await confirmDelete(user, 'c3');
 
       await waitFor(() => expect(items()).toEqual(['pendiente', 'c2', 'c1']));
-      expect(deleteButton('c2')).toHaveFocus();
+      expect(undoNoticeButton()).toHaveFocus();
     });
 
-    it('la última completada hace desaparecer la sección «Completadas» y el foco va al campo de nueva tarea', async () => {
+    it('la última completada hace desaparecer la sección «Completadas» y el foco va a «Deshacer»', async () => {
       stubTasksApi({
         get: [listed(apiTask(2, 'c2', TASK_DATE, null, completedAt(17)))],
         delete: [deletedTask(2, 'c2', null, completedAt(17))],
@@ -1180,7 +1186,7 @@ describe('TaskPanel', () => {
         expect(screen.queryByRole('heading', { name: texts.completedHeading })).toBeNull(),
       );
       expect(screen.getByText(texts.noTasks)).toBeVisible();
-      expect(field()).toHaveFocus();
+      expect(undoNoticeButton()).toHaveFocus();
     });
 
     it('anuncia «Tarea eliminada.» en la región polite, también dos veces seguidas', async () => {
@@ -1261,6 +1267,255 @@ describe('TaskPanel', () => {
       await confirmDelete(user, 'uno');
 
       await waitFor(() => expect(onSessionLost).toHaveBeenCalledTimes(1));
+      expect(items()).toEqual(['uno']);
+    });
+  });
+
+  describe('el aviso de la tarea eliminada', () => {
+    const NOTICE_MILLISECONDS = 8000;
+    const completedAt = (hour: number) => `2026-12-09T${hour}:00:00.000Z`;
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+    const advance = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+    const click = (element: HTMLElement) =>
+      act(async () => {
+        fireEvent.click(element);
+      });
+    const deleteButton = (text: string) =>
+      screen.getByRole('button', { name: texts.deleteTaskLabel(text) });
+    const undoButton = (text: string) =>
+      screen.getByRole('button', { name: texts.undoDeleteLabel(text) });
+    const section = () => document.querySelector('section.tasks');
+
+    async function showPanel(routes: Routes) {
+      stubTasksApi(routes);
+      const panel = renderPanel();
+      await settle();
+
+      return panel;
+    }
+
+    async function deleteTask(text: string) {
+      await click(deleteButton(text));
+      await click(
+        within(screen.getByRole('dialog', { name: texts.deleteTaskTitle })).getByRole('button', {
+          name: texts.deleteTask,
+        }),
+      );
+      await settle();
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('tras eliminar se ve el aviso con «Deshacer» enfocado, y la sección lleva su clase solo entonces', async () => {
+      await showPanel({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(2, 'dos')],
+      });
+      expect(undoNoticeButton()).toBeNull();
+      expect(section()).not.toHaveClass('tasks--with-notice');
+
+      await deleteTask('dos');
+
+      expect(
+        screen.getByText(texts.taskDeleted, { selector: '.deleted-notice-text' }),
+      ).toBeVisible();
+      expect(undoButton('dos')).toHaveFocus();
+      expect(section()).toHaveClass('tasks--with-notice');
+      expect(section()?.querySelector(':scope > .deleted-notice')).not.toBeNull();
+
+      await advance(NOTICE_MILLISECONDS);
+
+      expect(undoNoticeButton()).toBeNull();
+      expect(section()).not.toHaveClass('tasks--with-notice');
+    });
+
+    it('recuperar una pendiente la devuelve a su lugar, con el foco en su «Eliminar» y sin aviso', async () => {
+      await showPanel({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(2, 'dos')],
+        restore: [restoredTask(2, 'dos')],
+      });
+      await deleteTask('dos');
+      expect(items()).toEqual(['tres', 'uno']);
+
+      await click(undoButton('dos'));
+      await settle();
+
+      expect(items()).toEqual(['tres', 'dos', 'uno']);
+      expect(deleteButton('dos')).toHaveFocus();
+      expect(undoNoticeButton()).toBeNull();
+      expect(section()).not.toHaveClass('tasks--with-notice');
+    });
+
+    it('recuperar una completada la devuelve a «Completadas» en su lugar, con el foco en su «Eliminar»', async () => {
+      await showPanel({
+        get: [
+          listed(
+            apiTask(4, 'pendiente'),
+            apiTask(3, 'c3', TASK_DATE, null, completedAt(18)),
+            apiTask(2, 'c2', TASK_DATE, null, completedAt(17)),
+            apiTask(1, 'c1', TASK_DATE, null, completedAt(16)),
+          ),
+        ],
+        delete: [deletedTask(2, 'c2', null, completedAt(17))],
+        restore: [restoredTask(2, 'c2', null, completedAt(17))],
+      });
+      await deleteTask('c2');
+      expect(items()).toEqual(['pendiente', 'c3', 'c1']);
+
+      await click(undoButton('c2'));
+      await settle();
+
+      expect(items()).toEqual(['pendiente', 'c3', 'c2', 'c1']);
+      expect(deleteButton('c2')).toHaveFocus();
+      expect(undoNoticeButton()).toBeNull();
+    });
+
+    it.each([
+      ['la siguiente', 2, 'dos', 'uno'],
+      ['la anterior si era la última', 1, 'uno', 'dos'],
+    ])(
+      'si vence con el foco en el aviso, el foco va a «Eliminar» de %s',
+      async (_name, id, text, neighbour) => {
+        await showPanel({
+          get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+          delete: [deletedTask(id, text)],
+        });
+        await deleteTask(text);
+
+        await advance(NOTICE_MILLISECONDS - 1);
+        expect(undoNoticeButton()).not.toBeNull();
+        await advance(1);
+
+        expect(undoNoticeButton()).toBeNull();
+        expect(deleteButton(neighbour)).toHaveFocus();
+      },
+    );
+
+    it('si vence con el foco en el aviso y no queda otra tarea, el foco va al campo de nueva tarea', async () => {
+      await showPanel({ get: [listed(apiTask(1, 'uno'))], delete: [deletedTask(1, 'uno')] });
+      await deleteTask('uno');
+
+      await advance(NOTICE_MILLISECONDS);
+
+      expect(undoNoticeButton()).toBeNull();
+      expect(field()).toHaveFocus();
+    });
+
+    it('si vence con el foco fuera del aviso, no lo mueve', async () => {
+      await showPanel({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(2, 'dos')],
+      });
+      await deleteTask('dos');
+      act(() => deleteButton('uno').focus());
+
+      await advance(NOTICE_MILLISECONDS);
+
+      expect(undoNoticeButton()).toBeNull();
+      expect(deleteButton('uno')).toHaveFocus();
+    });
+
+    it('una segunda eliminación reemplaza el aviso y vuelve a contar; la primera tarea sigue eliminada', async () => {
+      await showPanel({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(3, 'tres'), deletedTask(2, 'dos')],
+        restore: [restoredTask(2, 'dos')],
+      });
+      await deleteTask('tres');
+      await advance(5000);
+
+      await deleteTask('dos');
+
+      expect(document.querySelectorAll('.deleted-notice')).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: texts.undoDeleteLabel('tres') })).toBeNull();
+      expect(undoButton('dos')).toHaveFocus();
+      expect(items()).toEqual(['uno']);
+      await advance(NOTICE_MILLISECONDS - 1);
+      expect(undoNoticeButton()).not.toBeNull();
+
+      await click(undoButton('dos'));
+      await settle();
+
+      expect(items()).toEqual(['dos', 'uno']);
+      await advance(NOTICE_MILLISECONDS);
+      expect(items()).toEqual(['dos', 'uno']);
+    });
+
+    it('recuperar después de agregar una tarea con el aviso a la vista la devuelve entre sus vecinas de antes', async () => {
+      await showPanel({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        post: [createdTask(4, 'cuatro', TASK_DATE)],
+        delete: [deletedTask(2, 'dos')],
+        restore: [restoredTask(2, 'dos')],
+      });
+      await deleteTask('dos');
+      act(() => {
+        fireEvent.change(field(), { target: { value: 'cuatro' } });
+      });
+      await click(addButton());
+      await settle();
+      expect(items()).toEqual(['cuatro', 'tres', 'uno']);
+
+      await click(undoButton('dos'));
+      await settle();
+
+      expect(items()).toEqual(['cuatro', 'tres', 'dos', 'uno']);
+      expect(deleteButton('dos')).toHaveFocus();
+    });
+
+    it('recuperar después de eliminar otra tarea la devuelve a su lugar por id', async () => {
+      await showPanel({
+        get: [listed(apiTask(3, 'tres'), apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(3, 'tres'), deletedTask(1, 'uno')],
+        restore: [restoredTask(1, 'uno')],
+      });
+      await deleteTask('tres');
+      await deleteTask('uno');
+      expect(items()).toEqual(['dos']);
+
+      await click(undoButton('uno'));
+      await settle();
+
+      expect(items()).toEqual(['dos', 'uno']);
+      expect(deleteButton('uno')).toHaveFocus();
+    });
+
+    it('si deshacer falla, avisa dentro del aviso, deja el foco en «Deshacer» y la tarea sigue eliminada', async () => {
+      await showPanel({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(2, 'dos')],
+        restore: [() => Promise.resolve(jsonResponse({ error: { code: 'not_found' } }, 404))],
+      });
+      await deleteTask('dos');
+
+      await click(undoButton('dos'));
+      await settle();
+
+      expect(screen.getByRole('alert')).toHaveTextContent(texts.undoDeleteFailed);
+      expect(screen.getByRole('alert').closest('.deleted-notice')).not.toBeNull();
+      expect(undoButton('dos')).toHaveFocus();
+      expect(items()).toEqual(['uno']);
+    });
+
+    it('un 401 al deshacer avisa de la sesión perdida y la tarea sigue eliminada', async () => {
+      const { onSessionLost } = await showPanel({
+        get: [listed(apiTask(2, 'dos'), apiTask(1, 'uno'))],
+        delete: [deletedTask(2, 'dos')],
+        restore: [unauthorized],
+      });
+      await deleteTask('dos');
+
+      await click(undoButton('dos'));
+      await settle();
+
+      expect(onSessionLost).toHaveBeenCalledTimes(1);
       expect(items()).toEqual(['uno']);
     });
   });
