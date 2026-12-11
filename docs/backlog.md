@@ -59,7 +59,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-007 | Defecto | — | Si la cuenta regresiva llega a 0 con un intento en curso y ese intento falla, el texto oculto «Ya se puede intentar de nuevo.» queda desactualizado | US-025 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-008 | Defecto | — | La prueba del redondeo de los segundos de bloqueo falla a veces en la CI, porque depende de que dos consultas ocurran con menos de 200 ms de diferencia | US-002 | 1 | P1 | REL-001 | Media | Accepted |
 | BUG-009 | Defecto | — | Iniciar una tarea con su número escrito como «+2» o «002» la inicia igual, en vez de responder que no existe | US-008 | 1 | P3 | REL-001 | Menor | Accepted |
-| BUG-010 | Defecto | — | En una tarea completada, la línea «Duró …» queda más separada que las otras fechas y agranda la tarjeta | US-009 | 1 | P3 | REL-001 | Menor | Draft |
+| BUG-010 | Defecto | — | En una tarea completada, la línea «Duró …» queda más separada que las otras fechas y agranda la tarjeta | US-009 | 1 | P3 | REL-001 | Menor | Ready |
 | BUG-011 | Defecto | — | En la web, guardar y completar una tarea usan una función llamada «mostrar iniciada», que solo reemplaza la tarea por su número | US-009 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-012 | Defecto | — | Si se elimina otra tarea mientras «Deshacer» está en curso, la tarea recuperada puede no verse hasta recargar | US-007 | 1 | P3 | REL-001 | Menor | Ready |
 | ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Accepted |
