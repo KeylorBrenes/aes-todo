@@ -61,16 +61,33 @@ export function undoDelete(page: Page): Locator {
   return page.locator('button').filter({ hasText: /^(Deshacer|Deshaciendo…)$/ });
 }
 
-/** El texto «Tarea eliminada.» que se ve (puede haber otra copia solo para lectores de pantalla). */
-export function deletedText(page: Page): Locator {
-  return page.getByText(DELETED_TEXT, { exact: true }).filter({ visible: true });
+/**
+ * Los elementos que no son una región `aria-live` ni están dentro de una. La copia de «Tarea eliminada.»
+ * para lectores de pantalla vive en una región así, oculta con `visually-hidden` (1×1 px: Playwright la
+ * cuenta como visible), así que el aviso que se ve y esa copia se separan por este selector, no por el tamaño.
+ */
+function outsideLiveRegion(page: Page): Locator {
+  return page.locator(':not([aria-live]):not([aria-live] *)');
 }
 
-/** El aviso entero: el elemento más pequeño que contiene «Tarea eliminada.» y el botón «Deshacer». */
+/** El texto «Tarea eliminada.» del aviso que se ve, sin la copia de una región `aria-live`. */
+export function deletedText(page: Page): Locator {
+  return page
+    .getByText(DELETED_TEXT, { exact: true })
+    .and(outsideLiveRegion(page))
+    .filter({ visible: true });
+}
+
+/**
+ * El aviso entero: el elemento más pequeño, fuera de toda región `aria-live`, que contiene el texto
+ * «Tarea eliminada.» (también fuera de ellas) y el botón «Deshacer».
+ */
 export function deletedNotice(page: Page): Locator {
   return page
     .locator('*')
-    .filter({ has: undoDelete(page), hasText: DELETED_TEXT })
+    .and(outsideLiveRegion(page))
+    .filter({ has: undoDelete(page) })
+    .filter({ has: page.getByText(DELETED_TEXT, { exact: true }).and(outsideLiveRegion(page)) })
     .last();
 }
 
