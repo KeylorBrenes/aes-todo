@@ -61,7 +61,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | BUG-009 | Defecto | — | Iniciar una tarea con su número escrito como «+2» o «002» la inicia igual, en vez de responder que no existe | US-008 | 1 | P3 | REL-001 | Menor | Accepted |
 | BUG-010 | Defecto | — | En una tarea completada, la línea «Duró …» queda más separada que las otras fechas y agranda la tarjeta | US-009 | 1 | P3 | REL-001 | Menor | Ready |
 | BUG-011 | Defecto | — | En la web, guardar y completar una tarea usan una función llamada «mostrar iniciada», que solo reemplaza la tarea por su número | US-009 | 1 | P3 | REL-001 | Menor | Accepted |
-| BUG-012 | Defecto | — | Si se elimina otra tarea mientras «Deshacer» está en curso, la tarea recuperada puede no verse hasta recargar | US-007 | 1 | P3 | REL-001 | Menor | Ready |
+| BUG-012 | Defecto | — | Si se elimina otra tarea mientras «Deshacer» está en curso, la tarea recuperada puede no verse hasta recargar | US-007 | 1 | P3 | REL-001 | Menor | Accepted |
 | ST-002 | Lote | — | Lote de estabilización tras US-003: BUG-004, BUG-005 y BUG-006 | US-003 | 2 | P1 | REL-001 | — | Accepted |
 | CH-001 | Chore | — | Para que los roles reciban la retroalimentación rápido, necesitamos el presupuesto y las reglas de velocidad (05 §13) en el perfil y un fixture de aceptación que arranque el servidor ya compilado | US-001 | 1 | P1 | REL-001 | — | Accepted |
 | CH-002 | Chore | — | Para que la CI vuelva a aceptar PR hacia `dev`, necesitamos actualizar `cross-spawn` y `minimatch` en el lockfile de la web a versiones sin avisos de seguridad | — | 1 | P0 | REL-001 | — | Accepted |
@@ -89,6 +89,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-024 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.10.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-025 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.11.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
 | CH-026 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.12.0 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Accepted |
+| CH-027 | Chore | — | Para que el orquestador no trabaje dentro de un worktree, necesitamos que `bash-guard.sh` bloquee también un `cd` cuyo destino es una variable (FL-BUG-012-1) | — | 1 | P3 | REL-001 | — | Draft |
 
 ## Epics
 | Epic | Lo que el usuario hace |
