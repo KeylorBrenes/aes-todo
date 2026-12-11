@@ -17,7 +17,9 @@ const NOTICE_DURATION = 8000;
 
 /**
  * El aviso de una tarea eliminada: «Deshacer» la recupera y, si nadie lo pulsa en 8 s, vence. El
- * tiempo no corre mientras se intenta recuperar; tras un fallo vuelve a contar desde cero.
+ * tiempo no corre mientras se intenta recuperar; tras un fallo vuelve a contar desde cero. Si el
+ * aviso se desmonta mientras intenta, la tarea recuperada y la sesión perdida son del panel y le
+ * llegan igual; un fallo no toca nada.
  */
 export function DeletedNotice({ task, onRestored, onExpired, onSessionLost }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
@@ -63,12 +65,15 @@ export function DeletedNotice({ task, onRestored, onExpired, onSessionLost }: Pr
     const result = await restoreTask(task.id);
     restoring.current = false;
 
-    if (!active.current) {
+    if (result.kind === 'restored') {
+      onRestored(result.task);
       return;
     }
 
-    if (result.kind === 'restored') {
-      onRestored(result.task);
+    if (!active.current) {
+      if (result.kind === 'unauthorized') {
+        onSessionLost();
+      }
       return;
     }
 

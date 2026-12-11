@@ -163,14 +163,41 @@ describe('DeletedNotice', () => {
     expect(onExpired).not.toHaveBeenCalled();
   });
 
-  it('desmontado mientras intenta, el resultado no llama a nada', async () => {
+  it('desmontado mientras intenta, si la recupera llama a onRestored con la tarea de la respuesta', async () => {
     const finish = pendingRestore();
-    const { onRestored, unmount } = renderDeletedNotice();
+    const { onRestored, onSessionLost, unmount } = renderDeletedNotice();
     await click(deleteUndoButton());
 
     unmount();
     await finish({ kind: 'restored', task: recoveredTask });
 
+    expect(onRestored).toHaveBeenCalledExactlyOnceWith(recoveredTask);
+    expect(onSessionLost).not.toHaveBeenCalled();
+  });
+
+  it('desmontado mientras intenta, un 401 llama a onSessionLost', async () => {
+    const finish = pendingRestore();
+    const { onRestored, onSessionLost, unmount } = renderDeletedNotice();
+    await click(deleteUndoButton());
+
+    unmount();
+    await finish({ kind: 'unauthorized' });
+
+    expect(onSessionLost).toHaveBeenCalledTimes(1);
     expect(onRestored).not.toHaveBeenCalled();
+  });
+
+  it('desmontado mientras intenta, un fallo no llama a nada ni lanza', async () => {
+    const finish = pendingRestore();
+    const { onRestored, onSessionLost, onExpired, unmount } = renderDeletedNotice();
+    await click(deleteUndoButton());
+
+    unmount();
+    await finish({ kind: 'failed' });
+    await advanceClock(10_000);
+
+    expect(onRestored).not.toHaveBeenCalled();
+    expect(onSessionLost).not.toHaveBeenCalled();
+    expect(onExpired).not.toHaveBeenCalled();
   });
 });

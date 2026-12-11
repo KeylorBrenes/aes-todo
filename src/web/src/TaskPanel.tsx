@@ -147,12 +147,22 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
     });
   }
 
-  function showRestored(restored: Task) {
+  /** Siempre devuelve la tarea; el aviso y el foco solo cambian si `key` es el de la vista. */
+  function showRestored(restored: Task, key: number) {
+    const inView = deletionCount.current === key;
+
     flushSync(() => {
-      setTasks((current) => insertById(current, restored));
-      setDeleted(null);
+      setTasks((current) =>
+        current.some((task) => task.id === restored.id) ? current : insertById(current, restored),
+      );
+      if (inView) {
+        setDeleted(null);
+      }
     });
-    document.getElementById(`task-${restored.id}-delete`)?.focus();
+
+    if (inView) {
+      document.getElementById(`task-${restored.id}-delete`)?.focus();
+    }
   }
 
   /** Quita el aviso; si el foco estaba en él, lo pasa a la vecina de la tarea o al campo nuevo. */
@@ -238,7 +248,7 @@ export function TaskPanel({ draft, onDraftChange, edits, onEditChange, onSession
         <DeletedNotice
           key={deleted.key}
           task={deleted.task}
-          onRestored={showRestored}
+          onRestored={(task) => showRestored(task, deleted.key)}
           onExpired={() => expireNotice(deleted.neighbourId)}
           onSessionLost={onSessionLost}
         />
