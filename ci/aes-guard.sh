@@ -89,6 +89,7 @@ check_helpers() {  # check_helpers <changed files>: 1 if a new helper repeats on
   while IFS= read -r file; do
     [[ -z "$file" || ! -f "$file" ]] && continue
     grep -qE "$TESTS_RE" <<< "$file" || continue
+    [[ "$file" =~ ^specs/ || "$file" == *.md ]] && continue   # plans and notes are not tests (2.12.1, US-007 P7)
     suite=$(cut -d/ -f1-2 <<< "$file")  # the same suite (tests/acceptance, src/server…): it can share a module
     while IFS= read -r decl; do
       name=$(helper_name <<< "$decl")
@@ -178,6 +179,9 @@ check_timing() {  # check_timing <changed files>
     [[ -n "$file" && -f "$file" ]] || continue
     # Helpers that poll for a server to come up, and verification scripts, wait on purpose.
     [[ "$file" == *.verify || "$file" =~ (^|/)(fixtures|support|common|helpers)/ ]] && continue
+    # Plans and notes are not tests: a design note that quotes setTimeout(…, 8000) is a FAIL otherwise
+    # (2.12.1, aes-todo US-007 P7).
+    [[ "$file" =~ ^specs/ || "$file" == *.md ]] && continue
     # A test file, or the inline test module of a source file (AES_INLINE_TESTS_RE; BUG-008 was in one).
     from=0
     if ! grep -qE "$TESTS_RE" <<< "$file"; then
@@ -206,7 +210,7 @@ check_ports() {  # check_ports <changed files>
   ports=$(git show "HEAD:.claude/aes.env" 2>/dev/null | sed -nE 's/^AES_PORTS="?([0-9 ]*)"?.*/\1/p' | head -n1)
   [[ -n "$ports" ]] || return 0
   while IFS= read -r file; do
-    [[ "$file" == tests/acceptance/* && -f "$file" ]] || continue
+    [[ "$file" == tests/acceptance/* && "$file" != *.md && -f "$file" ]] || continue
     while IFS= read -r line; do
       [[ "$line" == *AES_PORT_* ]] && continue
       for p in $ports; do
@@ -250,16 +254,18 @@ fi
 # Lines added in <range>, split into production and tests: "<prod> <tests>". Tests are the test
 # files plus, in a code file, the added lines from the first inline-tests marker on (AES_INLINE_TESTS_RE,
 # read in the range's last commit). Production does not count blank lines or comment-only lines.
-# Dependency files, documentation and generated code count for neither.
+# Dependency files, documentation and generated code count for neither. Lines that only change their
+# indentation, and a renamed file's unchanged lines, do not count either (2.12.1: -w -M; aes-todo US-007 P5,
+# 258 lines against 170 because a block lost a level and git saw a rename as a new file).
 count_lines() {  # count_lines <from> <to> [generated list]
-  local from=$1 to=$2 gen=${3:-} prod=0 tests=0 added file start p t
-  while IFS=$'\t' read -r added _ file; do
+  local from=$1 to=$2 gen=${3:-} prod=0 tests=0 added file old start p t
+  while IFS=$'\t' read -r added _ file old; do
     [[ -z "$file" || "$added" == "-" ]] && continue
     grep -qE "$DEPS_RE|\.md$" <<< "$file" && continue
     [[ -n "$gen" ]] && grep -qxF "$file" <<< "$gen" && continue
     if grep -qE "$TESTS_RE" <<< "$file"; then tests=$((tests + added)); continue; fi
     start=$(git show "$to:$file" 2>/dev/null | grep -nE "$INLINE_RE" | head -n1 | cut -d: -f1 || true)
-    read -r p t < <(git diff -U0 "$from" "$to" -- "$file" | awk -v s="${start:-0}" '
+    read -r p t < <(git diff -U0 -w -M40% "$from" "$to" -- "$old" "$file" | awk -v s="${start:-0}" '
       /^@@/ { split($3, a, ","); n = substr(a[1], 2) + 0; next }
       /^\+\+\+/ { next }
       /^\+/ {
@@ -269,7 +275,11 @@ count_lines() {  # count_lines <from> <to> [generated list]
         n++ }
       END { print p + 0, t + 0 }')
     prod=$((prod + p)); tests=$((tests + t))
-  done < <(git diff --numstat "$from" "$to")
+  done < <(git diff --numstat -w -M40% "$from" "$to" | perl -ne '
+             chomp; my ($a, $d, $p) = split /\t/, $_, 3; my ($o, $n) = ($p, $p);
+             if ($p =~ /\{(.*?) => (.*?)\}/) { ($o = $p) =~ s/\{(.*?) => (.*?)\}/$1/; ($n = $p) =~ s/\{(.*?) => (.*?)\}/$2/; }
+             elsif ($p =~ /^(.*) => (.*)$/) { ($o, $n) = ($1, $2); }
+             s#//+#/#g for $o, $n; print "$a\t$d\t$n\t$o\n";')
   echo "$prod $tests"
 }
 

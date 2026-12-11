@@ -35,9 +35,10 @@ kind=push; item=""; task=""; route_error=""
 if [[ "$EVENT" == "pull_request" ]]; then
   case "$HEAD_BRANCH" in
     task/*/*)     kind=task; item=$(cut -d/ -f2 <<< "$HEAD_BRANCH"); task=$(cut -d/ -f3 <<< "$HEAD_BRANCH") ;;
-    qa/*)         kind=qa;   item=${HEAD_BRANCH#qa/} ;;
+    # The item is the ID at the start, whatever follows (2.12.1: qa/US-007-fix was read as an item "US-007-fix").
+    qa/*)         kind=qa;   item=$(sed -nE 's#^qa/([A-Z]+-[0-9]+).*#\1#p' <<< "$HEAD_BRANCH") ;;
     spec/*-close) kind=close; item=${HEAD_BRANCH#spec/}; item=${item%-close} ;;
-    spec/*)       kind=spec; item=${HEAD_BRANCH#spec/} ;;
+    spec/*)       kind=spec; item=$(sed -nE 's#^spec/([A-Z]+-[0-9]+).*#\1#p' <<< "$HEAD_BRANCH") ;;
     dev)          kind=release ;;
     main)         kind=backmerge ;;
     chore/*)      kind=maintenance; item=$(sed -nE 's#^chore/([A-Z]+-[0-9]+).*#\1#p' <<< "$HEAD_BRANCH") ;;
