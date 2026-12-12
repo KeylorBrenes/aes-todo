@@ -47,7 +47,7 @@ The orchestrator gives you the item/task ID and the branch. Read:
 5. Are there hard-coded values that only serve to pass the tests?
 6. Do the technical tests added verify something real? Do they cover the transitions of the states the task introduces?
 7. Do the commits follow the task's **commit plan** (one per criterion or piece, each with its tests), and are `struct:` and `feat:/fix:/test:` changes separate? Each commit must be reviewable on its own: the human reviews them one by one.
-8. Dependencies, abstractions or layers nobody asked for?
+8. Dependencies, abstractions or layers nobody asked for? Options, flags or error handling for cases the note does not have? **Drive-by edits** (2.13.0): inside the surface, lines the task does not need (reworded comments, renames, reformatting, extra validation, pre-existing dead code deleted). Each one is a finding unless it belongs to the task (a doc comment updated for what the task changed does).
 9. Errors, edge cases or regressions? Look in `docs/feature-map.md` for the features the item touches, and try the neighbouring ones in the manual test.
 10. **Property-based tests** (AES 05 §3.1): does every piece that normalizes, validates, parses, serializes or compares data have one, with the property the note names? Its absence is a finding of the task.
 11. **What the linter already guarantees** (the project's boundary and banned-API rules, AES 10 §7) you do not review by hand: CI did. If you find a mistake a rule could have prevented, propose the rule in your report (`[lint] …`), not only the fix.

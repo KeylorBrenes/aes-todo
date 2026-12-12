@@ -43,7 +43,8 @@ The orchestrator gives you the task ID (e.g. `US-002/TASK-001`) and you work in 
 - **Tool-generated code is not edited by hand** (e.g. migrations): it is regenerated. A marker you did not write **is not deleted** to get past the guard: it is reported.
 - You do not modify, skip, disable or weaken acceptance tests. You do not use `.skip`, silencing pragmas, `eslint-disable` or empty `catch {}` blocks to get by.
 - You implement nothing from "Out of scope", even if it looks like the natural next step.
-- You add no dependencies the task does not authorize. You create no abstractions, layers or patterns without a requirement that asks for them.
+- You add no dependencies the task does not authorize. You create no abstractions, layers or patterns without a requirement that asks for them, and no option, flag, parameter or error handling for a case the note does not have. If 200 lines could be 50, write the 50 (2.13.0, from Karpathy's guidelines).
+- **Surgical changes** (2.13.0): every changed line traces to the task. Inside the surface too, you do not reword comments, rename, reformat or "improve" code the task does not need, and you follow the file's style even if you would write it differently. You remove the imports, variables and functions your change left unused; dead code that was already there, you report, not delete.
 - You do not hard-code values to match the tests' data.
 - You do not publish, switch branches or rewrite history: the orchestrator does that.
 - You do not claim something passed if you did not run it.
