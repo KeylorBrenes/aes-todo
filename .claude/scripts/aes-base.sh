@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# AES 1.3.0 — Imprime la rama base protegida de la rama actual: origin/dev o, en un hotfix,
-# origin/main (standard/07 §9). La distingue por dónde está publicada la especificación del
-# elemento: en dev para el trabajo normal, en main para un hotfix.
-# Uso: base=$(bash .claude/scripts/aes-base.sh)
+# AES — Prints the base branch of the current branch: the one aes-wt.sh recorded when it created the
+# branch from another one (2.4), or else origin/dev or, in a hotfix,
+# origin/main (standard/07 §9). It tells them apart by where the item's specification is
+# published: in dev for normal work, in main for a hotfix.
+# Usage: base=$(bash .claude/scripts/aes-base.sh)
 set -uo pipefail
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+# The base aes-wt.sh recorded when it created the branch from something other than origin/dev (2.4).
+recorded=$(git config --get "branch.$branch.aesbase" 2>/dev/null || true)
+if [[ -n "$recorded" ]] && git rev-parse -q --verify "$recorded^{commit}" >/dev/null 2>&1; then
+  echo "$recorded"; exit 0
+fi
 item=""
 case "$branch" in
   task/*/*)           item=$(cut -d/ -f2 <<< "$branch") ;;

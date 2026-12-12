@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# AC-01 a AC-04 de CH-009 (05 §12). Termina en 0 si:
+# 1. Cada módulo compartido existe y exporta sus nombres: tests/acceptance/support →
+#    describeViolations, tabTo, expectNoHorizontalScroll, newApiContext, createAccount;
+#    src/server/tests/common → TestApp, Reply, send, start; src/web/src/test →
+#    jsonResponse, stubResponse, stubResponses.
+# 2. Ningún nombre exportado por un módulo se declara en el primer nivel de otro archivo de
+#    pruebas de su conjunto (tests/acceptance/tests, src/server/tests/*.rs,
+#    src/web/src/**/*.test.tsx?).
+# 3. playwright.config.ts lee process.env.AES_EXPECT_TIMEOUT (ms), 15 000 por defecto.
+# En qa/CH-009 sale en RED por AC-02 y AC-03 (TASK-001); AC-01 y AC-04 ya van en el PR.
+set -uo pipefail
+node - <<'NODE'
+const fs = require('node:fs'), path = require('node:path'), problems = [];
+const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+const walk = (dir, pick) => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  const full = path.join(dir, e.name);
+  return e.isDirectory() ? walk(full, pick) : pick(full) ? [full] : [];
+}) : [];
+const found = (t, re) => [...t.matchAll(re)].map((m) => m[1]);
+const names = (t, re) => new Set(found(t, re));
+const TS = '(?:async\\s+)?(?:function|const|let|var|class|interface|type|enum)\\s+';
+const TS_DECL = new RegExp(`^(?:export\\s+)?${TS}([A-Za-z_$][\\w$]*)`, 'gm');
+const TS_EXP = new RegExp(`^export\\s+${TS}([A-Za-z_$][\\w$]*)`, 'gm');
+const RS = '(?:async\\s+)?(?:struct|enum|fn|const|static|type|trait)\\s+';
+const RS_DECL = new RegExp(`^(?:pub(?:\\s*\\([^)]*\\))?\\s+)?${RS}([A-Za-z_]\\w*)`, 'gm');
+const RS_EXP = new RegExp(`^pub(?:\\s*\\([^)]*\\))?\\s+${RS}([A-Za-z_]\\w*)`, 'gm');
+const sets = [
+  { dir: 'tests/acceptance/support', pick: (f) => f.endsWith('.ts'), decl: TS_DECL, exp: TS_EXP,
+    tests: () => walk('tests/acceptance/tests', (f) => f.endsWith('.spec.ts')),
+    need: ['describeViolations', 'tabTo', 'expectNoHorizontalScroll', 'newApiContext', 'createAccount'] },
+  { dir: 'src/server/tests/common', pick: (f) => f.endsWith('.rs'), decl: RS_DECL, exp: RS_EXP,
+    tests: () => walk('src/server/tests', (f) => /[\\/]tests[\\/][^\\/]+\.rs$/.test(f)),
+    need: ['TestApp', 'Reply', 'send', 'start'] },
+  { dir: 'src/web/src/test', pick: (f) => /\.tsx?$/.test(f), decl: TS_DECL, exp: TS_EXP,
+    tests: () => walk('src/web/src', (f) => /\.test\.tsx?$/.test(f)),
+    need: ['jsonResponse', 'stubResponse', 'stubResponses'] },
+];
+for (const s of sets) {
+  const mods = walk(s.dir, s.pick);
+  if (!mods.length) { problems.push(`${s.dir}/ no existe o no tiene módulos.`); continue; }
+  const exported = new Set(mods.flatMap((f) => [...names(read(f), s.exp)]));
+  for (const f of mods) found(read(f), /export\s*\{([^}]*)\}/g).flatMap((l) => l.split(','))
+    .map((n) => n.trim().split(/\s+as\s+/).pop()).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n))
+    .forEach((n) => exported.add(n));
+  for (const n of s.need) if (!exported.has(n)) problems.push(`${s.dir}/ no exporta «${n}».`);
+  for (const f of s.tests()) for (const n of names(read(f), s.decl))
+    if (exported.has(n)) problems.push(`${f} declara «${n}» y ${s.dir}/ ya lo exporta.`);
+}
+const block = /expect\s*:\s*\{([^}]*)\}/.exec(read('tests/acceptance/playwright.config.ts'))?.[1] ?? '';
+if (!/process\.env\.AES_EXPECT_TIMEOUT/.test(block)) problems.push('playwright.config.ts no lee process.env.AES_EXPECT_TIMEOUT.');
+if (!/15_?000/.test(block)) problems.push('playwright.config.ts no deja 15 000 ms por defecto.');
+if (problems.length) { problems.forEach((p) => console.error(`CH-009 NO se cumple: ${p}`)); process.exit(1); }
+console.log('CH-009 OK: módulos compartidos sin copias y AES_EXPECT_TIMEOUT (15 000 ms por defecto).');
+NODE

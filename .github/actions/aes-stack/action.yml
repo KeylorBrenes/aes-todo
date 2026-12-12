@@ -1,0 +1,31 @@
+# AES — The stack's setup in CI (standard/05 §14, 2.5). The project's, like ci/stack.sh.
+#
+# The ONLY place where CI installs runtimes and tools: aes.yml and aes-audit.yml both use it, so they can
+# never disagree (in aes-todo, the weekly audit had no cargo-audit while aes.yml had it). Every tool in
+# ci/stack.sh's TOOLS must be installed here; ci/stack-check.sh --tools fails right after if one is not.
+# The orchestrator adapts it with the aes-stack skill (recipes per ecosystem in its references).
+name: AES stack setup
+description: Runtimes and tools of the project's stack
+runs:
+  using: composite
+  steps:
+    # ---------- The project's: Rust (src/server) + Node (src/web, tests/acceptance) ----------
+    # aes-todo, CH-006: the STACK steps aes.yml and aes-audit.yml had until AES 2.4.1.
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: rustfmt, clippy
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: src/server -> target
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-audit
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+    # CH-019: los navegadores de Playwright, por versión; «Prepare Playwright» (aes.yml) solo baja lo que falte.
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ms-playwright-${{ runner.os }}-${{ hashFiles('tests/acceptance/package-lock.json') }}
+    # ---------- end of the project's ----------

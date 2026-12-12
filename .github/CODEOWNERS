@@ -9,3 +9,6 @@
 /opencode.json      @KeylorBrenes
 /AGENTS.md          @KeylorBrenes
 /CLAUDE.md          @KeylorBrenes
+/specs/*/plan.md
+/specs/*/TASK-*.md
+/specs/*/TASK-*.scope

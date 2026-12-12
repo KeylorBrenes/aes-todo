@@ -1,65 +1,58 @@
-# Acceptance Test Plan — [US/EN/BUG/ST]-[NNN]
+# Acceptance test plan — [US/EN/BUG/ST]-[NNN]
 
-- **Versión de la historia:**
+- **Story version:**
 - **Track:** T1 / T2 / T3
-- **Preparado por:** QA / Test Designer
-- **Estado:** Draft / Approved / Protected
+- **Prepared by:** QA / test designer
+- **Status:** Draft / Approved / Protected
 
-## Fuente contractual
-[Enlace o referencia exacta a historia, criterios aprobados y contrato de interfaz.]
+## Contractual source
+[Link or exact reference to the story, the approved criteria and the interface contract.]
 
-## Matriz de trazabilidad
-Cada prueba lleva las etiquetas del elemento y del criterio (`@US-[NNN]`, `@US-[NNN]-AC-NN`) y el ID del criterio al inicio del título. Toda prueba se deriva de un criterio aprobado.
+## Traceability
+Each test carries the item's and the criterion's tags (`@US-[NNN]`, `@US-[NNN]-AC-NN`) and the criterion ID at the start of the title. Every test derives from an approved criterion. The criterion → test matrix is not written by hand: it is the output of the RED tool, pasted under "Confirmed RED" (05 §2.2).
 
-| Criterio | Prueba (título) | Tipo | Visible/holdout | Automatizado/manual | Evidencia esperada |
+## Characterization tests
+[Criteria whose behaviour already exists: they cannot show RED. They live in the owning story's suite, with its tag, and run in the regression suite (05 §2.4). Omit if there are none.]
+
+| New criterion | Test | Owning suite / tag | Reason |
+|---|---|---|---|
+
+## Scenarios
+For each scenario document the preconditions, synthetic data, action (through the interface contract), expected result and clean-up.
+
+Isolation (05 §2.5): each test creates its data and finds it by a marker of its own; it does not compare global counts or totals; it does not depend on order or on a serial mode.
+
+## Negative and boundary cases
+
+## Security/authorization
+
+## Relevant regression
+
+## Automation and environment
+[Framework, commands, dependencies and configuration.]
+
+## Assumptions that need a decision
+[Everything that had to be assumed because the contract does not say it. **Visible** if it changes what the user sees or does (behaviour, data, text, accessibility): the human decides it. **Internal** if it only changes how the test checks it (a selector, a timing, how a result is observed): the orchestrator decides it and lists it in the PR, where the human can veto it (03 §5). Each one becomes a decision D-NN of the story. None stays open.]
+
+| # | Assumption | Visible / internal | Affected test(s) | Proposed option | Decision (D-NN) |
 |---|---|---|---|---|---|
 
-## Pruebas de caracterización
-[Criterios cuyo comportamiento ya existe: no pueden demostrar RED. Viven en la suite de la historia dueña, con su etiqueta, y corren en la regresión (05 §2.4). Omitir si no hay.]
+## Confirmed RED
+Run against the base branch before implementing, checked by the tool CI uses: **every** new test ran and failed, each for the expected reason. The tool's output includes the criterion → test matrix with each failure's first line: paste it verbatim and mark any test whose failure is not the expected one.
 
-| Criterio nuevo | Prueba | Suite / etiqueta dueña | Motivo |
-|---|---|---|---|
+- Command:
+- RED tool output (verbatim, with the matrix):
+- Base commit:
+- Artifact/output:
 
-## Escenarios
-Para cada escenario documentar precondiciones, datos sintéticos, acción (a través del contrato de interfaz), resultado esperado y limpieza.
+## Protection
+- Location of the visible suite:
+- Location of the holdout suite (not accessible to the programmer):
+- Trusted commit/branch:
+- Protection mechanism (L3):
+- Who can approve changes:
 
-Aislamiento (05 §2.5): cada prueba crea sus datos y los busca por una marca propia; no compara conteos ni totales globales; no depende del orden ni de un modo serie.
-
-## Casos negativos y límites
-
-## Seguridad/autorización
-
-## Regresión relevante
-
-## Automatización y entorno
-[Framework, comandos, dependencias y configuración.]
-
-## Supuestos que requieren decisión
-[Todo lo que hubo que suponer porque el contrato no lo dice: tipo de control, formato, comportamiento en un caso límite. El orquestador los lleva al humano antes de `Ready`; cada respuesta es una decisión D-NN de la historia. Ninguno queda abierto.]
-
-| # | Supuesto | Prueba(s) afectada(s) | Decisión (D-NN) |
-|---|---|---|---|
-
-## RED confirmado
-Ejecución contra la rama base antes de implementar, comprobada por la herramienta que usa la CI: **todas** las pruebas nuevas se ejecutaron y fallaron, y cada una por la razón esperada.
-
-| Escenario | Resultado contra base | Razón del fallo | ¿Es la razón esperada? |
-|---|---|---|---|
-| | FAIL | [p. ej. 404 en `/api/notifications`] | Sí |
-
-- Comando:
-- Salida de la herramienta de RED (literal):
-- Commit base:
-- Artefacto/salida:
-
-## Protección
-- Ubicación de suite visible:
-- Ubicación de suite holdout (no accesible al programador):
-- Commit/branch confiable:
-- Mecanismo de protección (L3):
-- Quién puede aprobar cambios:
-
-## Aprobación
+## Approval
 - QA:
-- Responsable humano que aprobó criterios **y pruebas**:
-- Fecha/commit de baseline:
+- Human owner who approved the criteria **and the tests**:
+- Baseline date/commit:

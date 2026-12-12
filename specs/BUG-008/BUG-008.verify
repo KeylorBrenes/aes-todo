@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# aes: no-red el fallo es aleatorio (depende de lo que tarde la base) y no se puede exigir que ocurra; fallo previo: la CI del PR #79, ejecución 47955693217 (D-01).
+# BUG-008 — Las pruebas de store::login_attempts pasan 10 corridas seguidas, y cada corrida ejecuta al menos una prueba.
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)" || exit 2
+cd "$root" || exit 2
+out="$(mktemp)"
+trap 'rm -f "$out"' EXIT
+
+for i in $(seq 1 10); do
+  if ! cargo test --locked --manifest-path src/server/Cargo.toml store::login_attempts > "$out" 2>&1; then
+    echo "BUG-008 NO se cumple: la corrida $i de 10 falló."
+    tail -n 40 "$out" | sed 's/^/   │ /'
+    exit 1
+  fi
+  ran="$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed.*/\1/p' "$out" | awk '{s+=$1} END {print s+0}')"
+  if [[ "$ran" -lt 1 ]]; then
+    echo "BUG-008 NO se cumple: la corrida $i de 10 no ejecutó ninguna prueba de store::login_attempts."
+    tail -n 40 "$out" | sed 's/^/   │ /'
+    exit 1
+  fi
+done
+echo "BUG-008 OK: 10 corridas seguidas de store::login_attempts sin fallo (última: $ran pruebas)."

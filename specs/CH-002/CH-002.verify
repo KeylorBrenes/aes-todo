@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# aes: no-red solo cambian los comentarios por el adaptador del stack de AES 2.5.0 (CH-006); la comprobación es la misma y pasa antes y después
+# AC-01 — En src/web, `npm audit --audit-level=high` termina con código 0 tras el arreglo del
+# lockfile, y el lockfile resuelve cross-spawn >= 7.1.1 y minimatch >= 11.0.10 en cada entrada
+# donde aparezcan (si un paquete deja de estar, no falla).
+#
+# Comprueba solo lo que debe seguir siendo cierto después del cambio (AES 03 §8):
+#   1. El lockfile de la web resuelve cross-spawn >= 7.1.1 y minimatch >= 11.0.10 en cada
+#      entrada donde aparezcan (packages de lockfile v2/v3 y el árbol dependencies de v1).
+#   2. npm --prefix src/web audit --audit-level=high termina con código 0.
+#
+# No compara con la rama base ni ejecuta la validación del stack: la CI ya la corre completa
+# (`ci/stack.sh validate`, AES 2.5; antes, el paso STACK de aes.yml), y que solo cambie el lockfile lo
+# revisaron el verificador y el humano en el diff. Audita la web con npm directamente, sin depender de
+# cómo esté organizada la auditoría del proyecto (`ci/audit.sh`, el adaptador).
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
+fail=0
+problem() { echo "AC-01 NO se cumple: $*"; fail=1; }
+
+# ── 1. el lockfile resuelve las versiones mínimas donde esos paquetes aparezcan ──
+node - <<'NODE' || fail=1
+const { readFileSync } = require('node:fs');
+
+// Versiones mínimas corregidas (D-03 de CH-002). Un paquete puede subir más adelante
+// sin romper esta comprobación.
+const MIN = { 'cross-spawn': '7.1.1', minimatch: '11.0.10' };
+const problems = [];
+
+let lock;
+try {
+  lock = JSON.parse(readFileSync('src/web/package-lock.json', 'utf8'));
+} catch (err) {
+  console.error(`AC-01 NO se cumple: no se puede leer src/web/package-lock.json (${err.message}).`);
+  process.exit(1);
+}
+
+// Comparación semver (x.y.z con sufijo -prerelease opcional): -1, 0, 1 o NaN.
+function parseVersion(value) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(String(value ?? ''));
+  if (!m) return null;
+  return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? '' };
+}
+function cmpVersion(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa || !pb) return NaN;
+  for (let i = 0; i < 3; i++) {
+    if (pa.core[i] !== pb.core[i]) return pa.core[i] < pb.core[i] ? -1 : 1;
+  }
+  // Mismo núcleo: una versión final es mayor que cualquier prerelease.
+  if (pa.pre === pb.pre) return 0;
+  if (!pa.pre) return 1;
+  if (!pb.pre) return -1;
+  return pa.pre < pb.pre ? -1 : 1;
+}
+
+// Cada entrada donde aparezca el paquete: la clave del mapa «packages» de v2/v3 y el árbol
+// anidado «dependencies» de v1.
+const found = new Map();
+function add(name, where, entry) {
+  if (!entry || typeof entry !== 'object') return;
+  if (!found.has(name)) found.set(name, []);
+  found.get(name).push({ where, version: entry.version });
+}
+for (const [key, entry] of Object.entries(lock.packages ?? {})) {
+  const m = /(?:^|\/)node_modules\/(cross-spawn|minimatch)$/.exec(key);
+  if (m) add(m[1], key, entry);
+}
+function walkDeps(deps, prefix) {
+  if (!deps || typeof deps !== 'object') return;
+  for (const [name, entry] of Object.entries(deps)) {
+    if (name === 'cross-spawn' || name === 'minimatch') add(name, `${prefix}${name}`, entry);
+    if (entry && typeof entry === 'object' && entry.dependencies) {
+      walkDeps(entry.dependencies, `${prefix}${name}/`);
+    }
+  }
+}
+walkDeps(lock.dependencies, '');
+
+for (const [name, min] of Object.entries(MIN)) {
+  // Si el paquete ya no aparece en ninguna entrada, no es un fallo: esta comprobación
+  // acompaña al proyecto en el futuro y no congela la lista de dependencias.
+  for (const { where, version } of found.get(name) ?? []) {
+    const c = cmpVersion(version, min);
+    if (Number.isNaN(c)) {
+      problems.push(`«${where}»: versión «${version ?? '?'}» ilegible; debe ser >= ${min}`);
+    } else if (c < 0) {
+      problems.push(`«${where}» está en ${version} y debe ser >= ${min}`);
+    }
+  }
+}
+
+if (problems.length) {
+  for (const p of problems) console.error(`AC-01 NO se cumple: ${p}.`);
+  process.exit(1);
+}
+const summary = Object.entries(MIN)
+  .map(([name, min]) => {
+    const entries = found.get(name) ?? [];
+    return `${name} >= ${min} (${entries.length} ${entries.length === 1 ? 'entrada' : 'entradas'})`;
+  })
+  .join(', ');
+console.log(`Lockfile OK: ${summary}.`);
+NODE
+
+if (( fail != 0 )); then
+  echo "AC-01 NO se cumple: el lockfile de la web no resuelve las versiones mínimas (arriba)."
+  exit 1
+fi
+
+# ── 2. la auditoría de dependencias de la web queda en 0 ──────────────────────
+echo "Ejecutando npm --prefix src/web audit --audit-level=high…"
+if ! npm --prefix src/web audit --audit-level=high; then
+  problem "npm --prefix src/web audit --audit-level=high no termina con código 0."
+fi
+
+if (( fail != 0 )); then
+  echo "AC-01 NO se cumple: la web sigue con avisos de seguridad altos o críticos."
+  exit 1
+fi
+
+echo "AC-01 OK: el lockfile resuelve cross-spawn >= 7.1.1 y minimatch >= 11.0.10 donde aparecen y npm audit está en 0."

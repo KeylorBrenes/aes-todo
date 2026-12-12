@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# aes: no-red el arreglo (el fixture de aceptación) ya está integrado; este comando solo conserva lo que debe seguir cierto (CH-015, AC-05).
+# CH-001 AC-01 — El fixture de aceptación arranca el binario ya compilado (no `cargo run`), cada
+# prueba parte de una base nueva y la opción `loginLockoutSeconds` de US-002 existe.
+# No compila, no corre pruebas y no usa el candado: la suite de US-001 ya la corre la CI en cada PR.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
+fixture="tests/acceptance/fixtures/app.ts"
+[[ -f "$fixture" ]] || { echo "CH-001 AC-01 NO se cumple: no existe $fixture."; exit 1; }
+
+# Sin comentarios y en una sola línea, para no confundir una mención con el código.
+code=$(sed -E 's:(^|[[:space:]])//.*$::' "$fixture" | { grep -vE '^[[:space:]]*(/\*|\*)' || true; } | tr '\n' ' ')
+has() { grep -Eq -- "$1" <<<"$code"; }
+fail=0
+
+has "['\"]run['\"]" && { echo "CH-001 AC-01 NO se cumple: el fixture arranca el servidor con «cargo run»."; fail=1; }
+has "target.*debug.*aes-todo" || { echo "CH-001 AC-01 NO se cumple: el fixture no arranca el binario src/server/target/debug/aes-todo(.exe)."; fail=1; }
+{ has "mkdtempSync" && has "existsSync\(dbPath\)"; } || { echo "CH-001 AC-01 NO se cumple: cada prueba debe partir de una base nueva que no existía."; fail=1; }
+{ has "loginLockoutSeconds" && has "LOGIN_LOCKOUT_SECONDS"; } || { echo "CH-001 AC-01 NO se cumple: el fixture no conserva la opción loginLockoutSeconds."; fail=1; }
+
+(( fail == 0 )) && echo "CH-001 AC-01 OK: el fixture arranca el binario compilado, con una base nueva por prueba y loginLockoutSeconds."
+exit $fail
