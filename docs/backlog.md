@@ -93,6 +93,7 @@ Solo el release en curso está comprometido; los siguientes son una previsión (
 | CH-028 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.12.1 con `aes-update.sh` | — | 1 | P2 | REL-001 | — | Released |
 | CH-029 | Chore | — | Para que la revisión del arnés vea el formato de la web, necesitamos que `ci/stack.sh` nombre la comprobación de Prettier en lugar de dejarla dentro de `npm run lint` | — | 1 | P3 | REL-002 | — | Draft |
 | CH-030 | Chore | — | Para que dos historias no choquen siempre en los mismos archivos, necesitamos dividir `TaskPanel.tsx`, sus pruebas, `test/responses.ts` e `i18n/es/tasks.ts` por funcionalidad | — | 1 | P2 | REL-002 | — | Draft |
+| CH-031 | Chore | — | Para seguir al día con el método, necesitamos actualizar AES a 2.12.2 con `aes-update.sh` | — | 1 | P2 | REL-002 | — | Aceptada |
 
 ## Epics
 | Epic | Lo que el usuario hace |
