@@ -92,7 +92,14 @@ for l in $langs; do
     java|kotlin) re='spotless|ktlint|ktfmt|google-java-format' ;;
     *) continue ;;
   esac
-  grep -qsE "$re" ci/stack.sh || missing+="$l "
+  # The adapter may run it through a package script (`npm run lint` with `prettier --check` inside): look in
+  # the package.json scripts too (2.12.2: aes-todo's REL-001 reported a gap that was not there).
+  grep -qsE "$re" ci/stack.sh && continue
+  pkg_scripts=$(tracked 'package.json' '*/package.json' '*/*/package.json' | xargs -r node -e '
+    for (const f of process.argv.slice(1)) { try { const s = require(require("path").resolve(f)).scripts || {};
+      for (const v of Object.values(s)) console.log(v); } catch {} }' 2>/dev/null)
+  if [[ $l =~ ^(typescript|javascript)$ ]] && grep -qE 'prettier|biome|dprint' <<< "$pkg_scripts" && grep -qE 'run (lint|format)|npm (run )?test|lint' ci/stack.sh; then continue; fi
+  missing+="$l "
 done
 missing=$(tr ' ' '\n' <<< "$missing" | sed 's/^javascript$/typescript/' | sort -u | xargs)
 if [[ -z "$langs" ]]; then say "?" 8 "formatter in validate" "ci/stack.sh declares no languages"
